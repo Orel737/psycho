@@ -1213,7 +1213,17 @@
     shotgunFire: 'https://actions.google.com/sounds/v1/weapons/rifle_shot_echo.ogg',
     shotgunReload: 'https://actions.google.com/sounds/v1/weapons/shot_gun_handling.ogg',
     shellDrop: 'https://actions.google.com/sounds/v1/weapons/shell_casings_handgun.ogg',
-    smudgeLight: 'https://actions.google.com/sounds/v1/household/gas_stove_lighter.ogg'
+    smudgeLight: 'https://actions.google.com/sounds/v1/household/gas_stove_lighter.ogg',
+    womanCry: './assets_data/sfx/woman_cry.mp3',
+    womanMoan: './assets_data/sfx/woman_moan.mp3',
+    womanLaugh: './assets_data/sfx/woman_laugh.mp3',
+    childCry: './assets_data/sfx/child_cry.mp3',
+    childLaugh: './assets_data/sfx/child_laugh.mp3',
+    tensionDrone: './assets_data/sfx/tension_drone.mp3',
+    tensionOrgan: './assets_data/sfx/tension_organ.mp3',
+    scareHit: './assets_data/sfx/scare_hit.mp3',
+    breakerBoom: './assets_data/sfx/breaker_boom.mp3',
+    stingerGlitch: './assets_data/sfx/stinger_glitch.mp3'
   };
 
   class AudioEngine {
@@ -1300,6 +1310,28 @@
         this.reverbDampFilter.connect(this.convolverMansion);
         this.convolverMansion.connect(this.reverbReturnGain);
         this.reverbReturnGain.connect(this.limiter);
+
+        // Dark Hall Echo + Reverb FX Bus for eerie voices, cries, laughs & stingers
+        this.horrorEchoIn = this.ctx.createGain();
+        this.horrorEchoIn.gain.value = 1.0;
+        const echoDelay = this.ctx.createDelay(1.0);
+        echoDelay.delayTime.value = 0.34;
+        const echoLP = this.ctx.createBiquadFilter();
+        echoLP.type = 'lowpass';
+        echoLP.frequency.value = 1650;
+        const echoFb = this.ctx.createGain();
+        echoFb.gain.value = 0.42;
+        const echoWet = this.ctx.createGain();
+        echoWet.gain.value = 0.58;
+        this.horrorEchoIn.connect(this.dryBus);
+        this.horrorEchoIn.connect(this.reverbSendBus);
+        this.horrorEchoIn.connect(echoDelay);
+        echoDelay.connect(echoLP);
+        echoLP.connect(echoFb);
+        echoFb.connect(echoDelay);
+        echoLP.connect(echoWet);
+        echoWet.connect(this.reverbSendBus);
+        echoWet.connect(this.limiter);
 
         // Filtered Pink-Weighted Noise Buffer for subtle whisper / radio bed
         const sr = this.ctx.sampleRate;
@@ -1920,11 +1952,20 @@
         ? this.createSpatialEmitter(pos, { refDist: 1.4, maxDist: 30, reverb: 0.92, cleanupMs: 3200 })
         : this.createSpatialEmitter(null, { dry: clamp(1 - (typeof posOrDist === 'number' ? posOrDist : 1) * 0.05, 0.15, 1), reverb: 0.8 });
       if (type === 'laugh') {
-        if (!this.playSample('ghostGrowl', { sliceDur: 1.4, vol: 0.72, pitch: 1.32, dest })) {
-          this.playNoise(0.45, 900, 'bandpass', 0.22, dest);
+        const laughKey = Math.random() < 0.55 ? 'womanLaugh' : 'childLaugh';
+        const laughPitch = laughKey === 'womanLaugh' ? 0.78 : 0.85;
+        if (!this.playSample(laughKey, { useStart: true, sliceDur: 2.4, vol: 0.78, pitch: laughPitch, dest: this.horrorEchoIn || dest })) {
+          this.playSample('ghostGrowl', { sliceDur: 1.4, vol: 0.72, pitch: 1.32, dest });
         }
+      } else if (type === 'cry') {
+        const cryPool = ['womanCry', 'womanMoan', 'childCry'];
+        const cryKey = cryPool[Math.floor(Math.random() * cryPool.length)];
+        this.playSample(cryKey, { useStart: true, sliceDur: 2.8, vol: 0.82, pitch: 0.88, dest: this.horrorEchoIn || dest });
+      } else if (type === 'tension') {
+        const tKey = Math.random() < 0.5 ? 'tensionDrone' : 'tensionOrgan';
+        this.playSample(tKey, { useStart: true, sliceDur: 4.5, vol: 0.62, pitch: 0.94, dest: this.horrorEchoIn || dest });
       } else if (type === 'scream') {
-        if (!this.playSample('ghostScream', { useStart: true, sliceDur: 1.6, vol: 0.88, dest })) {
+        if (!this.playSample('ghostScream', { useStart: true, sliceDur: 1.6, vol: 0.88, dest: this.horrorEchoIn || dest })) {
           this.playNoise(0.7, 1800, 'bandpass', 0.35, dest);
         }
       } else if (type === 'crash') {
@@ -1936,7 +1977,9 @@
           for (let i = 0; i < 4; i++) setTimeout(() => this.playNoise(0.06, 2600, 'bandpass', 0.13, dest), i * 95);
         }
       } else if (type === 'whisper') {
-        if (!this.playSample('breathEcho', { sliceDur: 1.6, vol: 0.58, dest })) {
+        const wPool = ['womanCry', 'childCry', 'breathEcho'];
+        const wKey = wPool[Math.floor(Math.random() * wPool.length)];
+        if (!this.playSample(wKey, { useStart: true, sliceDur: 2.2, vol: 0.68, pitch: wKey === 'breathEcho' ? 1.0 : 0.88, dest: this.horrorEchoIn || dest })) {
           this.playNoise(0.7, 1350, 'bandpass', 0.18, dest);
         }
       }
@@ -2000,7 +2043,9 @@
       const dest = pos
         ? this.createSpatialEmitter(pos, { refDist: 0.9, maxDist: 24, reverb: 0.92, cleanupMs: 2800 })
         : this.createSpatialEmitter(null, { dry: 1.0, reverb: 0.9 });
-      if (!this.playSample('ghostScream', { useStart: true, sliceDur: 1.25, vol: 0.98, pitch: 1.08, dest })) {
+      this.playSample('scareHit', { useStart: true, sliceDur: 1.8, vol: 0.98, pitch: 0.95, dest: this.horrorEchoIn || dest });
+      this.playSample('stingerGlitch', { useStart: true, sliceDur: 1.8, vol: 0.82, pitch: 0.92, dest: this.horrorEchoIn || dest });
+      if (!this.playSample('ghostScream', { useStart: true, sliceDur: 1.25, vol: 0.92, pitch: 1.04, dest })) {
         this.playNoise(0.55, 2200, 'bandpass', 0.52, dest);
       }
       this.playSample('doorSlam', { sliceDur: 0.45, vol: 0.72, pitch: 0.78, dest });
@@ -2020,6 +2065,14 @@
         osc.connect(lp); lp.connect(g); g.connect(this.dryBus);
         osc.start(t); osc.stop(t + 0.68);
       }
+    }
+    breakerTripSting(pos = null) {
+      const dest = pos
+        ? this.createSpatialEmitter(pos, { refDist: 1.5, maxDist: 32, reverb: 0.95, cleanupMs: 3200 })
+        : this.createSpatialEmitter(null, { dry: 1.0, reverb: 0.9 });
+      this.playSample('breakerBoom', { useStart: true, sliceDur: 1.8, vol: 0.98, pitch: 0.88, dest: this.horrorEchoIn || dest });
+      this.playSample('stingerGlitch', { useStart: true, sliceDur: 1.6, vol: 0.85, pitch: 0.94, dest: this.horrorEchoIn || dest });
+      this.playSample('doorSlam', { sliceDur: 0.6, vol: 0.75, pitch: 0.72, dest });
     }
     scareBehindYou(pos = null) {
       const dest = pos
@@ -9421,7 +9474,11 @@
           if (rid !== 'van') { rl.on = false; rl.light.intensity = 0; rl.bulbMat.color.setHex(0x2a2a2a); }
         });
       }
-      audio.doorSlam(worldState.breaker.pos);
+      if (ev.on) {
+        audio.doorSlam(worldState.breaker.pos);
+      } else {
+        audio.breakerTripSting(worldState.breaker.pos);
+      }
       showToast(ev.on ? '⚡ Электричество восстановлено' : '⚡ Призрак выбил электрощиток!', !ev.on);
     } else if (ev.t === 'candlesOut') {
       worldState.candles.forEach(c => { c.lit = false; c.flame.visible = false; c.light.intensity = 0; });
