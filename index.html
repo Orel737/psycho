@@ -2070,7 +2070,117 @@
   }
   const audio = new AudioEngine();
 
-  // --- PEERJS + WEBRTC WALKIE-TALKIE NETWORK MANAGER ---
+  // --- PURE-JS MQTT 3.1.1 OVER WSS RELAY (Fallback when WebRTC P2P is blocked by strict mobile NAT/ICE) ---
+  class WssMqttRelay {
+    constructor(onMessage, onReady, onClose) {
+      this.ws = null;
+      this.rxBuf = new Uint8Array(0);
+      this.pingId = null;
+      this.closed = false;
+      this.ready = false;
+      this.onMessage = onMessage;
+      this.onReady = onReady;
+      this.onClose = onClose;
+      this._subs = [];
+      this._subId = 1;
+    }
+    static encVar(n) {
+      const o = [];
+      do { let b = n % 128; n = Math.floor(n / 128); if (n > 0) b |= 0x80; o.push(b); } while (n > 0);
+      return o;
+    }
+    static u16Str(s) {
+      const b = new TextEncoder().encode(s);
+      return [(b.length >> 8) & 0xff, b.length & 0xff, ...b];
+    }
+    connect(clientId, topics = []) {
+      this._subs = topics;
+      try {
+        const ws = new WebSocket('wss://broker.emqx.io:8084/mqtt', 'mqtt');
+        ws.binaryType = 'arraybuffer';
+        this.ws = ws;
+        ws.onopen = () => {
+          if (this.closed) { try { ws.close(); } catch {} return; }
+          const vh = [0, 4, 77, 81, 84, 84, 4, 2, 0, 25];
+          const pl = WssMqttRelay.u16Str(clientId);
+          ws.send(new Uint8Array([0x10, ...WssMqttRelay.encVar(vh.length + pl.length), ...vh, ...pl]));
+        };
+        ws.onmessage = e => {
+          if (this.closed) return;
+          const u = new Uint8Array(e.data);
+          const merged = new Uint8Array(this.rxBuf.length + u.length);
+          merged.set(this.rxBuf, 0); merged.set(u, this.rxBuf.length);
+          this.rxBuf = merged;
+          while (this.rxBuf.length >= 2) {
+            const hdr = this.rxBuf[0];
+            let mult = 1, val = 0, i = 1, b = 0, ok = true;
+            do {
+              if (i >= this.rxBuf.length) { ok = false; break; }
+              b = this.rxBuf[i++];
+              val += (b & 0x7f) * mult;
+              mult *= 128;
+            } while ((b & 0x80) !== 0);
+            if (!ok || this.rxBuf.length < i + val) break;
+            const pl = this.rxBuf.subarray(i, i + val);
+            this.rxBuf = this.rxBuf.subarray(i + val);
+            const pt = hdr >> 4;
+            if (pt === 2) { // CONNACK
+              this.ready = true;
+              if (this._subs.length) {
+                this._subs.forEach(t => {
+                  const sid = this._subId++;
+                  const body = [(sid >> 8) & 0xff, sid & 0xff, ...WssMqttRelay.u16Str(t), 0];
+                  ws.send(new Uint8Array([0x82, ...WssMqttRelay.encVar(body.length), ...body]));
+                });
+              }
+              this.pingId = setInterval(() => {
+                if (!this.closed && this.ws && this.ws.readyState === 1) {
+                  try { this.ws.send(new Uint8Array([0xc0, 0x00])); } catch {}
+                }
+              }, 14000);
+              if (this.onReady) this.onReady();
+            } else if (pt === 3) { // PUBLISH
+              const tlen = (pl[0] << 8) | pl[1];
+              let off = 2 + tlen;
+              if ((hdr & 0x06) !== 0) off += 2;
+              const topic = new TextDecoder().decode(pl.subarray(2, 2 + tlen));
+              const msg = new TextDecoder().decode(pl.subarray(off));
+              if (this.onMessage) this.onMessage(topic, msg);
+            }
+          }
+        };
+        ws.onerror = () => { if (!this.closed && this.onClose) this.onClose(); };
+        ws.onclose = () => {
+          this.ready = false;
+          if (this.pingId) { clearInterval(this.pingId); this.pingId = null; }
+          if (!this.closed && this.onClose) this.onClose();
+        };
+      } catch (e) {
+        if (this.onClose) this.onClose();
+      }
+    }
+    publish(topic, obj) {
+      if (this.closed || !this.ready || !this.ws || this.ws.readyState !== 1) return false;
+      try {
+        const tb = WssMqttRelay.u16Str(topic);
+        const pb = new TextEncoder().encode(JSON.stringify(obj));
+        this.ws.send(new Uint8Array([0x30, ...WssMqttRelay.encVar(tb.length + pb.length), ...tb, ...pb]));
+        return true;
+      } catch (e) { return false; }
+    }
+    close() {
+      this.closed = true;
+      this.ready = false;
+      if (this.pingId) { clearInterval(this.pingId); this.pingId = null; }
+      if (this.ws) {
+        try { if (this.ws.readyState === 1) this.ws.send(new Uint8Array([0xe0, 0x00])); } catch {}
+        try { this.ws.close(); } catch {}
+        this.ws = null;
+      }
+    }
+  }
+
+  // --- PEERJS + WEBRTC WALKIE-TALKIE NETWORK MANAGER (with Automatic WSS Relay Fallback) ---
   class NetManager {
     constructor() {
       this.peer = null;
@@ -2078,11 +2188,16 @@
       this.isSolo = false;
       this.roomCode = '';
       this.myId = 'local';
+      this.myUid = '';
       this.myName = defaultUser;
+      this.transport = 'p2p';       // 'p2p' | 'relay'
+      this.relay = null;
+      this._relayPingId = null;
+      this._lastSnapRelayAt = 0;
       this.conns = new Map();       // peerId -> DataConnection
       this.mediaCalls = new Map();  // peerId -> MediaConnection
       this.remoteAudio = new Map(); // peerId -> { audioEl, gain, analyser, freqData }
-      this.peersMeta = new Map();   // peerId -> { id, name, isHost }
+      this.peersMeta = new Map();   // peerId -> { id, name, isHost, uid?, viaRelay? }
       this.localStream = null;
       this.micEnabled = false;
       this.localAnalyser = null;
@@ -2109,10 +2224,17 @@
       if (this._keepaliveId) { clearInterval(this._keepaliveId); this._keepaliveId = null; }
     }
 
-    async ensurePeerLib(timeoutMs = 6000) {
+    async ensurePeerLib(timeoutMs = 5000) {
       if (typeof Peer !== 'undefined') return true;
+      let fallbackInjected = false;
       const start = Date.now();
       while (typeof Peer === 'undefined' && (Date.now() - start) < timeoutMs) {
+        if (!fallbackInjected && (Date.now() - start) > 1500) {
+          fallbackInjected = true;
+          const s = document.createElement('script');
+          s.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+          document.head.appendChild(s);
+        }
         await new Promise(r => setTimeout(r, 120));
       }
       return typeof Peer !== 'undefined';
@@ -2167,12 +2289,14 @@
 
     getIceConfig() {
       return {
-        iceCandidatePoolSize: 2,
+        iceCandidatePoolSize: 4,
+        iceTransportPolicy: 'all',
         iceServers: [
+          { urls: 'stun:stun.sipnet.ru:3478' },
+          { urls: 'stun:stun.cloudflare.com:3478' },
+          { urls: 'stun:relay1.expressturn.com:3478' },
           { urls: 'stun:stun.l.google.com:19302' },
-          { urls: 'stun:stun1.l.google.com:19302' },
-          { urls: 'stun:stun2.l.google.com:19302' },
-          { urls: 'stun:stun.cloudflare.com:3478' }
+          { urls: 'stun:stun1.l.google.com:19302' }
         ]
       };
     }
@@ -2190,39 +2314,107 @@
       }, 4000);
     }
 
+    relayTopic(sub) { return `tg-phasmo-v1/${this.roomCode}/${sub}`; }
+
+    startHostRelay(tok) {
+      const topicC2H = this.relayTopic('c2h');
+      const topicH2C = this.relayTopic('h2c');
+      const relay = new WssMqttRelay(
+        (_topic, raw) => {
+          if (this.sessionToken !== tok || !this.isHost) return;
+          let msg = null;
+          try { msg = JSON.parse(raw); } catch { return; }
+          if (!msg || !msg.t || !msg.from) return;
+          if (msg.t === 'relayHello') {
+            // Skip duplicate if same uid already connected directly over WebRTC P2P
+            for (const c of this.conns.values()) {
+              if (c.open && c.metadata && c.metadata.uid === msg.from) return;
+            }
+            const existing = this.peersMeta.get(msg.from);
+            this.peersMeta.set(msg.from, { id: msg.from, name: msg.name || 'Напарник', isHost: false, viaRelay: true, lastSeen: Date.now() });
+            this.broadcastRoster();
+            if (!existing) this.updateLobbyUI();
+            if (window.__GAME_STARTED) {
+              const sendWrap = { send: pkt => relay.publish(topicH2C, { t: 'relayDirect', to: msg.from, pkt }) };
+              if (this.onLateJoin) this.onLateJoin(sendWrap);
+            }
+          } else if (msg.t === 'relayPing') {
+            const p = this.peersMeta.get(msg.from);
+            if (p) p.lastSeen = Date.now();
+          } else if (msg.t === 'relayBye') {
+            if (this.peersMeta.delete(msg.from)) {
+              this.broadcastRoster();
+              this.updateLobbyUI();
+            }
+          } else if (msg.t === 'relayPkt' && msg.pkt) {
+            const p = this.peersMeta.get(msg.from);
+            if (p) p.lastSeen = Date.now();
+            if (this.onPacket) this.onPacket(msg.from, msg.pkt);
+          }
+        },
+        () => {
+          if (this.sessionToken !== tok || !this.isHost) return;
+          if ($('lobby-room').classList.contains('hidden')) {
+            this.showRoomUI();
+            this.updateLobbyUI();
+          }
+        }
+      );
+      this.relay = relay;
+      relay.connect(`h_${this.roomCode}_${Math.random().toString(36).slice(2, 6)}`, [topicC2H]);
+    }
+
     async createRoom(name, forcedCode = null, retryCount = 0) {
-      $('lobby-status').textContent = 'Инициализация сети PeerJS...';
-      const pending = this.sessionToken;
-      const ready = await this.ensurePeerLib();
-      if (pending !== this.sessionToken) return;
-      if (!ready) {
-        $('lobby-status').textContent = 'Библиотека PeerJS недоступна (проверьте интернет). Попробуйте Соло.';
-        showToast('Библиотека PeerJS не загрузилась', true);
-        return;
-      }
+      $('lobby-status').textContent = 'Создание комнаты...';
       this.cleanup();
       const tok = this.sessionToken;
       this.isHost = true;
       this.isSolo = false;
+      this.transport = 'p2p';
       this.myName = name;
       this.roomCode = forcedCode || String(Math.floor(1000 + Math.random() * 9000));
-      const fullId = 'tg-phasmo-v1-' + this.roomCode;
-      $('lobby-status').textContent = 'Создание комнаты ' + this.roomCode + ' на сервере PeerJS...';
+      this.myUid = 'host_' + this.roomCode;
+      this.myId = this.myUid;
+      this.peersMeta.set(this.myId, { id: this.myId, name: this.myName, isHost: true });
+      this.startHostRelay(tok);
 
+      const ready = await this.ensurePeerLib();
+      if (tok !== this.sessionToken) return;
+      if (!ready) {
+        if (this.relay && this.relay.ready) {
+          this.showRoomUI();
+          this.updateLobbyUI();
+          $('room-status').textContent = `Комната ${this.roomCode} открыта через WSS-ретранслятор (без рации P2P).`;
+        } else {
+          $('lobby-status').textContent = 'Ожидание подключения к серверу...';
+        }
+        return;
+      }
+
+      const fullId = 'tg-phasmo-v1-' + this.roomCode;
       this.peer = new Peer(fullId, { debug: 1, pingInterval: 5000, config: this.getIceConfig() });
       const openTimer = setTimeout(() => {
         if (this.sessionToken !== tok || (this.peer && this.peer.open)) return;
-        $('lobby-status').textContent = 'Сервер сигналинга PeerJS долго не отвечает. Проверьте интернет/VPN и попробуйте снова.';
-        showToast('Таймаут сигналинга PeerJS', true);
-      }, 12000);
+        if (this.relay && this.relay.ready && $('lobby-room').classList.contains('hidden')) {
+          this.showRoomUI();
+          this.updateLobbyUI();
+        }
+        $('room-status').textContent = `Комната ${this.roomCode} готова (резервный канал WSS активен).`;
+      }, 4500);
       this._connectTimers.push(openTimer);
 
       this.peer.on('open', id => {
         if (this.sessionToken !== tok) return;
         clearTimeout(openTimer);
+        // Preserve host entry + any relay peers
+        const oldHost = this.peersMeta.get(this.myId);
+        if (oldHost && this.myId !== id) {
+          this.peersMeta.delete(this.myId);
+          this.peersMeta.set(id, { id, name: this.myName, isHost: true });
+        }
         this.myId = id;
-        this.peersMeta.set(id, { id, name: this.myName, isHost: true });
         this.startSignalingKeepalive(tok);
+        this.broadcastRoster();
         this.showRoomUI();
         this.updateLobbyUI();
       });
@@ -2240,13 +2432,19 @@
       });
       this.peer.on('error', err => {
         if (this.sessionToken !== tok) return;
-        if (err.type === 'unavailable-id' && !forcedCode && retryCount < 6) {
+        if (err.type === 'unavailable-id' && !forcedCode && retryCount < 4) {
           this.createRoom(name, null, retryCount + 1);
           return;
         }
         clearTimeout(openTimer);
-        $('lobby-status').textContent = 'Ошибка PeerJS: ' + (err.type || err.message);
-        showToast('Ошибка сети: ' + (err.type || err.message), true);
+        if (this.relay && this.relay.ready) {
+          this.showRoomUI();
+          this.updateLobbyUI();
+          $('room-status').textContent = `Комната ${this.roomCode} работает через WSS-ретранслятор.`;
+        } else {
+          $('lobby-status').textContent = 'Ошибка PeerJS: ' + (err.type || err.message);
+          showToast('Ошибка сети: ' + (err.type || err.message), true);
+        }
       });
     }
 
@@ -2256,44 +2454,138 @@
         showToast('Введите ровно 4 цифры кода', true);
         return;
       }
-      $('lobby-status').textContent = 'Подключение к сигнальному серверу PeerJS...';
-      const pending = this.sessionToken;
-      const ready = await this.ensurePeerLib();
-      if (pending !== this.sessionToken) return;
-      if (!ready) {
-        $('lobby-status').textContent = 'Библиотека PeerJS недоступна (проверьте интернет).';
-        showToast('Библиотека PeerJS не загрузилась', true);
-        return;
-      }
+      $('lobby-status').textContent = `Подключение к комнате ${cleanCode}...`;
       this.cleanup();
       const tok = this.sessionToken;
       this.isHost = false;
       this.isSolo = false;
+      this.transport = 'p2p';
       this.myName = name;
       this.roomCode = cleanCode;
+      this.myUid = 'u_' + Math.random().toString(36).slice(2, 10);
+      this.myId = this.myUid;
       const hostId = 'tg-phasmo-v1-' + this.roomCode;
       let activeAttempt = null;
+      let p2pOpened = false;
+      let relayJoined = false;
       let failedTerminal = false;
+
+      // Parallel WSS MQTT relay so symmetric mobile NAT / Carrier DPI never blocks joining!
+      const topicC2H = this.relayTopic('c2h');
+      const topicH2C = this.relayTopic('h2c');
+      const activateRelayMode = () => {
+        if (this.sessionToken !== tok || p2pOpened) return;
+        if (!relayJoined) {
+          relayJoined = true;
+          this.transport = 'relay';
+          this.myId = this.myUid;
+          this.clearConnectTimers();
+          if (activeAttempt) { try { activeAttempt.close(); } catch {} activeAttempt = null; }
+          this.showRoomUI();
+          $('room-status').textContent = 'Подключено через WSS-ретранслятор (NAT/мобильная сеть). Ждём старта от хоста…';
+          this._relayPingId = setInterval(() => {
+            if (this.sessionToken !== tok || this.isHost || this.transport !== 'relay' || !this.relay) {
+              clearInterval(this._relayPingId); this._relayPingId = null; return;
+            }
+            this.relay.publish(topicC2H, { t: 'relayPing', from: this.myUid });
+          }, 4000);
+        }
+      };
+
+      const relay = new WssMqttRelay(
+        (_topic, raw) => {
+          if (this.sessionToken !== tok || this.isHost || p2pOpened) return;
+          let msg = null;
+          try { msg = JSON.parse(raw); } catch { return; }
+          if (!msg || !msg.t) return;
+          if (msg.t === 'relayHostLeft') {
+            if (relayJoined || !$('lobby-room').classList.contains('hidden') || window.__GAME_STARTED) {
+              showToast('Хост закрыл комнату или потеряна связь', true);
+            }
+            return;
+          }
+          if (msg.t === 'relayDirect') {
+            if (msg.to === this.myUid && msg.pkt && this.onPacket) {
+              activateRelayMode();
+              this.onPacket('host', msg.pkt);
+            }
+            return;
+          }
+          if (msg.t === 'relayBcast' && msg.obj) {
+            const obj = msg.obj;
+            if (obj.t === 'roster') {
+              const hasMe = Array.isArray(obj.list) && obj.list.some(p => p.id === this.myUid);
+              if (!hasMe && !relayJoined) return;
+              activateRelayMode();
+              this.peersMeta.clear();
+              obj.list.forEach(p => this.peersMeta.set(p.id, p));
+              if (obj.mapId && typeof selectMap === 'function' && obj.mapId !== currentMapId) {
+                selectMap(obj.mapId, true);
+              } else if (typeof syncMapSelectionUI === 'function') {
+                syncMapSelectionUI();
+              }
+              this.updateLobbyUI();
+              return;
+            }
+            if (relayJoined && this.onPacket) {
+              this.onPacket('host', obj);
+            }
+          }
+        },
+        () => {
+          if (this.sessionToken !== tok || p2pOpened) return;
+          // Say hello over relay immediately if P2P takes > 1.8s or PeerJS failed
+          const sayHello = () => {
+            if (this.sessionToken !== tok || p2pOpened || relayJoined || failedTerminal) return;
+            relay.publish(topicC2H, { t: 'relayHello', from: this.myUid, name: this.myName });
+          };
+          const helloTimer = setTimeout(sayHello, 1600);
+          const retryHello = setTimeout(sayHello, 3400);
+          this._connectTimers.push(helloTimer, retryHello);
+          this._sayRelayHello = sayHello;
+        }
+      );
+      this.relay = relay;
+      relay.connect(this.myUid, [topicH2C]);
+
+      const ready = await this.ensurePeerLib();
+      if (tok !== this.sessionToken) return;
+      if (!ready) {
+        $('lobby-status').textContent = `Поиск комнаты ${cleanCode} через WSS-ретранслятор...`;
+        if (this._sayRelayHello) this._sayRelayHello();
+        const notFoundT = setTimeout(() => {
+          if (this.sessionToken !== tok || relayJoined || p2pOpened) return;
+          failedTerminal = true;
+          $('lobby-status').textContent = `Комната ${cleanCode} не найдена.`;
+          showToast(`Комната ${cleanCode} не найдена`, true);
+        }, 7000);
+        this._connectTimers.push(notFoundT);
+        return;
+      }
 
       this.peer = new Peer(undefined, { debug: 1, pingInterval: 5000, config: this.getIceConfig() });
       const sigTimer = setTimeout(() => {
-        if (this.sessionToken !== tok || (this.peer && this.peer.open)) return;
-        $('lobby-status').textContent = 'Сервер сигналинга PeerJS не отвечает (проверьте интернет/VPN).';
-        showToast('Не удалось связаться с PeerJS', true);
-      }, 12000);
+        if (this.sessionToken !== tok || p2pOpened || relayJoined || (this.peer && this.peer.open)) return;
+        $('lobby-status').textContent = `Переключение на WSS-ретранслятор для комнаты ${cleanCode}...`;
+        if (this._sayRelayHello) this._sayRelayHello();
+      }, 4500);
       this._connectTimers.push(sigTimer);
 
       const attemptConnect = (attemptNum) => {
-        if (this.sessionToken !== tok || !this.peer || this.peer.destroyed || failedTerminal) return;
+        if (this.sessionToken !== tok || !this.peer || this.peer.destroyed || failedTerminal || relayJoined || p2pOpened) return;
         $('lobby-status').textContent = attemptNum > 1
-          ? `Повторное подключение к хосту ${this.roomCode} (${attemptNum}/2)...`
+          ? `Повторное P2P-подключение к ${this.roomCode} (резерв WSS включён)...`
           : `Поиск комнаты ${this.roomCode} и установка P2P...`;
 
         if (activeAttempt) {
           try { activeAttempt.close(); } catch (e) {}
         }
-        const conn = this.peer.connect(hostId, { metadata: { name: this.myName } });
+        const conn = this.peer.connect(hostId, { metadata: { name: this.myName, uid: this.myUid }, serialization: 'json', reliable: true });
         activeAttempt = conn;
+        conn.on('open', () => {
+          p2pOpened = true;
+          if (this.relay) { this.relay.close(); this.relay = null; }
+        });
         this.setupDataConn(conn, tok);
 
         const attachIceWatch = () => {
@@ -2301,44 +2593,38 @@
           if (!pc || pc._diagHooked) return;
           pc._diagHooked = true;
           pc.addEventListener('iceconnectionstatechange', () => {
-            if (this.sessionToken !== tok || activeAttempt !== conn || conn.open) return;
+            if (this.sessionToken !== tok || activeAttempt !== conn || conn.open || relayJoined || p2pOpened) return;
             const st = pc.iceConnectionState;
             if (st === 'checking') {
               $('lobby-status').textContent = `Согласование WebRTC (NAT/ICE) с комнатой ${this.roomCode}...`;
-            } else if (st === 'failed') {
-              if (attemptNum === 1) {
-                attemptConnect(2);
-              } else {
-                failedTerminal = true;
-                $('lobby-status').textContent = `Не удалось пробить NAT (ICE: failed). Попробуйте отключить VPN или сменить сеть.`;
-                showToast('Ошибка WebRTC NAT — нет прямого P2P-канала с хостом', true);
-              }
+            } else if (st === 'failed' || st === 'disconnected') {
+              $('lobby-status').textContent = `NAT блокирует P2P — подключаемся через WSS-ретранслятор...`;
+              if (this._sayRelayHello) this._sayRelayHello();
             }
           });
         };
         attachIceWatch();
         const icePoll = setTimeout(attachIceWatch, 250);
-        this._connectTimers.push(icePoll);
+        const icePoll2 = setTimeout(attachIceWatch, 900);
+        this._connectTimers.push(icePoll, icePoll2);
 
         const connTimer = setTimeout(() => {
-          if (this.sessionToken !== tok || activeAttempt !== conn || conn.open || failedTerminal) return;
+          if (this.sessionToken !== tok || activeAttempt !== conn || conn.open || failedTerminal || relayJoined || p2pOpened) return;
           if (attemptNum === 1) {
+            if (this._sayRelayHello) this._sayRelayHello();
             attemptConnect(2);
-          } else {
+          } else if (!relayJoined && !p2pOpened) {
             failedTerminal = true;
-            const iceSt = conn.peerConnection ? conn.peerConnection.iceConnectionState : 'unknown';
-            const msg = iceSt === 'new'
-              ? `Хост ${this.roomCode} не отвечает на сигнал — проверьте код и не сворачивал ли хост игру.`
-              : `Таймаут P2P (${iceSt}). Возможен строгий NAT/VPN между игроками.`;
+            const msg = `Комната ${this.roomCode} не отвечает. Проверьте код или интернет.`;
             $('lobby-status').textContent = msg;
             showToast(msg, true);
           }
-        }, 9000);
+        }, 7000);
         this._connectTimers.push(connTimer);
       };
 
       this.peer.on('open', id => {
-        if (this.sessionToken !== tok) return;
+        if (this.sessionToken !== tok || relayJoined) return;
         clearTimeout(sigTimer);
         this.myId = id;
         this.startSignalingKeepalive(tok);
@@ -2353,8 +2639,20 @@
         try { this.peer.reconnect(); } catch (e) {}
       });
       this.peer.on('error', err => {
-        if (this.sessionToken !== tok) return;
+        if (this.sessionToken !== tok || relayJoined || p2pOpened) return;
         clearTimeout(sigTimer);
+        if (this.relay && this.relay.ready && this._sayRelayHello) {
+          this._sayRelayHello();
+          const notFoundTimer = setTimeout(() => {
+            if (this.sessionToken !== tok || relayJoined || p2pOpened || failedTerminal) return;
+            failedTerminal = true;
+            const msg = `Комната ${this.roomCode} не найдена! Проверьте код или попросите хоста не закрывать лобби.`;
+            $('lobby-status').textContent = msg;
+            showToast(msg, true);
+          }, 3500);
+          this._connectTimers.push(notFoundTimer);
+          return;
+        }
         if (err.type === 'peer-unavailable') {
           failedTerminal = true;
           const msg = `Комната ${this.roomCode} не найдена! Проверьте код или попросите хоста не закрывать лобби.`;
@@ -2373,8 +2671,10 @@
         if (this.sessionToken !== tok) { try { conn.close(); } catch (e) {} return; }
         this.conns.set(conn.peer, conn);
         if (this.isHost) {
+          const uid = conn.metadata && conn.metadata.uid;
+          if (uid && uid !== conn.peer) this.peersMeta.delete(uid);
           const pName = (conn.metadata && conn.metadata.name) ? conn.metadata.name : 'Охотник';
-          this.peersMeta.set(conn.peer, { id: conn.peer, name: pName, isHost: false });
+          this.peersMeta.set(conn.peer, { id: conn.peer, name: pName, isHost: false, uid });
           this.broadcastRoster();
           this.updateLobbyUI();
           if (this.localStream) this.callPeerAudio(conn.peer);
@@ -2383,6 +2683,7 @@
             else conn.send({ t: 'lateJoin' });
           }
         } else {
+          this.transport = 'p2p';
           this.clearConnectTimers();
           this.startSignalingKeepalive(tok);
           this.showRoomUI();
@@ -2544,15 +2845,35 @@
     }
 
     broadcast(obj) {
+      let hasRelayPeer = false;
+      for (const p of this.peersMeta.values()) {
+        if (!p.isHost && p.viaRelay) { hasRelayPeer = true; break; }
+      }
       for (const conn of this.conns.values()) {
         if (conn.open) try { conn.send(obj); } catch (e) {}
+      }
+      if (this.isHost && !this.isSolo && hasRelayPeer && this.relay && this.relay.ready) {
+        if (obj && obj.t === 'snapshot') {
+          const now = Date.now();
+          if (now - this._lastSnapRelayAt < 65) return;
+          this._lastSnapRelayAt = now;
+        }
+        this.relay.publish(this.relayTopic('h2c'), { t: 'relayBcast', obj });
       }
     }
 
     sendToHost(obj) {
       if (this.isHost || this.isSolo) return;
       for (const conn of this.conns.values()) {
-        if (conn.open) { try { conn.send(obj); } catch (e) {} break; }
+        if (conn.open) { try { conn.send(obj); } catch (e) {} return; }
+      }
+      if (this.transport === 'relay' && this.relay && this.relay.ready) {
+        if (obj && obj.t === 'state') {
+          const now = Date.now();
+          if (now - this._lastSnapRelayAt < 65) return;
+          this._lastSnapRelayAt = now;
+        }
+        this.relay.publish(this.relayTopic('c2h'), { t: 'relayPkt', from: this.myUid, pkt: obj });
       }
     }
 
@@ -2589,6 +2910,17 @@
     cleanup() {
       this.sessionToken++;
       this.clearConnectTimers();
+      if (this._relayPingId) { clearInterval(this._relayPingId); this._relayPingId = null; }
+      if (this.relay) {
+        if (this.isHost) {
+          this.relay.publish(this.relayTopic('h2c'), { t: 'relayHostLeft' });
+        } else if (this.transport === 'relay' && this.myUid) {
+          this.relay.publish(this.relayTopic('c2h'), { t: 'relayBye', from: this.myUid });
+        }
+        this.relay.close();
+        this.relay = null;
+      }
+      this.transport = 'p2p';
       for (const pid of Array.from(this.remoteAudio.keys())) this.closeAudioForPeer(pid);
       for (const c of this.conns.values()) try { c.close(); } catch (e) {}
       this.conns.clear();
