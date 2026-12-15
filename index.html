@@ -412,6 +412,7 @@
     font-family: Consolas, monospace; font-size: 10.5px; resize: vertical;
   }
 </style>
+<link rel="stylesheet" href="assets_data/investigation/field.css">
 </head>
 <body>
 
@@ -493,6 +494,8 @@
           <input type="range" id="game-volume" min="0" max="100" value="82">
           <label class="menu-label" for="look-speed">Чувствительность обзора <output id="look-speed-value" for="look-speed"></output></label>
           <input type="range" id="look-speed" min="25" max="200" value="100" step="5">
+          <label class="repeat-consent"><input type="checkbox" id="voice-repeat"> Эхо моей речи в этом матче</label>
+          <p class="menu-status">С включённым микрофоном призрак может повторить последнюю распознанную фразу синтезированным голосом. Аудиозапись для эха не создаётся.</p>
           <button class="menu-action" id="reset-settings">По умолчанию</button>
         </section>
       </div>
@@ -521,6 +524,7 @@
           <option value="nightmare">Кошмар</option>
         </select>
       </div>
+      <button class="menu-action hidden" id="brief-teaser"></button>
       <div class="room-actions">
         <button class="menu-action" id="btn-lobby-mic">Включить рацию</button>
         <button class="menu-action primary" id="btn-start-match">Начать игру</button>
@@ -530,7 +534,7 @@
   </div>
 
   <footer class="menu-footer">
-    <span>Версия 1.0.8</span>
+    <span>Версия 1.0.8</span><button id="career-summary" aria-label="Профиль, магазин и коллекция">Профиль</button>
     <span><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.5"/><path d="M12 5v7l4 3"/></svg><time id="menu-time" title="Местное время"></time> // Server</span>
   </footer>
 </div>
@@ -541,42 +545,45 @@
     <div class="hud-box">
       <div class="room-tag">
         <span id="hud-room-name">Фургон (База)</span>
-        <span id="hud-sanity-val" style="color:#fff;">🧠 100%</span>
+        <span id="hud-sanity-val" style="color:#fff;"> 100%</span>
       </div>
       <div class="sanity-bar-wrap"><div class="sanity-bar" id="hud-sanity-bar"></div></div>
       <div id="hud-ghost-info" style="font-size:11px; color:#b4bfd6; margin-top:4px;">Призрак: —</div>
-      <div id="hud-banish-pill" class="banish-pill">⚔️ Якорь сущности: 100% • Не изгнан</div>
+      <div id="hud-banish-pill" class="banish-pill">Якорь сущности: 100% • Не изгнан</div>
       <div id="hud-squad-list" style="margin-top:4px;"></div>
     </div>
   </div>
 
-  <div id="lock-hint">Клик для обзора • WASD — ходьба • F — фонарь • E — действие • 1-6 — пояс • G — бросить • R — перезарядка/ПНВ</div>
+  <div id="lock-hint">Клик для обзора · WASD — ходьба · F — фонарь · E — действие · Q/Z — выглянуть · J — журнал</div>
 
   <div class="hud-top-right">
-    <button class="hud-btn hidden" id="btn-hud-cctv">📺 Камеры [M]</button>
-    <button class="hud-btn hidden" id="btn-hud-van">🚐 Стеллаж [I]</button>
-    <button class="hud-btn hidden" id="btn-hud-finish" style="border-color:var(--accent); color:var(--accent);">✅ Завершить</button>
-    <button class="hud-btn" id="btn-hud-gfx">🎬 Ультра</button>
-    <button class="hud-btn" id="btn-hud-mic">🎙️ Микрофон</button>
-    <button class="hud-btn" id="btn-hud-ask">🗣️ Спросить [T]</button>
-    <button class="hud-btn" id="btn-hud-journal">📓 Журнал [J]</button>
-    <button class="hud-btn" id="btn-hud-tuner">🛠️ Руки [F8]</button>
-    <button class="hud-btn" id="btn-hud-touch">📱 Тач</button>
+    <button class="hud-btn hidden" id="btn-hud-cctv">Камеры [M]</button>
+    <button class="hud-btn hidden" id="btn-hud-van">Стеллаж [I]</button>
+    <button class="hud-btn hidden" id="btn-hud-finish" style="border-color:var(--accent); color:var(--accent);">Завершить</button>
+    <button class="hud-btn" id="btn-hud-gfx">Ультра</button>
+    <button class="hud-btn" id="btn-hud-mic">Микрофон</button>
+    <button class="hud-btn" id="btn-hud-ask">Спросить [T]</button>
+    <button class="hud-btn hidden" id="case-photo">Снимок [P]</button>
+    <button class="hud-btn hidden" id="soul-call">Дать знак [H]</button>
+    <button class="hud-btn hidden" id="revive">Обряд возврата [V]</button>
+    <button class="hud-btn" id="btn-hud-journal">Журнал [J]</button>
+    <button class="hud-btn" id="btn-hud-tuner">Руки [F8]</button>
+    <button class="hud-btn" id="btn-hud-touch">Тач</button>
   </div>
 
   <div id="interact-prompt"></div>
-  <div id="hiding-badge">🚪 Вы спрятались в шкафу — выключите свет и молчите!</div>
+  <div id="hiding-badge">Вы спрятались в шкафу — выключите свет и молчите!</div>
 
   <div id="speech-log"></div>
 
   <div id="phrase-drawer" class="hidden">
     <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; font-weight:700;">
-      <span>🗣️ Сказать призраку (в микрофон или клик):</span>
-      <button class="btn btn-sm btn-secondary" id="btn-close-phrase" style="padding:2px 7px;">✕</button>
+      <span>Сказать призраку (в микрофон или клик):</span>
+      <button class="btn btn-sm btn-secondary" id="btn-close-phrase" style="padding:2px 7px;">×</button>
     </div>
     <div class="phrase-chips" id="phrase-chips"></div>
     <div style="margin-top:8px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.1);">
-      <button class="btn btn-warn btn-sm btn-full" id="btn-ritual-exorcism">🕯️ Обряд Истинного Имени (Изгнать)</button>
+      <button class="btn btn-warn btn-sm btn-full" id="btn-ritual-exorcism">Обряд Истинного Имени (Изгнать)</button>
     </div>
     <div style="display:flex; gap:6px; margin-top:8px;">
       <input type="text" id="custom-phrase-input" placeholder="Напиши фразу призраку..." style="padding:6px 9px; font-size:12px;">
@@ -596,11 +603,12 @@
   <div id="touch-controls">
     <div id="joy-zone"><div id="joy-knob"></div></div>
     <div id="look-zone"></div>
+    <div class="lean-pad"><button id="lean-l">‹</button><button id="lean-r">›</button></div>
     <div class="touch-actions">
-      <button class="t-btn primary" id="t-use">⚡<br>Исп.</button>
-      <button class="t-btn" id="t-interact">✋<br>Взять</button>
-      <button class="t-btn" id="t-light">🔦<br>Свет</button>
-      <button class="t-btn" id="t-crouch">🧎<br>Прис.</button>
+      <button class="t-btn primary" id="t-use">Исп.</button>
+      <button class="t-btn" id="t-interact">Взять</button>
+      <button class="t-btn" id="t-light">Свет</button>
+      <button class="t-btn" id="t-crouch">Прис.</button>
     </div>
   </div>
 </div>
@@ -676,33 +684,50 @@
   </div>
 </div>
 
+<div id="office" class="screen-overlay hidden">
+  <section class="ledger">
+    <header><span id="office-account"></span><button id="office-close">Закрыть ×</button></header>
+    <nav id="office-tabs"><button data-ledger="profile">Профиль</button><button data-ledger="shop">Магазин</button><button data-ledger="collection">Коллекция</button></nav>
+    <div id="office-content"></div>
+  </section>
+</div>
+<div id="inspect-modal" class="screen-overlay hidden">
+  <section class="ledger inspection">
+    <header><span id="inspect-title"></span><button id="inspect-close">Положить ×</button></header>
+    <canvas id="inspect-move" aria-label="Осмотреть предмет со всех сторон"></canvas>
+    <input type="range" min="-180" max="180" value="0" id="inspect-turn" aria-label="Вращение">
+    <p id="inspect-text"></p><button class="action-solid" id="inspect-take">Приобщить к делу</button>
+  </section>
+</div>
+
 <!-- JOURNAL MODAL -->
 <div id="journal-modal" class="screen-overlay hidden">
-  <div class="modal-card">
-    <div class="modal-head">
-      <div>
-        <h3 style="font-size:18px;">📓 Журнал Охотника</h3>
-        <div style="font-size:12px; color:var(--muted);" id="journal-contract-sub">Имя призрака: —</div>
+  <div class="open-book">
+    <header><span id="journal-contract-sub"></span><button id="btn-close-journal">Закрыть ×</button></header>
+    <nav id="journal-tabs"><button data-leaf="case">Дело</button><button data-leaf="evidence">Улики и версии</button><button data-leaf="help">Памятка</button></nav>
+    <div class="book-scroll">
+      <div class="case-columns" id="journal-case">
+        <section id="case-history"></section>
+        <section><h3>Условия контракта</h3><div id="case-tasks"></div>
+          <label for="case-note">Полевые заметки</label>
+          <textarea placeholder="Записать наблюдение…" id="case-note" maxlength="900"></textarea>
+        </section>
       </div>
-      <button class="btn btn-sm btn-secondary" id="btn-close-journal">Закрыть [J]</button>
+      <div class="case-columns hidden" id="journal-investigate">
+        <section><h3>Наблюдения</h3><p>Нажмите один раз, чтобы подтвердить улику, дважды, чтобы исключить.</p><div class="ev-grid" id="journal-evidences"></div><p class="ink">Улики определяют вид. Личность ищите в документах.</p></section>
+        <section><h3>Выберите версию</h3><div class="ghost-grid" id="journal-ghosts"></div></section>
+      </div>
+      <div class="case-columns hidden" id="journal-help">
+        <section><h3>Порядок действий</h3><p>Найдите холодную комнату. Проверьте ЭМП, осветите следы ультрафиолетом. Оставьте блокнот и штатив. В темноте задайте вопрос по радиоприёмнику.</p>
+        <p>Для снимка возьмите ручную камеру и нажмите P или «Снимок». Для записи на штатив смотрите трансляцию с проявлением из фургона.</p>
+        <p>Версию можно сдать в фургоне. Для выплаты нужно верно определить сущность или изгнать её и вернуться хотя бы одному охотнику.</p>
+        <p class="ink">Шкаф защитит, если закрыть дверцу, выключить свет и шумные приборы.</p></section>
+        <section><h3>Обряд имени</h3><p>Отыщите ключ в прихожей, удостоверение в гостиной и дневник в кабинете. Выберите тип сущности. Подойдите к свече, соли или возьмите распятие в комнате призрака. В меню речи выберите обряд. Ошибка вызовет охоту.</p>
+        <p>Погибший видит призрака. Клавиша H позволяет пошевелить предмет и передать название комнаты на включённый приёмник раз в 22 секунды.</p>
+        <p>Для возвращения погибшего подтвердите имя и подойдите к горящей свече вне охоты. Нажмите V. Это возможно один раз за дело.</p>
+        <h3>Управление</h3><p>WASD — идти · Shift — бег · C — присесть · Q/Z — выглянуть · F — фонарь · E — осмотреть или открыть · удерживайте E и двигайте мышью для плавного открытия двери. На телефоне удерживайте «Взять» и проведите вверх или вниз · G — положить · J — журнал · T — речь · M — камеры.</p></section>
+      </div>
     </div>
-
-    <div style="font-size:12px; color:#b8c7e0; margin-bottom:10px; background:rgba(255,255,255,0.04); padding:8px 10px; border-radius:8px;">
-      <b>Управление:</b> WASD — ходьба • Shift — бег • C — присед • F — фонарь • ЛКМ — прибор / сыпать соль / поставить камеру / выстрел • E — двери / поднять / монитор в фургоне • G — бросить • R — перезарядка / ПНВ камеры • M — монитор камер (в фургоне).
-    </div>
-
-    <div class="exorcism-guide">
-      <b>⚔️ 3 Варианта изгнания призрака:</b><br>
-      1. <b>✝️ Священное очищение:</b> Ослабьте призрака <b>Солью</b> или <b>Благовонием</b> (или дождитесь Охоты/Явления), затем бейте <b>Распятием (ЛКМ)</b> вблизи, пока Якорь не упадёт до 0%.<br>
-      2. <b>🔫 Соляной отстрел:</b> Попадите из <b>Ружья с солью</b> по проявившемуся, охотящемуся или ослабленному солью призраку (3 точных залпа).<br>
-      3. <b>🕯️ Обряд Истинного Имени:</b> Точно выберите <b>Тип Призрака</b> ниже, встаньте в комнате призрака рядом с <b>Распятием / Солью / Свечой</b> и нажмите <b>«Изгнать»</b> в меню <b>[T]</b> (ошибка вызовет проклятую охоту!).
-    </div>
-
-    <h4 style="font-size:13px; color:var(--accent); margin-bottom:7px;">1. Найденные улики (клик: ✓ Найдено → ✗ Нет → ?):</h4>
-    <div class="ev-grid" id="journal-evidences"></div>
-
-    <h4 style="font-size:13px; color:var(--accent); margin-bottom:7px;">2. Выберите тип Призрака:</h4>
-    <div class="ghost-grid" id="journal-ghosts"></div>
   </div>
 </div>
 
@@ -711,7 +736,7 @@
   <div class="modal-card">
     <div class="modal-head">
       <div>
-        <h3 style="font-size:18px;">🚐 Фургон снабжения</h3>
+        <h3 style="font-size:18px;">Снаряжение в фургоне</h3>
         <div style="font-size:12px; color:var(--muted);">Выберите слот пояса сверху или кликните прибор (пустой слот заполнится автоматически)</div>
       </div>
       <button class="btn btn-sm btn-secondary" id="btn-close-van">Закрыть</button>
@@ -719,9 +744,9 @@
     <div class="van-belt-bar" id="van-belt-bar"></div>
     <div class="rack-grid" id="van-rack-grid"></div>
     <div style="margin-top:14px; padding-top:12px; border-top:1px solid rgba(255,255,255,0.08); display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-      <button class="btn btn-warn btn-sm" id="btn-reload-salt">🧂 Пополнить соль (Банка + Ружьё)</button>
-      <button class="btn btn-purple btn-sm" id="btn-open-cctv-from-van">📺 Монитор камер (CCTV)</button>
-      <button class="btn btn-danger" id="btn-depart-van">🚐 Уехать и завершить контракт</button>
+      <button class="btn btn-warn btn-sm" id="btn-reload-salt">Пополнить соль (Банка + Ружьё)</button>
+      <button class="btn btn-purple btn-sm" id="btn-open-cctv-from-van">Монитор камер (CCTV)</button>
+      <button class="btn btn-danger" id="btn-depart-van">Уехать и завершить контракт</button>
     </div>
   </div>
 </div>
@@ -732,10 +757,12 @@
     <h2 id="debrief-title" style="font-size:24px; margin-bottom:8px;">Расследование завершено</h2>
     <p id="debrief-sub" style="font-size:13.5px; color:var(--muted); margin-bottom:14px;"></p>
     <div id="debrief-details" style="text-align:left; background:rgba(0,0,0,0.35); border-radius:12px; padding:12px; font-size:13px; line-height:1.65; margin-bottom:14px;"></div>
-    <button class="btn btn-full" id="btn-play-again">🔄 Вернуться в лобби / Новая катка</button>
+    <button class="btn btn-full" id="btn-play-again">Вернуться в меню</button>
   </div>
 </div>
 
+<script src="assets_data/investigation/field.js"></script>
+<script src="assets_data/investigation/haunt.js"></script>
 <script>
 (() => {
   'use strict';
@@ -835,6 +862,11 @@
     }
   ];
 
+  GHOST_TYPES.push(
+    {id:'mimic',name:'Двойник',evidences:['emf5','spiritBox','orb'],huntSanity:49,huntCooldown:26,crucifixRadius:3.1,speed:2.72,desc:'Идёт следом в облике охотника и подаёт ложные сигналы по рации.'},
+    {id:'puppeteer',name:'Кукольник',evidences:['writing','uv','orb'],huntSanity:54,huntCooldown:25,crucifixRadius:3.1,speed:2.68,desc:'Двигает фигурки, включает технику и тянет за створки мебели.'},
+    {id:'mourner',name:'Плакальщица',evidences:['freezing','writing','spiritBox'],huntSanity:47,huntCooldown:27,crucifixRadius:3.1,speed:2.78,desc:'Заманивает тихим плачем. Замолкает при приближении.'}
+  );
   const GHOST_NAMES = [
     'Анна Морозова', 'Виктор Волков', 'Елена Соколова',
     'Николай Воронов', 'София Громова', 'Дарья Белова'
@@ -1050,7 +1082,7 @@
   function showToast(msg, isDanger = false) {
     const el = document.createElement('div');
     el.className = 'toast' + (isDanger ? ' danger' : '');
-    el.textContent = msg;
+    el.textContent = plainLabel(msg);
     $('toast-container').appendChild(el);
     setTimeout(() => el.remove(), 3400);
   }
@@ -1059,7 +1091,7 @@
     const log = $('speech-log');
     const b = document.createElement('div');
     b.className = 'speech-bubble' + (isGhost ? ' ghost' : '');
-    b.textContent = text;
+    b.textContent = plainLabel(text);
     log.appendChild(b);
     while (log.children.length > 4) log.firstChild.remove();
     setTimeout(() => b.remove(), 5500);
@@ -2514,6 +2546,7 @@
           if (msg.t === 'relayBcast' && msg.obj) {
             const obj = msg.obj;
             if (obj.t === 'roster') {
+              field.setOffer(obj.caseFile||null);
               const hasMe = Array.isArray(obj.list) && obj.list.some(p => p.id === this.myUid);
               if (!hasMe && !relayJoined) return;
               activateRelayMode();
@@ -2694,6 +2727,7 @@
       conn.on('data', data => {
         if (this.sessionToken !== tok || !data || !data.t) return;
         if (data.t === 'roster') {
+          field.setOffer(data.caseFile||null);
           this.peersMeta.clear();
           data.list.forEach(p => this.peersMeta.set(p.id, p));
           if (data.mapId && typeof selectMap === 'function' && data.mapId !== currentMapId) {
@@ -2841,7 +2875,7 @@
 
     broadcastRoster() {
       const list = Array.from(this.peersMeta.values());
-      this.broadcast({ t: 'roster', list, mapId: typeof currentMapId === 'string' ? currentMapId : 'mansion' });
+      this.broadcast({ t: 'roster', list, caseFile:field.prepare(true), mapId: typeof currentMapId === 'string' ? currentMapId : 'mansion' });
     }
 
     broadcast(obj) {
@@ -2882,6 +2916,7 @@
       $('lobby-main').classList.add('hidden');
       $('lobby-room').classList.remove('hidden');
       $('lobby-room').scrollTop = 0;
+      if(this.isHost)field.prepare(true);
       $('display-room-code').textContent = this.roomCode;
       $('host-settings').style.display = this.isHost ? 'block' : 'none';
       $('room-map-pill').classList.toggle('hidden', this.isHost);
@@ -3018,11 +3053,13 @@
     },
     start(mode, pos = null) {
       const now = performance.now();
+      if(mode!=='death'&&haunt.quiet())return;
       if (mode !== 'death' && (this.active || now < this.nextTime || match.ended || !local.alive)) return;
       this.reset();
       const profile = this.profiles[mode] || this.profiles.lunge;
       const event = { mode, pos, profile, start: now, side: Math.random() < 0.5 ? -1 : 1 };
       this.active = event;
+      if(mode!=='death')haunt.rest();
       this.nextTime = now + (mode === 'monitor' ? 4300 : 7800);
       if (profile.wait > 0.2) audio.scareCue(mode, pos);
       this.prepare().then(actor => {
@@ -3523,7 +3560,12 @@
                       mat.roughness = Math.max(mat.roughness ?? 0.6, 0.72);
                       mat.needsUpdate = true;
                     }
-                    if (isGlass) mat.transparent = true;
+                    if (isGlass) {
+                      mat.transparent = true;
+                      if(job.key==='mansionShell'){
+                        mat.opacity=.18;mat.depthWrite=false;mat.color.setHex(0x62829a);
+                      }
+                    }
                     if (texMax > 0) {
                       texMaps.forEach(slot => {
                         if (mat[slot]) mat[slot] = this.downscaleTexture(mat[slot], texMax);
@@ -3636,6 +3678,7 @@
       grp.rotation.y = rotY;
       if (opts.interactData) grp.userData = { ...opts.interactData };
       scene.add(grp);
+      grp.userData.asset = key;
       worldState.glbProps.push(grp);
 
       this.loadAsset(key).then(proto => {
@@ -6593,6 +6636,15 @@
       this.headlampMat = headlamp.material;
       this.body.traverse(ch => { if (ch.isMesh && ch !== this.cone) { ch.castShadow = true; ch.receiveShadow = true; } });
       scene.add(this.root);
+      if(currentMapId==='mansion')ModularArchLoader.loadAsset('hunterBlackTpose').then(proto=>{
+        if(!proto||!this.root.parent)return;
+        this.rig=makeReflectedHunter(proto);
+        const {avatar}=this.rig;
+        avatar.visible=true;
+        avatar.rotation.y=Math.PI;
+        for(const o of [this.torso,this.legL,this.legR,armMesh,head,visor,headlamp])o.visible=false;
+        this.body.add(avatar);
+      });
     }
 
     setTool(toolId) {
@@ -6607,7 +6659,7 @@
     }
 
     updateFromState(st, dt, voiceLevel) {
-      this.targetPos.set(st.x, 0, st.z);
+      this.targetPos.set(st.x, st.y || 0, st.z);
       const moveDist = this.root.position.distanceTo(this.targetPos);
       this.root.position.lerp(this.targetPos, Math.min(1, dt * 14));
       this.root.rotation.y = st.yaw;
@@ -6635,6 +6687,21 @@
       }
 
       this.setTool(st.toolId);
+      if(this.rig){
+        const {bones,neck}=this.rig;
+        const swing=this.legL.rotation.x*.46;
+        neck.rotation.set(-st.pitch*.65,this.headPivot.rotation.y,0);
+        bones[2].rotation.set(st.toolId?-.36:-.18+swing,0,1.4);
+        bones[4].rotation.set(-.12-swing,0,-1.40);
+        bones[3].rotation.y=st.toolId?1.66:.28;
+        bones[5].rotation.y=-.26;
+        bones[6].rotation.x=this.legR.rotation.x;
+        bones[7].rotation.x=this.legL.rotation.x;
+        if(st.toolId){
+          const grip=this.handMount.position.set(-.167,0,0);
+          this.armR.worldToLocal(bones[3].localToWorld(grip));
+        }
+      }
       const isUV = st.toolId === 'uv' && st.uvOn;
       const lightOn = this.alive && (st.flashOn || isUV);
       this.spot.intensity = lightOn ? (isUV ? 2.4 : 2.0) : 0;
@@ -6659,7 +6726,10 @@
       }
     }
 
-    dispose() { scene.remove(this.root); }
+    dispose() {
+      scene.remove(this.root);
+      this.rig?.avatar.traverse(o=>{if(o.isSkinnedMesh){o.geometry.dispose();o.skeleton.dispose();}});
+    }
   }
 
   // --- PROCEDURAL GHOST INVERSE KINEMATICS (EXORCIST NECK + 2-BONE REACHING ARMS) ---
@@ -7258,7 +7328,7 @@
 
     getDesiredVariantUrl() {
       const gid = (typeof match !== 'undefined' && match.ghostType && match.ghostType.id) ? match.ghostType.id : 'spirit';
-      if (['banshee', 'mare', 'yurei', 'myling', 'hantu'].includes(gid)) return this.GHOST_VARIANT_URLS.bride;
+      if (['mourner', 'banshee', 'mare', 'yurei', 'myling', 'hantu'].includes(gid)) return this.GHOST_VARIANT_URLS.bride;
       if (['demon', 'revenant', 'oni', 'raiju', 'jinn', 'shade'].includes(gid)) return this.GHOST_VARIANT_URLS.void;
       return this.GHOST_VARIANT_URLS.ashen;
     },
@@ -7766,12 +7836,16 @@
       const shoulder = joint(root, sign * 0.101, 0.301);
       joint(shoulder, sign * 0.174, -0.009);
     }
+    for(const sign of [-1,1])joint(root,sign*.055,0);
     const indices = new Uint16Array(position.count * 4);
     const weights = new Float32Array(indices.length);
     for (let i = 0; i < position.count; i++) {
       const x = position.getX(i), y = position.getY(i), ax = Math.abs(x);
       let first = 0, second = 1, blend = smoothstepJS(0.332, 0.38, y);
-      if (y > 0.234 && ax > 0.074) {
+      if(y<.02){
+        second=x<0?6:7;
+        blend=1-smoothstepJS(-.1,.02,y);
+      }else if (y > 0.234 && ax > 0.074) {
         const arm = x < 0 ? 2 : 4;
         first = ax < 0.21 ? 0 : arm;
         second = first ? arm + 1 : arm;
@@ -7887,7 +7961,8 @@
       cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
       if (this.hunter) {
         const { avatar, neck, bones } = this.hunter;
-        avatar.visible = local.alive;
+        avatar.visible = local.alive&&!haunt.mirror('empty',active);
+        neck.rotation.y=haunt.headTurn(active);
         avatar.position.set(local.x, local.y - 1.65, local.z);
         avatar.rotation.y = local.yaw + Math.PI;
         neck.rotation.x = -local.pitch * 0.65;
@@ -7934,6 +8009,7 @@
           }
           scene.add(visitor.model);
         }
+        haunt.glassVisitor(active,true);
         viewmodelPivot.visible = false;
         renderer.shadowMap.autoUpdate = false;
         renderer.setRenderTarget(this.target);
@@ -7949,6 +8025,7 @@
         }
         renderer.setRenderTarget(previous);
         renderer.shadowMap.autoUpdate = shadowUpdate;
+        haunt.glassVisitor(active,false);
         if (this.hunter) this.hunter.avatar.visible = false;
         viewmodelPivot.visible = hands;
         active.visible = true;
@@ -8012,6 +8089,7 @@
     worldState.saltParticles = [];
     worldState.spentShells = [];
     worldState.glbProps = [];
+    worldState.drawers = [];
     worldState.cursedMirrors = [];
     worldState.clueProps = [];
     worldState.mirrorCooldown = 0;
@@ -8242,15 +8320,27 @@
     // --- SCULPTED FURNITURE, INTERACTIVE CLUES & CURSED MIRROR ---
     const woodDark = MATS.trimWood;
     const addNightstand = (x, z, facingEast) => {
-      addSculptedBlock(0.55, 0.53, 0.55, x, 3.515, z, MATS.trimWood, true, 0.015);
+      for (const edge of [-1,1]) addSculptedBlock(facingEast?.55:.035,.53,facingEast?.035:.55,
+         x+(facingEast?0:edge*.255),3.515,z+(facingEast?edge*.255:0), MATS.trimWood,false,.006);
+      addSculptedBlock(.55,.07,.55,x,3.285,z,MATS.trimWood,true,.008);
       addSculptedBlock(0.61, 0.06, 0.61, x, 3.81, z, MATS.doorWood, false, 0.012);
       for (const y of [3.42, 3.65]) {
         const dx = facingEast ? 1 : 0, dz = facingEast ? 0 : 1;
-        addSculptedBlock(facingEast ? 0.035 : 0.48, 0.20, facingEast ? 0.48 : 0.035,
+        const front=addSculptedBlock(facingEast ? 0.035 : 0.48, 0.20, facingEast ? 0.48 : 0.035,
           x + dx * 0.28, y, z + dz * 0.28, MATS.doorInset, false, 0.006);
         const knob = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), MATS.brass);
         knob.position.set(x + dx * 0.31, y, z + dz * 0.31);
         scene.add(knob);
+        front.attach(knob);
+        const dir = new THREE.Vector3(dx,0,dz);
+        for(const edge of [-1,0,1]){
+          const size = edge===0 ? [.415,.022,.42] : [facingEast?.42:.022,.15,facingEast?.022:.42];
+          const part=new THREE.Mesh(new THREE.BoxGeometry(...size), MATS.trimWood);
+          part.position.copy(dir).multiplyScalar(-.21);
+          part.position.x+=edge*dz*.21;part.position.z+=edge*dx*.21;
+          if(!edge)part.position.y=-.075;front.add(part);
+        }
+        worldState.drawers.push({obj:front,dir});
       }
     };
 
@@ -8332,6 +8422,17 @@
     ModularArchLoader.placeGLB('antiqueWoodenChest', -3.65, 0.03, -5.61, Math.PI, true);
     ModularArchLoader.placeGLB('weatheredSovietRadio', -3.65, 0.53, -5.61, Math.PI);
 
+    // Wall cabinet. Both hinges are outside the walking path.
+    for(const s of [-1,1]){
+      const x=-7.56+s*.51;
+      addSculptedBlock(.04,.7,.3,x,1.93,-13.26,woodDark,false,.005);
+      addSculptedBlock(1.04,.04,.3,-7.56,1.93+s*.33,-13.26,woodDark,false,.005);
+      const pivot=new THREE.Group();pivot.position.set(x,1.93,-13.09);scene.add(pivot);
+      const panel=new THREE.Mesh(makeExtrudedSlab(.5,.65,.042,.009),MATS.doorInset);
+      panel.position.x=-s*.25;pivot.add(panel);
+      const knob=new THREE.Mesh(new THREE.SphereGeometry(.024,10,8),MATS.brass);
+      knob.position.set(-s*.43,-.12,.044);pivot.add(knob);worldState.drawers.push({obj:pivot,hinge:s*1.35});
+    }
     // Kitchen: lower the backsplash under the window and align the appliances along the wall.
     addSculptedBlock(1.80, 0.80, 0.80, -5.74, 0.43, -10.91, woodDark, true, 0.02);
     addSculptedBlock(1.86, 0.07, 0.86, -5.74, 0.865, -10.91, MATS.doorWood, false, 0.015);
@@ -9296,7 +9397,7 @@
         else if (['uv', 'spiritBox', 'camera'].includes(sl.toolId)) badge = sl.active ? 'ON' : '';
       }
       div.innerHTML = `<span class="slot-num">${idx + 1}</span>
-        <span class="slot-ico">${t ? t.icon : '▫️'}</span>
+        <span class="slot-ico">${t ? field.icon(t.id) : ''}</span>
         <span class="slot-lbl">${t ? t.name : 'Пусто'}</span>
         ${badge ? `<span class="slot-badge">${badge}</span>` : ''}`;
       div.addEventListener('click', () => selectSlot(idx));
@@ -9312,7 +9413,7 @@
   }
 
   function renderJournal() {
-    $('journal-contract-sub').textContent = `Имя призрака: ${match.ghostName} • Отвечает на голос (микрофон) или [T]`;
+    field.journal();
     const evBox = $('journal-evidences');
     evBox.innerHTML = '';
     EVIDENCES.forEach(ev => {
@@ -9320,7 +9421,7 @@
       const div = document.createElement('div');
       div.className = 'ev-item' + (st === 1 ? ' yes' : st === 2 ? ' no' : '');
       const mark = st === 1 ? '✓' : st === 2 ? '✗' : '?';
-      div.innerHTML = `<span>${ev.icon} ${ev.name}</span><b>${mark}</b>`;
+      div.innerHTML = `<span>${ev.name}</span><b>${mark}</b>`;
       div.onclick = () => {
         local.evStates[ev.id] = (st + 1) % 3;
         audio.click();
@@ -9331,7 +9432,7 @@
 
     const gBox = $('journal-ghosts');
     gBox.innerHTML = '';
-    GHOST_TYPES.forEach(gt => {
+    (field.active?GHOST_TYPES:GHOST_TYPES.slice(0,6)).forEach(gt => {
       let ruledOut = false;
       for (const [evId, val] of Object.entries(local.evStates)) {
         if (val === 1 && !gt.evidences.includes(evId)) ruledOut = true;
@@ -9340,7 +9441,7 @@
       const div = document.createElement('div');
       div.className = 'ghost-card' + (ruledOut ? ' ruled-out' : '') + (local.selectedGhostId === gt.id ? ' selected' : '');
       const evNames = gt.evidences.map(id => EVIDENCES.find(e => e.id === id).name).join(' • ');
-      div.innerHTML = `<h4><span>${gt.name}</span><span>${local.selectedGhostId === gt.id ? '🎯' : ''}</span></h4>
+      div.innerHTML = `<h4><span>${gt.name}</span><span>${local.selectedGhostId === gt.id ? '✓' : ''}</span></h4>
         <p>${gt.desc}</p>
         <div class="ghost-evs">Улики: ${evNames}</div>`;
       div.onclick = () => {
@@ -9361,7 +9462,7 @@
       const pill = document.createElement('div');
       const targetIdx = local.vanTargetSlot >= 0 ? local.vanTargetSlot : local.slotIdx;
       pill.className = 'van-belt-pill' + (idx === targetIdx ? ' active' : '');
-      pill.innerHTML = `<b>[${idx + 1}]</b> ${t ? (t.icon + ' ' + t.name) : '▫️ Пусто'}`;
+      pill.innerHTML = `<b>[${idx + 1}]</b> ${t ? (field.icon(t.id) + t.name) : 'Пусто'}`;
       pill.onclick = () => {
         local.vanTargetSlot = idx;
         local.slotIdx = idx;
@@ -9378,7 +9479,7 @@
       const stock = worldState.vanSupply[t.id] ?? (t.maxStock || 2);
       const card = document.createElement('div');
       card.className = 'rack-item' + (stock <= 0 ? ' empty-stock' : '');
-      card.innerHTML = `<div style="font-size:26px;">${t.icon}</div>
+      card.innerHTML = `${field.icon(t.id)}
         <div style="font-weight:700; font-size:13px; margin:4px 0;">${t.fullName}</div>
         <div style="font-size:10.5px; color:var(--accent); margin-bottom:4px;">В фургоне: ${stock}</div>
         <div style="font-size:11px; color:var(--muted);">${t.desc}</div>`;
@@ -9415,7 +9516,7 @@
 
     slot.toolId = toolId;
     slot.active = (toolId === 'emf' || toolId === 'thermometer');
-    slot.charges = def.defaultCharges || 1;
+    slot.charges = (def.defaultCharges || 1)+(toolId==='cctv'?field.gear('cctv'):0);
     slot.written = false;
     if (toolId === 'shotgun') slot.reserve = 4;
     else delete slot.reserve;
@@ -9507,7 +9608,7 @@
       const z = z1 + (z2 - z1) * t;
       for (const c of worldState.colliders) {
         if (!colliderMatchesFloor(c, floorY)) continue;
-        if (wallOnly && c.kind !== 'wall' && c.kind !== 'van') continue;
+        if (wallOnly && c.kind !== 'wall' && c.kind !== 'van' && !(wallOnly==='sight' && c.kind==='door')) continue;
         if (x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ) return true;
       }
     }
@@ -9907,6 +10008,7 @@
     raycaster.setFromCamera({ x: 0, y: 0 }, camera);
     raycaster.far = 2.95;
     const targets = [];
+    if(field.active)targets.push(...field.examine);
     worldState.doors.forEach(d => targets.push(d.pivot));
     worldState.switches.forEach(s => targets.push(s.mesh));
     if (worldState.breaker.mesh) targets.push(worldState.breaker.mesh);
@@ -9941,8 +10043,9 @@
         }
         if (rootObj.visible) {
           lastInteractTarget = { ...obj.userData, _hitObj: rootObj };
-        let label = '[E] Взаимодействовать';
-        const u = obj.userData;
+        let label = '[E] Осмотреть предмет';
+        const u = rootObj.userData;
+        if(u.interactType==='drawer')label=field.devices[u.index]?.open?'[E] Закрыть':'[E] Открыть';
         if (u.interactType === 'door') {
           const d = worldState.doors.find(x => x.id === u.doorId);
           label = d.locked ? '🔒 Дверь заблокирована Охотой!' : (d.isCloset ? (d.open ? '[E] Закрыть шкаф' : '[E] Открыть шкаф') : (d.open ? '[E] Закрыть дверь' : '[E] Открыть дверь'));
@@ -9975,11 +10078,11 @@
         } else if (u.interactType === 'vanDepart') {
           label = '🚐 [E] Уехать и завершить контракт';
         } else if (u.interactType === 'clueProp') {
-          label = `🔍 [E] Осмотреть: ${u.title} (+$${u.bonus})`;
+          label = '[E] Осмотреть · '+u.title;
         } else if (u.interactType === 'cursedMirror') {
           label = '🪞 [E] Заглянуть в проклятое зеркало (-18% рассудка)';
         }
-        $('interact-prompt').textContent = label;
+        $('interact-prompt').textContent = plainLabel(label);
         $('interact-prompt').style.display = 'block';
         return;
         }
@@ -10013,8 +10116,10 @@
   }
 
   function triggerInteract() {
-    if (!lastInteractTarget) return;
+    if (!lastInteractTarget||!local.alive||match.ended||field.viewing) return;
     const u = lastInteractTarget;
+    if(field.interact(u))return;
+    field.reach();
     if (u.interactType === 'door') {
       const d = worldState.doors.find(x => x.id === u.doorId);
       if (d && d.locked) { audio.doorLocked(d.pos); showToast('🔒 Дверь заблокирована Охотой!', true); return; }
@@ -10095,7 +10200,7 @@
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
         if (ev.results[i].isFinal) {
           const text = ev.results[i][0].transcript.trim();
-          if (text) onLocalSpokePhrase(text);
+          if (text){haunt.remember(text);onLocalSpokePhrase(text);}
         }
       }
     };
@@ -10141,7 +10246,7 @@
   }
 
   function buildQuickPhraseButtons() {
-    const firstName = match.ghostName.split(' ')[0];
+    const firstName = field.active&&!field.checks.name?'Дух':match.ghostName.split(' ')[0];
     const phrases = [
       `${firstName}, дай нам знак!`,
       'Где ты?',
@@ -10207,7 +10312,7 @@
   }
 
   function triggerScreamerImpact(pos, opts = {}) {
-    if (!local.alive || local.cctvOpen) return;
+    if (!local.alive || local.cctvOpen || haunt.quiet()) return;
     if (pos) {
       local.scareLookPos = new THREE.Vector3(pos.x, pos.y ?? 1.48, pos.z);
       local.scareLookTimer = opts.lookDur ?? 0.38;
@@ -10223,6 +10328,8 @@
 
   function applyWorldEvent(ev) {
     if (!ev || !ev.t) return;
+    if(ev.t!=='matchStart')field.event(ev);
+    if(ev.t==='houseChange')haunt.apply(ev);
     if (ev.t === 'matchStart') {
       startClientMatch(ev);
     } else if (ev.t === 'doorUpdate') {
@@ -10232,6 +10339,8 @@
         d.locked = ev.locked;
         d.targetAngle = ev.targetAngle !== undefined ? ev.targetAngle : (ev.open ? 1.48 : 0);
         d.collider.active = !ev.open;
+        d.creep=!!ev.ajar;
+        if(ev.silent)return;
         if (ev.slam) audio.doorSlam(d.pos); else audio.doorCreak(ev.ajar ? 0.8 : 1.0, d.pos);
       }
     } else if (ev.t === 'glassShatter') {
@@ -10444,6 +10553,7 @@
         audio.cctvStatic();
       }
     } else if (ev.t === 'ghostMonitorFaceFx') {
+      if(haunt.quiet())return;
       if (local.cctvOpen) {
         ScareDirector.start('monitor');
         local.camShake = Math.max(local.camShake, 0.65);
@@ -10493,6 +10603,7 @@
       }
       if (ev.bubble) addSpeechBubble(ev.bubble, true);
     } else if (ev.t === 'ghostLungeScreamer') {
+      if(haunt.quiet())return;
       const base = ev.floorY ?? local.floorY;
       if (!local.alive || Math.abs(base - local.floorY) > 1.25) return;
       const pos = { x: ev.x, y: base + (ev.mode === 'ceilingCrawl' ? 2.4 : 1.52), z: ev.z };
@@ -10590,9 +10701,10 @@
       triggerHaptic('heavy');
       for (let i = 0; i < 20; i++) spawnSmudgeSmoke(new THREE.Vector3(match.ghostPos.x, 1.2, match.ghostPos.z));
       $('btn-hud-finish').classList.remove('hidden');
-      showToast(`✨ ПРИЗРАК ИЗГНАН! (${ev.label}) Завершите контракт в фургоне или кнопкой ✅`, false);
+      showToast(`✨ ПРИЗРАК ИЗГНАН! (${ev.label}) Завершите контракт в фургоне или кнопкой «Завершить»`, false);
     } else if (ev.t === 'playerKilled') {
       if (ev.playerId === net.myId) {
+        haunt.release(true);
         if (local.cctvOpen) closeCctvConsole();
         local.alive = false;
         local.deathCamTimer = 0.72;
@@ -10603,7 +10715,7 @@
         local.screamerPulse = 1.0;
         ScareDirector.start('death');
         rebuildViewmodel();
-        showToast('💀 Призрак настиг вас! Режим наблюдателя.', true);
+        showToast('💀 Призрак настиг вас. Вы по ту сторону.', true);
       } else {
         const m = net.peersMeta.get(ev.playerId);
         showToast(`💀 Погиб охотник: ${m ? m.name : 'Напарник'}`, true);
@@ -10882,6 +10994,8 @@
       match.players.set(senderId, pkt);
       return;
     }
+    if(['capture','cabinet','spiritCall','returnHunter','archive'].includes(pkt.t)){field.host(senderId,pkt);return;}
+    if(pkt.t==='moveDoor'){haunt.moveDoor(senderId,pkt);return;}
     if (pkt.t === 'toggleDoor') {
       const d = worldState.doors.find(x => x.id === pkt.doorId);
       if (!d || d.locked) return;
@@ -11032,13 +11146,17 @@
 
   function handleTrueNameExorcism(callerId, px, pz, guessedId, hasCrucifix) {
     if (match.banished || match.ended) return;
-    const inZone = getRoomAt(px, pz).id === match.ghostRoom.id || dist2D(px, pz, match.ghostPos.x, match.ghostPos.z) < 5.8;
+    if(field.active&&!field.checks.name){
+      broadcastWorldEvent({t:'exorcismFailed',callerId,reason:'Неизвестное имя. Найдите ключ, удостоверение и дневник.'});return;
+    }
+    const floor=match.players.get(callerId)?.y||0;
+    const inZone = getRoomAt(px, pz,floor).id === match.ghostRoom.id || (Math.abs(floor-match.ghostPos.y)<1.4&&dist2D(px,pz,match.ghostPos.x,match.ghostPos.z)<5.8);
     if (!inZone) {
       broadcastWorldEvent({ t: 'exorcismFailed', callerId, reason: '🕯️ Подойдите в комнату призрака (или ближе к нему) для обряда!' });
       return;
     }
-    const nearSalt = worldState.saltBarriers.some(s => s.charges > 0 && dist2D(px, pz, s.x, s.z) < 5.5);
-    const nearCandle = worldState.candles.some(c => c.lit && dist2D(px, pz, c.pos.x, c.pos.z) < 5.5);
+    const nearSalt = worldState.saltBarriers.some(s => s.charges > 0 && Math.abs((s.y||0)-floor)<1.4 && dist2D(px, pz, s.x, s.z) < 5.5);
+    const nearCandle = worldState.candles.some(c => c.lit && Math.abs(c.pos.y-floor-1)<1.65 && dist2D(px, pz, c.pos.x, c.pos.z) < 5.5);
     if (!hasCrucifix && !nearSalt && !nearCandle) {
       broadcastWorldEvent({ t: 'exorcismFailed', callerId, reason: '🕯️ Для обряда нужна опора рядом: держите Распятие, сыпьте Соль или встаньте у горящей Свечи!' });
       return;
@@ -11094,7 +11212,7 @@
     match.ghostVisible = true;
     match.manifestTimer = shouldBreak ? 1.45 : 1.95;
     match.ghostCrawlMode = 'ground';
-    spawnEmfHotspot(cam.x, 1.3, cam.z);
+    spawnEmfHotspot(cam.x, (cam.y||0)+1.3, cam.z);
 
     broadcastWorldEvent({ t: 'ghostCamStareFx', camId: cam.id, gx: spot.x, gz: spot.z });
     if (worldState.ghostEntity) worldState.ghostEntity.screamTimer = 1.65;
@@ -11109,11 +11227,14 @@
 
   function triggerGhostInteraction(forceType = null, nearPos = null) {
     if (match.banished) return;
-    const insidePlayers = Array.from(match.players.entries()).filter(([, p]) => p.alive && getRoomAt(p.x, p.z).inside);
+    const insidePlayers = Array.from(match.players.entries()).filter(([, p]) => p.alive && getRoomAt(p.x, p.z,p.y).inside);
     const intactCams = worldState.placedCameras.filter(c => !c.broken);
 
     let anchorPos = nearPos ? { x: nearPos.x, z: nearPos.z } : null;
     let targetEntry = insidePlayers.length ? randPick(insidePlayers) : null;
+    if(field.active&&match.ghostType.id==='banshee'){
+      targetEntry=insidePlayers.find(([id])=>id===match.bansheeTargetId)||targetEntry;
+    }
     if (!anchorPos) {
       if (targetEntry && Math.random() < 0.72) anchorPos = { x: targetEntry[1].x, z: targetEntry[1].z };
       else if (intactCams.length && Math.random() < 0.7) {
@@ -11153,7 +11274,12 @@
     if (!forceType && roll === match.lastScareMode) {
       roll = randPick(['behind', 'peek', 'falseHunt', 'ceilingCrawl', 'lunge'].filter(mode => mode !== roll));
     }
-    spawnEmfHotspot(gPos.x, 1.2, gPos.z);
+    if(field.active&&!forceType&&targetEntry){
+      const sane=targetEntry[1].sanity;
+      if(sane>60&&['lunge','behind','peek','ceilingCrawl','falseHunt'].includes(roll))roll='doorRattle';
+      else if(sane>40&&roll==='falseHunt')roll='lightFlicker';
+    }
+    spawnEmfHotspot(gPos.x, 1.2+(nearPos?.y??targetEntry?.[1].y??match.ghostPos.y), gPos.z);
 
     if (roll === 'throw' || roll === 'polterThrow') {
       const cands = worldState.props.filter(p => !p.isPainting && p.hoverTimer <= 0 && dist2D(p.pos.x, p.pos.z, gPos.x, gPos.z) < 10.5);
@@ -11254,7 +11380,7 @@
             GhostNav.stepMove(spot.x, spot.z, 2.2, 0.25, tpY);
             return;
           }
-          match.screamerEventCooldown = randRange(15, 25);
+          match.screamerEventCooldown = currentMapId==='mansion'?randRange(45,90):randRange(15,25);
           match.lastScareMode = roll;
           match.ghostPos.set(spot.x, getFloorBaseY(spot.x, spot.z, tpY), spot.z);
           match.ghostYaw = Math.atan2(tp.x - spot.x, tp.z - spot.z);
@@ -11312,6 +11438,9 @@
 
   function handleGhostSpeech(playerId, text, px, pz, guessedId = null) {
     if (match.banished) return;
+    const speaker=match.players.get(playerId);
+    if(field.active&&!speaker?.alive)return;
+    const floor=speaker?.y??0;
     const low = text.toLowerCase();
     const firstName = match.ghostName.split(' ')[0].toLowerCase();
     const mentionsName = low.includes(firstName);
@@ -11327,13 +11456,13 @@
       return;
     }
 
-    if (getRoomAt(px, pz).inside) {
-      match.soundTarget = { x: px, z: pz, timer: 7.5 };
+    if (getRoomAt(px, pz,floor).inside) {
+      match.soundTarget = { x: px, y:floor, z: pz, timer: 7.5 };
       match.anger = clamp(match.anger + (provokes ? 16 : 6), 0, 100);
     }
 
     if (asksManifest || mentionsName || asksSign || provokes) {
-      triggerGhostInteraction(asksManifest ? 'manifest' : (asksSign ? randPick(['painting', 'throw', 'door', 'manifest']) : null), new THREE.Vector3(px, 0, pz));
+      triggerGhostInteraction(asksManifest ? 'manifest' : (asksSign ? randPick(['painting', 'throw', 'door', 'manifest']) : null), new THREE.Vector3(px, floor, pz));
       if (match.ghostType.evidences.includes('writing')) {
         const bk = worldState.worldItems.find(w => w.toolId === 'book' && !w.written && dist2D(w.pos.x, w.pos.z, match.ghostPos.x, match.ghostPos.z) < 5.5);
         if (bk) broadcastWorldEvent({ t: 'bookWritten', itemId: bk.id });
@@ -11341,13 +11470,13 @@
     }
 
     if (asksBox || mentionsName) {
-      const inRoom = getRoomAt(px, pz).id === match.ghostRoom.id || dist2D(px, pz, match.ghostPos.x, match.ghostPos.z) < 6.0;
+      const inRoom = getRoomAt(px, pz,floor).id === match.ghostRoom.id || (Math.abs(floor-match.ghostPos.y)<1.4&&dist2D(px, pz, match.ghostPos.x, match.ghostPos.z) < 6.0);
       const rl = worldState.roomLights.get(match.ghostRoom.id);
       const lightsOff = !rl || !rl.on;
       if (inRoom && lightsOff && match.ghostType.evidences.includes('spiritBox')) {
         const reply = randPick(['Я РЯДОМ...', 'ОЧЕНЬ СТАРЫЙ...', 'СЗАДИ ТЕБЯ...', 'ХОЛОДНО...', 'УХОДИ ОТСЮДА...', 'СКОРО ОХОТА...']);
         broadcastWorldEvent({ t: 'spiritReply', reply, x: px, z: pz });
-        spawnEmfHotspot(px, 1.2, pz);
+        spawnEmfHotspot(px, floor+1.2, pz);
       } else if (inRoom && !lightsOff && asksBox) {
         broadcastWorldEvent({ t: 'lightUpdate', roomId: match.ghostRoom.id, on: false });
       }
@@ -11601,7 +11730,7 @@
       if (match.huntCooldown > 0) match.huntCooldown -= dt;
       else if (match.setupGraceTimer <= 0) {
         const avgSan = getTeamAvgSanity();
-        const insidePlayers = Array.from(match.players.values()).filter(p => p.alive && getRoomAt(p.x, p.z).inside);
+        const insidePlayers = Array.from(match.players.values()).filter(p => p.alive && getRoomAt(p.x, p.z,p.y).inside);
         const effSanThresh = match.ghostType.huntSanity + (match.anger > 65 ? 5 : 0);
         if (insidePlayers.length > 0 && avgSan <= effSanThresh) {
           const shadeBlocked = match.ghostType.id === 'shade' && countPlayersNear(match.ghostPos.x, match.ghostPos.z, 5.2) >= 2;
@@ -11711,11 +11840,11 @@
   function finishMatch(guessedGhostId) {
     if (match.ended) return;
     match.ended = true;
-    const anyAlive = Array.from(match.players.values()).some(p => p.alive);
+    const anyAlive = Array.from(match.players).some(([id,p]) => p.alive&&net.peersMeta.has(id));
     const guessedObj = GHOST_TYPES.find(g => g.id === guessedGhostId);
     const correct = guessedGhostId === match.ghostType.id;
     const payload = {
-      t: 'matchEnd',
+      t: 'matchEnd', allSafe:!match.deaths&&net.peersMeta.size>1&&anyAlive,
       correct,
       anyAlive,
       banished: match.banished,
@@ -11741,6 +11870,10 @@
     $('van-modal').classList.add('hidden');
     $('journal-modal').classList.add('hidden');
     $('debrief-modal').classList.remove('hidden');
+    $('voice-repeat').checked=false;
+    $('toast-container').replaceChildren();
+    haunt.end();
+    if(field.active){field.payout(res);return;}
 
     if (res.correct && res.banished) {
       $('debrief-title').textContent = '🏆 ПОЛНАЯ ПОБЕДА: ОПОЗНАН И ИЗГНАН!';
@@ -11765,13 +11898,15 @@
   // --- START MATCH FLOW ---
   function hostStartMatch() {
     const diff = $(net.isSolo ? 'solo-difficulty' : 'difficulty-select').value;
-    const gType = randPick(GHOST_TYPES);
-    const gName = randPick(GHOST_NAMES);
+    const gType = randPick(currentMapId==='mansion'?GHOST_TYPES:GHOST_TYPES.slice(0,6));
+    const caseFile=field.prepare(!net.isSolo);
+    // Match the narrator in the diary and on the tape.
+    const gName = caseFile ? randPick(caseFile.story%2 ? [GHOST_NAMES[1],GHOST_NAMES[3],'Илья Зимин'] : [GHOST_NAMES[0],GHOST_NAMES[2],GHOST_NAMES[4],GHOST_NAMES[5]]) : randPick(GHOST_NAMES);
     const gRoom = randPick(GHOST_ROOMS);
     const pids = Array.from(net.peersMeta.keys());
     const bansheeTarget = gType.id === 'banshee' && pids.length ? randPick(pids) : null;
     const startPkt = {
-      t: 'matchStart',
+      t: 'matchStart', caseFile,
       mapId: currentMapId,
       difficulty: diff,
       ghostTypeId: gType.id,
@@ -11799,12 +11934,14 @@
     } else {
       rebuildMapWorld(currentMapId);
     }
+    field.closeOffice();
     match.started = true;
     match.ended = false;
     match.difficulty = cfg.difficulty || 'amateur';
     match.ghostType = GHOST_TYPES.find(g => g.id === cfg.ghostTypeId) || GHOST_TYPES[0];
     match.ghostName = cfg.ghostName || GHOST_NAMES[0];
     match.clueBonus = 0;
+    match.deaths=0;match.returned=false;
     GhostRigSystem.refreshVariant();
     match.ghostRoom = ROOMS.find(r => r.id === cfg.ghostRoomId) || GHOST_ROOMS[0];
     match.bansheeTargetId = cfg.bansheeTarget || null;
@@ -11823,7 +11960,7 @@
     match.soundTarget = null;
     match.losTimer = 0;
     match.saltBlocksCount = 0;
-    match.screamerEventCooldown = 3.0;
+    match.screamerEventCooldown = currentMapId==='mansion'?45:3;
     match.lastScareMode = null;
     match.cctvHauntCooldown = 0;
     match.cctvBreakCooldown = 24;
@@ -11873,7 +12010,8 @@
     $('cctv-hud').classList.add('hidden');
     $('btn-hud-finish').classList.add('hidden');
     $('hud').classList.remove('hidden');
-    $('hud-ghost-info').textContent = `Призрак: ${match.ghostName}`;
+    field.begin(cfg);haunt.begin();
+    $('hud-ghost-info').textContent = field.identity();
     $('touch-controls').classList.toggle('active', local.touchMode);
     if (local.touchMode) $('lock-hint').style.display = 'none';
 
@@ -11888,7 +12026,7 @@
     const lightsOn = [];
     worldState.roomLights.forEach((rl, rid) => { if (rl.on) lightsOn.push(rid); });
     return {
-      t: 'worldSync',
+      t: 'worldSync', caseProgress:field.active?field.pack():null, house:haunt.pack(),
       brk: worldState.breaker.on,
       lightsOn,
       cams: worldState.placedCameras.map(c => ({
@@ -11909,6 +12047,7 @@
 
   function applyWorldSync(sync) {
     if (!sync || net.isHost) return;
+    field.sync(sync.caseProgress);haunt.sync(sync.house);
     if (sync.brk !== undefined && worldState.breaker.on !== sync.brk) {
       worldState.breaker.on = sync.brk;
       if (worldState.breaker.ledMat) worldState.breaker.ledMat.color.setHex(sync.brk ? 0x33ff66 : 0xff2233);
@@ -12066,11 +12205,11 @@
     if (bPill) {
       bPill.classList.toggle('done', !!match.banished);
       if (match.banished) {
-        bPill.textContent = `✨ Призрак изгнан (${match.banishMethod || 'Ритуал'})`;
+        bPill.textContent = `Призрак изгнан (${match.banishMethod || 'Ритуал'})`;
       } else if (match.weakenedTimer > 0) {
-        bPill.textContent = `⚡ ОСЛАБЛЕН (${Math.ceil(match.weakenedTimer)}с) • Якорь: ${Math.round(match.anchorHp)}%`;
+        bPill.textContent = `ОСЛАБЛЕН (${Math.ceil(match.weakenedTimer)}с) • Якорь: ${Math.round(match.anchorHp)}%`;
       } else {
-        bPill.textContent = `⚔️ Якорь сущности: ${Math.round(match.anchorHp)}% • 🎥 ${worldState.placedCameras.length}`;
+        bPill.textContent = `Якорь ${Math.round(match.anchorHp)}%   /   Камеры ${worldState.placedCameras.length}`;
       }
     }
 
@@ -12117,7 +12256,7 @@
 
     // Subtle hallucination footsteps + flicker at low sanity inside dark house
     if (local.alive && !local.cctvOpen && match.started && !match.ended && !match.banished && !match.huntActive) {
-      if (room.inside && local.sanity < 55 && local.screamerCooldown <= 0 && Math.random() < dt * 0.045) {
+      if (!field.active && room.inside && local.sanity < 55 && local.screamerCooldown <= 0 && Math.random() < dt * 0.045) {
         local.screamerCooldown = 20;
         local.camShake = Math.max(local.camShake, 0.4);
         local.flashStutterTimer = Math.max(local.flashStutterTimer, 0.85);
@@ -12140,11 +12279,12 @@
         if (match.ghostVisible && match.ghostType.id === 'phantom' && dist2D(local.x, local.z, match.ghostPos.x, match.ghostPos.z) < 9.5) {
           drain += 0.95;
         }
+        if(haunt.claimed(room.id))drain+=isLit?.045:.115;
         if (match.difficulty === 'nightmare') drain *= 1.4;
       }
       local.sanity = clamp(local.sanity - drain * dt, 0, 100);
     }
-    $('hud-sanity-val').textContent = `🧠 ${Math.round(local.sanity)}%`;
+    $('hud-sanity-val').textContent = Math.round(local.sanity)+'%';
     $('hud-sanity-bar').style.width = `${local.sanity}%`;
 
     // Temperature calculation (Ghost Room + lingering chill near Ghost on same floor!)
@@ -12175,7 +12315,7 @@
       emf = match.huntActive ? 4 + (Math.random() < 0.45 ? 1 : 0) : 4;
     }
     for (const h of match.hotspots) {
-      if (Math.abs((h.y || 0) - local.floorY - 1.0) < 2.2 && dist2D(local.x, local.z, h.x, h.z) < 4.5 && h.level > emf) emf = h.level;
+      if (Math.abs((h.y || 0) - local.floorY - 1.0) < 2.2 && dist2D(local.x, local.z, h.x, h.z) < 4.5+field.gear('emf') && h.level > emf) emf = h.level;
     }
     local.emfLevel = emf;
 
@@ -12334,9 +12474,10 @@
         let lit = 0;
         for (const s of uvSources) {
           const d = dist2D(s.x, s.z, hp.pos.x, hp.pos.z);
-          if (d < 6.8) {
+          const radius=6.8+field.gear('uv')*1.5;
+          if (d < radius) {
             const toH = new THREE.Vector3(hp.pos.x - s.x, 0, hp.pos.z - s.z).normalize();
-            if (s.dir.dot(toH) > 0.52) lit = Math.max(lit, 1 - d / 7.5);
+            if (s.dir.dot(toH) > 0.52) lit = Math.max(lit, 1 - d / (radius+.7));
           }
         }
         hp.mat.opacity += (lit - hp.mat.opacity) * Math.min(1, dt * 8);
@@ -12378,12 +12519,12 @@
         if (local.thermoScanTimer > 0) {
           rVal.textContent = `Сканирование: ${local.thermoDisplayTemp.toFixed(1)} °C...`;
           rVal.style.color = '#ff7b89';
-          rExtra.textContent = '⏳ ИК-замер температуры по лучу...';
+          rExtra.textContent = 'ИК-замер температуры по лучу...';
         } else if (local.thermoLockedTemp !== null) {
           const freeze = local.thermoLockedTemp < 0;
           rVal.textContent = `${local.thermoLockedTemp.toFixed(1)} °C`;
           rVal.style.color = freeze ? '#5ce1ff' : '#e8ecf5';
-          rExtra.textContent = freeze ? '❄️ Зафиксирована минусовая (Улика!)' : (local.thermoLockedTemp < 6 ? 'Холоднее обычного • [ЛКМ] повтор' : 'Норма • [ЛКМ] новый замер');
+          rExtra.textContent = freeze ? 'Зафиксирована минусовая (Улика!)' : (local.thermoLockedTemp < 6 ? 'Холоднее обычного • [ЛКМ] повтор' : 'Норма • [ЛКМ] новый замер');
         } else {
           rVal.textContent = 'Готов к замеру (--.- °C)';
           rVal.style.color = '#94a3b8';
@@ -12391,13 +12532,13 @@
         }
       } else if (tId === 'uv') {
         rVal.style.color = '#e8ecf5';
-        rVal.textContent = sl.active ? '🟣 УФ-луч ВКЛ' : 'Выключен (ЛКМ / Исп.)';
+        rVal.textContent = sl.active ? 'УФ-луч ВКЛ' : 'Выключен (ЛКМ / Исп.)';
       } else if (tId === 'spiritBox') {
         rVal.style.color = '#e8ecf5';
-        rVal.textContent = local.spiritReplyTimer > 0 ? `📻 «${local.lastSpiritReply}»` : (sl.active ? '📻 Шумит... задай вопрос' : 'Выключен (ЛКМ / Исп.)');
+        rVal.textContent = local.spiritReplyTimer > 0 ? `«${local.lastSpiritReply}»` : (sl.active ? 'Шумит... задай вопрос' : 'Выключен (ЛКМ / Исп.)');
       } else if (tId === 'camera') {
         rVal.style.color = '#e8ecf5';
-        rVal.textContent = sl.active ? '📹 Ночное видение ВКЛ' : 'Нажми Исп. / ЛКМ для ПНВ';
+        rVal.textContent = sl.active ? 'Ночное видение ВКЛ' : 'Нажми Исп. / ЛКМ для ПНВ';
       } else if (tId === 'cctv') {
         rVal.style.color = '#e8ecf5';
         rVal.textContent = `В запасе: ${sl.charges} штатива (ЛКМ — поставить)`;
@@ -12481,7 +12622,7 @@
     worldState.doors.forEach(d => {
       const prevAng = d.angle;
       const diff = d.targetAngle - d.angle;
-      d.angVel = (d.angVel + diff * 28.0 * dt) * Math.exp(-9.0 * dt);
+      d.angVel = (d.angVel + diff * (d.creep?5.8:28.0) * dt) * Math.exp(-9.0 * dt);
       d.angle += d.angVel * dt;
       if (Math.abs(diff) < 0.004 && Math.abs(d.angVel) < 0.01) { d.angle = d.targetAngle; d.angVel = 0; }
       d.pivot.rotation.y = d.angle * d.swing;
@@ -12684,7 +12825,7 @@
       const phantomHide = (match.ghostType.id === 'phantom' && camNV && local.phantomSpotTimer <= 0.01 && !match.huntActive);
       const blinkRate = match.ghostType.id === 'phantom' ? 0.015 : 0.028;
       const blinkHide = match.huntActive && Math.sin(now * blinkRate) > 0.72;
-      gh.root.visible = match.ghostVisible && !phantomHide && !blinkHide;
+      gh.root.visible = (field.active&&!local.alive&&!match.banished)||(match.ghostVisible && !phantomHide && !blinkHide);
       if (gh.root.visible) {
         const activeLookTarget = (local.cctvOpen && worldState.cctvCam) ? worldState.cctvCam.position : camera.position;
         GhostRigSystem.update(gh, dt, now, activeLookTarget);
@@ -12739,8 +12880,9 @@
         row.className = 'squad-row';
         const alive = pSt ? pSt.alive : true;
         row.innerHTML = `<span class="dot ${talking ? 'dot-talking' : ''}" style="background:${alive ? '#7ae2b8' : '#ff4757'}"></span>
-          <span>${meta.name}${isMe ? ' (Вы)' : ''}</span>
-          <span style="margin-left:auto; color:var(--muted);">${alive ? (pSt ? Math.round(pSt.sanity) + '%' : '100%') : '💀'}</span>`;
+          <img class="hunter-portrait" src="assets_data/investigation/portrait.webp" alt=""><span class="squad-name"></span>
+          <span style="margin-left:auto; color:var(--muted);">${alive ? (pSt ? Math.round(pSt.sanity) + '%' : '100%') : 'Погиб'}</span>`;
+        row.querySelector('.squad-name').textContent=meta.name+(isMe?' (Вы)':'');
         squadBox.appendChild(row);
       }
 
@@ -12786,7 +12928,7 @@
     if (playerSpotLight) playerSpotLight.intensity = 0;
     if (playerSpillLight) playerSpillLight.intensity = 0;
     if (worldState.cctvIRLight) {
-      worldState.cctvIRLight.position.set(c.x, 1.48, c.z);
+      worldState.cctvIRLight.position.set(c.x,(c.y||0)+1.48,c.z);
       worldState.cctvIRLight.intensity = c.broken ? 0.15 : (local.cctvNightVision ? 3.5 : 0.45);
     }
     if (worldState.orbGroup) {
@@ -12795,7 +12937,7 @@
 
     worldState.cctvCam.aspect = 1.58;
     worldState.cctvCam.updateProjectionMatrix();
-    worldState.cctvCam.position.set(c.x, 1.36, c.z);
+    worldState.cctvCam.position.set(c.x, (c.y||0)+1.36, c.z);
     worldState.cctvCam.rotation.order = 'YXZ';
     worldState.cctvCam.rotation.y = c.baseYaw + (c.panOffset || 0) + (c.broken ? 0.36 : 0);
     worldState.cctvCam.rotation.x = c.broken ? 0.32 : -0.18;
@@ -12819,30 +12961,28 @@
   }
 
   function updateVanMonitor() {
-    if (!worldState.vanMonitorCtx) return;
     const ctx = worldState.vanMonitorCtx;
-    ctx.fillStyle = '#07111a'; ctx.fillRect(0, 0, 512, 320);
-    ctx.strokeStyle = '#1f4e5f'; ctx.lineWidth = 3; ctx.strokeRect(8, 8, 496, 304);
-    ctx.fillStyle = '#7ae2b8'; ctx.font = 'bold 21px monospace';
-    ctx.fillText('PHASMOP2P // ПУЛЬТ ОПЕРАЦИИ', 22, 38);
-    ctx.fillStyle = '#ffffff'; ctx.font = '17px monospace';
-    ctx.fillText(`ЦЕЛЬ: ${match.ghostName}`, 22, 72);
-    ctx.fillText(`РАССУДОК: ${Math.round(getTeamAvgSanity())}%  | ЭМП: ${'█'.repeat(local.emfLevel)}${'░'.repeat(5 - local.emfLevel)}`, 22, 102);
-    const brokenCams = worldState.placedCameras.filter(c => c.broken).length;
-    ctx.fillText(`ЯКОРЬ СУЩНОСТИ: ${Math.round(match.anchorHp)}%  | КАМЕР: ${worldState.placedCameras.length}${brokenCams ? ` (💥 ${brokenCams})` : ''}`, 22, 132);
-    ctx.fillStyle = match.banished ? '#7ae2b8' : (match.huntActive ? '#ff4757' : '#a8c2d8');
-    ctx.fillText(
-      match.banished ? '✨ ПРИЗРАК ИЗГНАН! ЗАВЕРШИТЕ МИССИЮ' : (match.huntActive ? '⚠ ТРЕВОГА: ИДЁТ ОХОТА!' : 'СТАТУС: ПОИСК И ПОДГОТОВКА ИЗГНАНИЯ'),
-      22, 168
-    );
-    ctx.fillStyle = '#9bb2ca'; ctx.font = '14px monospace';
-    const camList = worldState.placedCameras.map((c, i) => `C${i + 1}:${c.roomName}`).slice(0, 3).join('  ');
-    ctx.fillText(camList ? `КАМЕРЫ: ${camList}` : 'КАМЕРЫ: расставьте 🎥 в доме (ЛКМ)', 22, 206);
-    ctx.fillStyle = '#7b879e';
-    ctx.fillText('ЭКРАН СЛЕВА [E] / [M] — Просмотр камер', 22, 244);
-    ctx.fillText('СТЕЛЛАЖ СЛЕВА [E] — Приборы | СОЛЬ [E]', 22, 268);
-    ctx.fillText('СПРАВА [E] — Завершить миссию | Журнал [J]', 22, 292);
-    worldState.vanMonitorTex.needsUpdate = true;
+    if (!ctx) return;
+    ctx.fillStyle='#081014';ctx.fillRect(0,0,512,320);
+    ctx.font='16px InterMenu, sans-serif';ctx.fillStyle='#c9dedc';
+    ctx.fillText('СОСТОЯНИЕ ГРУППЫ',18,30);
+    ctx.textAlign='right';ctx.fillText(field.identity(),493,30);ctx.textAlign='left';
+    const group=[...net.peersMeta].slice(0,4);
+    group.forEach(([id,meta],i)=>{
+      const p=match.players.get(id), alive=p?.alive!==false, value=Math.round(p?.sanity??100), y=66+i*53;
+      ctx.fillStyle=alive?'#dce7e6':'#bd8986';ctx.fillText(meta.name.slice(0,15),18,y,148);
+      ctx.fillStyle=alive&&value>30?'#8dc8bf':'#d48473';ctx.fillText(alive?value+'%':'—',442,y);
+      ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=1.7;ctx.beginPath();
+      for(let x=0;x<245;x++){
+        const phase=(x+Math.floor(performance.now()*.044))%65;
+        const pulse=alive?Math.exp(-(((phase-22)/2)**2))*-14+Math.exp(-(((phase-27)/3)**2))*6-3*Math.exp(-(((phase-42)/7)**2)):0;
+        ctx.lineTo(x+176,y-5+pulse);
+      }
+      ctx.stroke();ctx.fillStyle='#1e333b';ctx.fillRect(18,y+10,475,2);
+    });
+    ctx.fillStyle=match.huntActive?'#dd877d':'#abcdcf';ctx.fillText(match.huntActive?'ОХОТА':match.banished?'СУЩНОСТЬ ИЗГНАНА':'НАБЛЮДЕНИЕ',18,278);
+    ctx.fillText('КАМЕРЫ   '+worldState.placedCameras.length+'    /    ЯКОРЬ   '+Math.round(match.anchorHp)+'%',18,303);
+    worldState.vanMonitorTex.needsUpdate=true;
   }
 
   // =========================================================================
@@ -13922,10 +14062,11 @@
     } else {
       moveX = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0) + joyVec.x;
       moveZ = (keys['KeyS'] ? 1 : 0) - (keys['KeyW'] ? 1 : 0) + joyVec.y;
+      if(field.viewing)moveX=moveZ=0;
       len = Math.hypot(moveX, moveZ);
       if (len > 1) { moveX /= len; moveZ /= len; }
 
-      const sprinting = (keys['ShiftLeft'] || keys['ShiftRight'] || len > 0.88) && !local.crouch;
+      const sprinting = (keys['ShiftLeft'] || keys['ShiftRight'] || Math.hypot(joyVec.x,joyVec.y) > 0.88) && !local.crouch;
       const speed = local.alive ? (local.crouch ? 1.85 : (sprinting ? 4.35 : 3.05)) : 5.2;
 
       if (len > 0.05) {
@@ -13967,6 +14108,7 @@
     camera.rotation.y = local.yaw + shY;
     camera.rotation.x = local.pitch + shX;
     camera.rotation.z = shZ + (local.camRoll || 0);
+    haunt.lean(dt,keys);
     const targetFov = 72 + local.fovKick;
     if (Math.abs(camera.fov - targetFov) > 0.05) {
       camera.fov = targetFov;
@@ -14056,6 +14198,7 @@
     updatePlacementPreview();
     updateLocalSensorsAndEffects(dt, now);
     animateWorldObjects(dt, now);
+    field.tick(dt);haunt.tick(dt,now,len);
 
     if (local.cctvOpen && worldState.placedCameras.length && worldState.cctvCam) {
       const c = worldState.placedCameras[clamp(local.activeCctvIdx, 0, worldState.placedCameras.length - 1)];
@@ -14063,7 +14206,7 @@
       if (worldState.placePreview) worldState.placePreview.group.visible = false;
       worldState.cctvCam.aspect = window.innerWidth / window.innerHeight;
       worldState.cctvCam.updateProjectionMatrix();
-      worldState.cctvCam.position.set(c.x, 1.36, c.z);
+      worldState.cctvCam.position.set(c.x, (c.y||0)+1.36, c.z);
       worldState.cctvCam.rotation.order = 'YXZ';
       const camShk = local.camShake * 0.035;
       const sxOff = camShk > 0.0005 ? (Math.random() - 0.5) * camShk : 0;
@@ -14072,7 +14215,7 @@
       worldState.cctvCam.rotation.x = (c.broken ? 0.32 : -0.18) + sxOff;
       worldState.cctvCam.rotation.z = c.broken ? -0.46 : 0;
       if (worldState.cctvIRLight) {
-        worldState.cctvIRLight.position.set(c.x, 1.48, c.z);
+        worldState.cctvIRLight.position.set(c.x,(c.y||0)+1.48,c.z);
         worldState.cctvIRLight.intensity = c.broken ? 0.12 : (local.cctvNightVision ? 3.5 : 0.45);
       }
       if (worldState.orbGroup) {
@@ -14091,7 +14234,10 @@
       } else if (!match.ghostVisible) {
         local.phantomSpotTimer = 0;
       }
+      haunt.cameraFeed(c,dt);
+      field.checkFeed(c,dt);
       ultraPipeline.render(dt, now, worldState.cctvCam);
+      haunt.finishFeed();
       c.group.visible = true;
       if (worldState.cctvIRLight) worldState.cctvIRLight.intensity = 0;
     } else {
@@ -14107,6 +14253,7 @@
       }
       MansionMirrors.render(now);
       ultraPipeline.render(dt, now, camera);
+      field.afterRender();
     }
     ScareDirector.render(now);
   }
@@ -14121,7 +14268,10 @@
     });
 
     window.addEventListener('keydown', e => {
+      if (!$('office').classList.contains('hidden')){if(e.key==='Escape')field.closeOffice();return;}
       if (!match.started) return;
+      if(field.viewing){if(e.code==='Escape')field.closeInspect();return;}
+      if(e.key==='Escape'){for(const id of ['van-modal','journal-modal','phrase-drawer']) $(id).classList.add('hidden');}
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) {
         if (e.code === 'F8' || e.code === 'Escape') {
           e.preventDefault();
@@ -14129,8 +14279,13 @@
         }
         return;
       }
-      keys[e.code] = true;
       if (!match.started || match.ended) return;
+      if(field.active){
+        if(e.code==='KeyH'&&!local.alive&&!e.repeat)$('soul-call').click();
+        if(e.code==='KeyV'&&local.alive&&!e.repeat&&!$('revive').classList.contains('hidden'))$('revive').click();
+        if(!local.alive&&['KeyI','KeyM','KeyT','KeyF','KeyR','KeyE','KeyP','KeyG'].includes(e.code))return;
+      }
+      keys[e.code] = true;
 
       if (e.code === 'F8') {
         e.preventDefault();
@@ -14177,8 +14332,10 @@
       } else if (e.code === 'KeyF') {
         local.flashOn = !local.flashOn;
         audio.flashClick();
+      } else if (e.code === 'KeyP') {
+        field.takePhoto();
       } else if (e.code === 'KeyE') {
-        triggerInteract();
+        if(!e.repeat&&!haunt.grip())triggerInteract();
       } else if (e.code === 'KeyG') {
         dropCurrentItem();
       } else if (e.code === 'KeyR') {
@@ -14200,10 +14357,10 @@
         if (idx >= 0 && idx < local.belt.length) selectSlot(idx);
       }
     });
-    window.addEventListener('keyup', e => { keys[e.code] = false; });
+    window.addEventListener('keyup', e => { keys[e.code] = false; if(e.code==='KeyE')haunt.release(); });
 
     window.addEventListener('wheel', e => {
-      if (!match.started || match.ended) return;
+      if (!match.started || match.ended || field.viewing || !e.target.matches('canvas,body')) return;
       const dir = e.deltaY > 0 ? 1 : -1;
       if (local.cctvOpen) {
         switchCctvCamera(dir);
@@ -14239,12 +14396,14 @@
     document.addEventListener('mousemove', e => {
       if (!match.started || match.ended || local.cctvOpen) return;
       if (document.pointerLockElement === canvas) {
+        if(haunt.pull(e.movementX-e.movementY))return;
         local.yaw -= e.movementX * 0.0022 * lookSpeed;
         local.pitch = clamp(local.pitch - e.movementY * 0.0022 * lookSpeed, -1.42, 1.42);
       } else if (mouseDragDown) {
         const dx = e.clientX - lastMouseX, dy = e.clientY - lastMouseY;
         lastMouseX = e.clientX; lastMouseY = e.clientY;
         if (Math.hypot(dx, dy) > 2) mouseDragged = true;
+        if(haunt.pull(dx-dy))return;
         local.yaw -= dx * 0.0038 * lookSpeed;
         local.pitch = clamp(local.pitch - dy * 0.0038 * lookSpeed, -1.42, 1.42);
       }
@@ -14306,7 +14465,11 @@
 
     // Touch Action Buttons
     $('t-use').addEventListener('click', () => useActiveItem());
-    $('t-interact').addEventListener('click', () => triggerInteract());
+    $('t-interact').onpointerdown=e=>{if(haunt.grip(e.clientY))e.currentTarget.setPointerCapture(e.pointerId);else triggerInteract();};
+    $('t-interact').onpointermove=e=>haunt.touchPull(e.clientY);
+    $('t-interact').onpointerup=()=>haunt.release();
+    $('t-interact').onpointercancel=()=>haunt.release(true);
+    window.addEventListener('blur',()=>haunt.release(true));
     $('t-light').addEventListener('click', () => { local.flashOn = !local.flashOn; audio.flashClick(); });
     $('t-crouch').addEventListener('click', () => { local.crouch = !local.crouch; });
 
@@ -14327,11 +14490,11 @@
     };
     $('btn-ritual-exorcism').onclick = () => attemptTrueNameExorcism();
 
-    const gfxLabels = { ultra: '🎬 Ультра', high: '✨ Высокая', fast: '⚡ Быстрая' };
+    const gfxLabels = { ultra: 'Ультра', high: 'Высокая', fast: 'Быстрая' };
     const syncGfxUI = q => {
       ultraPipeline.setQuality(q);
       $('graphics-select').value = q;
-      $('btn-hud-gfx').textContent = gfxLabels[q] || '🎬 Ультра';
+      $('btn-hud-gfx').textContent = gfxLabels[q] || 'Ультра';
       preferences.set('graphics', q);
     };
     const savedQuality = preferences.get('graphics');
@@ -14352,6 +14515,7 @@
     });
     bindSlider('look-speed', value => { lookSpeed = value; });
     $('reset-settings').onclick = () => {
+      $('voice-repeat').checked=false;
       syncGfxUI('ultra');
       for (const slider of [$('game-volume'), $('look-speed')]) {
         slider.value = slider.defaultValue;
@@ -14366,7 +14530,7 @@
       syncGfxUI(next);
       showToast(`Графика: ${gfxLabels[next]}`);
     };
-    $('btn-hud-journal').onclick = () => { renderJournal(); $('journal-modal').classList.remove('hidden'); };
+    $('btn-hud-journal').onclick = () => { if(document.pointerLockElement)document.exitPointerLock();renderJournal(); $('journal-modal').classList.remove('hidden'); };
     $('btn-close-journal').onclick = () => $('journal-modal').classList.add('hidden');
     $('btn-hud-ask').onclick = () => $('phrase-drawer').classList.toggle('hidden');
     $('btn-close-phrase').onclick = () => $('phrase-drawer').classList.add('hidden');
@@ -14385,7 +14549,7 @@
           audio.radioSquawk();
           setSpeechListening(true);
           $('btn-hud-mic').classList.add('mic-on');
-          $('btn-hud-mic').textContent = '🎙️ Рация ВКЛ';
+          $('btn-hud-mic').textContent = 'Рация ВКЛ';
           $('btn-lobby-mic').textContent = 'Выключить рацию';
         }
       } else {
@@ -14393,7 +14557,7 @@
         audio.radioSquawk();
         setSpeechListening(net.micEnabled);
         $('btn-hud-mic').classList.toggle('mic-on', net.micEnabled);
-        $('btn-hud-mic').textContent = net.micEnabled ? '🎙️ Рация ВКЛ' : '🔇 Рация ВЫКЛ';
+        $('btn-hud-mic').textContent = net.micEnabled ? 'Рация ВКЛ' : 'Рация ВЫКЛ';
         $('btn-lobby-mic').textContent = net.micEnabled ? 'Выключить рацию' : 'Включить рацию';
       }
     };
@@ -14619,6 +14783,7 @@
       const cfg = setActiveMapConfig(mapId);
       syncMapSelectionUI();
       if (prev !== currentMapId) {
+        if(!fromNetwork)field.setOffer(null);
         rebuildMapWorld(currentMapId);
       }
       if (!fromNetwork && net && net.isHost && !net.isSolo && net.peer) {
@@ -14669,19 +14834,10 @@
     $('join-code-input').addEventListener('keydown', e => {
       if (e.key === 'Enter') triggerJoinRoom();
     });
-    $('btn-solo').onclick = () => {
-      audio.init();
-      net.cleanup();
-      net.isSolo = true;
-      net.isHost = true;
-      net.myId = 'solo';
-      net.myName = nickname.value.trim() || defaultUser;
-      net.peersMeta.set('solo', { id: 'solo', name: net.myName, isHost: true });
-      hostStartMatch();
-    };
-    $('btn-start-match').onclick = () => hostStartMatch();
+    field.init();
+    $('btn-start-match').onclick = () => {field.closeOffice();hostStartMatch();};
     $('btn-leave-room').onclick = () => {
-      net.cleanup();
+      net.cleanup();field.setOffer(null);
       $('lobby-room').classList.add('hidden');
       $('lobby-main').classList.remove('hidden');
       $('lobby-status').textContent = '';
@@ -14737,7 +14893,7 @@
     }
     $('menu-back').onclick = () => openPage('home');
     window.addEventListener('keydown', e => {
-      if (match.started || !$('lobby-room').classList.contains('hidden') || e.defaultPrevented) return;
+      if (!$('office').classList.contains('hidden') || match.started || !$('lobby-room').classList.contains('hidden') || e.defaultPrevented) return;
       if (e.key === 'Escape') {
         if (e.target.matches('input[type=text], select')) e.target.blur();
         else if (screen.dataset.view !== 'home') openPage('home');
@@ -14773,6 +14929,33 @@
 
   // --- BOOTSTRAP ---
   initWorldRenderer();
+  function plainLabel(s){
+    return String(s).replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu,'').replace(/ +/g,' ').trim();
+  }
+  function speak(line,rate=.82,volume=.68){
+    if(!window.speechSynthesis||!gameVolume)return;
+    const u=new SpeechSynthesisUtterance(line);
+    u.lang='ru-RU';u.rate=rate;u.pitch=.52;u.volume=gameVolume*volume;
+    const voice=speechSynthesis.getVoices().find(v=>v.localService&&v.lang.startsWith('ru'));
+    if(voice)u.voice=voice;
+    speechSynthesis.speak(u);
+  }
+  const services={$,preferences,defaultUser,scene,renderer,camera,worldState,local,match,net,audio,ghostTypes:GHOST_TYPES,tools:TOOLS,
+    showToast,emitAction,broadcastWorldEvent,getRoomAt,getActiveSlot,isSegmentBlocked,renderJournal,hostStartMatch,
+    buildQuickPhraseButtons,makeCanvasTex,rebuildViewmodel,speak,mansion:()=>currentMapId==='mansion',hands:()=>viewmodelPivot,
+    mirrors:MansionMirrors,scares:ScareDirector,canStandAt,triggerInteract,target:()=>lastInteractTarget,randPick,randRange,clamp,
+    isPlayerHidden,TeammateAvatar,volume:()=>gameVolume,renderCctvHud,reach:()=>field.reach(),
+    paused:()=>field.viewing||!$('journal-modal').classList.contains('hidden')||!$('van-modal').classList.contains('hidden'),
+    rooms:()=>ROOMS,realFeed:()=>haunt.realFeed(),
+    toggleDrawer(d){
+      const state=field.pack(),i=field.devices.indexOf(d);
+      if(i<0||!net.isHost)return;
+      state.devices[i]=!d.open;
+      broadcastWorldEvent({t:'caseSync',state});
+    },
+    models:ModularArchLoader,tex:()=>TEX,ghostRig:GhostRigSystem};
+  const field=createFieldOffice(services);
+  const haunt=createHaunting(services);
   setupPlayerLightsAndHands();
   rebuildMapWorld(currentMapId);
   bindInputs();
