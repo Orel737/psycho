@@ -135,6 +135,9 @@ function createFieldOffice(api) {
     $('inspect-close').onclick=closeInspect;
     $('inspect-take').onclick=take;
     $('inspect-turn').oninput=e=>{turn=e.target.valueAsNumber*.0174533;};
+    const zoom=$('inspect-zoom');
+    zoom.oninput=()=>{eye.zoom=zoom.valueAsNumber/100;eye.updateProjectionMatrix();};
+    $('inspect-move').onwheel=e=>{e.preventDefault();zoom.value=zoom.valueAsNumber-Math.sign(e.deltaY)*15;zoom.oninput();};
     $('inspect-move').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY];};
     $('inspect-move').onpointermove=e=>{
       if(!e.currentTarget.hasPointerCapture(e.pointerId)||!drag)return;
@@ -186,6 +189,10 @@ function createFieldOffice(api) {
     add('van_id','Карточка вызова','Фургон · полка с документами',story[2],existing('van_id'));
     add('study_pistol','Личная вещь','Кабинет · наследство семьи','На рукояти инициалы владельца.',existing('study_pistol'));
     add('record','Плёнка из столовой','Столовая · старый приёмник',story[5],at('weatheredSovietRadio'));
+    for(const radio of w.glbProps.filter(g=>g.userData.asset==='weatheredSovietRadio')){
+      if(radio===objects.get('record')?.obj)continue;
+      radio.userData.interactType='radio';examine.push(radio);
+    }
     const letter=['«Больше не заводи часы. Слышишь бой — закрой дверь».','«Под мойкой сухо. Это течёт со второго этажа».','«Она пишет левой рукой. Я всегда писала правой».','«Смотритель, прошу, не открывайте детскую после заката».','«Я накрыла на четверых. Почему на столе пять приборов?»','«В описи нет ни зеркала, ни окна в кабинете».'][data.story];
     const paper=(x,y,z,picture)=>{
       const obj=new THREE.Mesh(new THREE.BoxGeometry(.24,.008,.17),new THREE.MeshStandardMaterial({color:0xbcae8e}));
@@ -229,9 +236,9 @@ function createFieldOffice(api) {
     $('inspect-title').textContent=item?.title||'Осмотр предмета';
     $('inspect-text').textContent=item?.text||'Поверните предмет, проведя по нему пальцем или мышью.';
     $('inspect-take').classList.toggle('hidden',!item||found.has(id));
-    $('inspect-turn').value=0;
+    $('inspect-turn').value=0;$('inspect-zoom').value=100;$('inspect-zoom').oninput();
     $('inspect-modal').classList.remove('hidden');
-    if(id==='record'){audio.radioSquawk();api.speak(story[5],.74);}
+    if(id==='record')api.kit.radio(data.story,story[5],obj.getWorldPosition(new THREE.Vector3()));
     if(!preview){
       preview=new THREE.WebGLRenderer({canvas:$('inspect-move'),antialias:true,alpha:true});
       preview.outputEncoding=THREE.sRGBEncoding;preview.setSize(420,420,false);
@@ -241,7 +248,9 @@ function createFieldOffice(api) {
   function take(){const id=viewing;closeInspect();if(objects.has(id))emitAction({t:'archive',id});}
   function interact(u){
     if(!active)return false;
-    if(u.interactType==='drawer'){
+    if(u.interactType==='radio'||(u.clueId==='record'&&found.has('record'))){
+      api.kit.radio(undefined,undefined,u._hitObj.getWorldPosition(new THREE.Vector3()));
+    }else if(u.interactType==='drawer'){
       emitAction({t:'cabinet',index:u.index});
     }else if(u.interactType==='inspect'||objects.has(u.clueId)){
       inspect(u._hitObj,u.clueId);

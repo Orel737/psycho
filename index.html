@@ -413,6 +413,7 @@
   }
 </style>
 <link rel="stylesheet" href="assets_data/investigation/field.css">
+<link rel="stylesheet" href="assets_data/investigation/play.css">
 </head>
 <body>
 
@@ -496,7 +497,8 @@
           <input type="range" id="look-speed" min="25" max="200" value="100" step="5">
           <label class="repeat-consent"><input type="checkbox" id="voice-repeat"> Эхо моей речи в этом матче</label>
           <p class="menu-status">С включённым микрофоном призрак может повторить последнюю распознанную фразу синтезированным голосом. Аудиозапись для эха не создаётся.</p>
-          <button class="menu-action" id="reset-settings">По умолчанию</button>
+          <div class="screen-actions"><button class="menu-action" id="menu-full">На весь экран</button>
+          <button class="menu-action" id="reset-settings">По умолчанию</button></div>
         </section>
       </div>
     </div>
@@ -569,6 +571,8 @@
     <button class="hud-btn" id="btn-hud-journal">Журнал [J]</button>
     <button class="hud-btn" id="btn-hud-tuner">Руки [F8]</button>
     <button class="hud-btn" id="btn-hud-touch">Тач</button>
+    <button class="hud-btn" id="hud-full">На весь экран</button>
+    <button class="hud-btn" id="hud-more" aria-expanded="false">Ещё</button>
   </div>
 
   <div id="interact-prompt"></div>
@@ -695,6 +699,7 @@
   <section class="ledger inspection">
     <header><span id="inspect-title"></span><button id="inspect-close">Положить ×</button></header>
     <canvas id="inspect-move" aria-label="Осмотреть предмет со всех сторон"></canvas>
+    <label class="inspect-zoom">Масштаб <input type="range" min="75" max="320" value="100" id="inspect-zoom"></label>
     <input type="range" min="-180" max="180" value="0" id="inspect-turn" aria-label="Вращение">
     <p id="inspect-text"></p><button class="action-solid" id="inspect-take">Приобщить к делу</button>
   </section>
@@ -762,6 +767,8 @@
 </div>
 
 <script src="assets_data/investigation/field.js"></script>
+<script src="assets_data/investigation/hud.js"></script>
+<script src="assets_data/investigation/room.js"></script>
 <script src="assets_data/investigation/haunt.js"></script>
 <script>
 (() => {
@@ -1010,7 +1017,7 @@
       id: 'mansion',
       title: 'Особняк Теней (2 эт.)',
       shortTitle: 'Особняк Теней',
-      breakerPos: [-1.26, 1.55, -12.4],
+      breakerPos: [-1.045, 1.55, -12.4],
       bounds: { minX: -8.6, maxX: 8.6, minZ: -13.1, maxZ: -0.4 },
       ceilingY: 3.04,
       ceilingY2: 6.00,
@@ -1371,7 +1378,7 @@
           const src = this.ctx.createBufferSource();
           src.buffer = rec.buf; src.loop = true; src.playbackRate.value = 0.85;
           const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420;
-          const g = this.ctx.createGain(); g.gain.value = 0.095;
+          const g = this.humGain = this.ctx.createGain(); g.gain.value = currentMapId === "mansion" ? 0 : .095;
           src.connect(lp); lp.connect(g); g.connect(this.dryBus);
           src.start();
           this.ambientHumNode = src;
@@ -1542,6 +1549,7 @@
       const x0 = local.x, z0 = local.z, x1 = srcPos.x, z1 = srcPos.z;
       const dx = x1 - x0, dz = z1 - z0;
       const dist = Math.hypot(dx, dz);
+      if (currentMapId==='mansion'&&Math.abs(srcPos.y-local.y)>2.45) return {cutoff:650,gainMul:.24,reverbAdd:.05};
       if (dist < 0.75) return { cutoff: 18000, gainMul: 1.0, reverbAdd: 0 };
 
       let blockedCount = 0;
@@ -1555,7 +1563,7 @@
 
       for (let i = 0; i < worldState.colliders.length; i++) {
         const c = worldState.colliders[i];
-        if (!c.active) continue;
+        if (!c.active || currentMapId==='mansion'&&!colliderMatchesFloor(c,local.floorY)) continue;
         let tmin = 0.06, tmax = 0.90;
         if (Math.abs(dx) < 1e-6) { if (x0 < c.minX || x0 > c.maxX) continue; }
         else {
@@ -1612,7 +1620,7 @@
       dryGain.gain.setValueAtTime((opts.dry ?? 1.0) * (opts.bypassOcclusion ? 1.0 : occl.gainMul), t);
 
       const wetGain = this.ctx.createGain();
-      wetGain.gain.setValueAtTime(clamp((opts.reverb ?? 0.52) + occl.reverbAdd, 0, 1.25), t);
+      wetGain.gain.setValueAtTime(clamp((opts.reverb ?? 0.52) + occl.reverbAdd, 0, 1.25)*(currentMapId==="mansion"&&!opts.bypassOcclusion?Math.sqrt(occl.gainMul):1), t);
 
       let tailNode = occlFilter;
       let panner = null;
@@ -1686,7 +1694,10 @@
         this.setParam(this.reverbDampFilter.frequency, targetDamp, t, 0.18);
       }
 
-      if (!match.started || match.ended) {
+      const outside = currentMapId === 'mansion' && !getRoomAt(local.x,local.z,local.floorY).inside;
+      if (this.humGain) this.setParam(this.humGain.gain, currentMapId !== 'mansion' ? .095 : (match.started && !match.ended && !outside ? .026 : 0),t,.6);
+      if (!match.started || match.ended || outside) {
+        this.prevGhostX=match.ghostPos?.x||0; this.prevGhostZ=match.ghostPos?.z||0;
         if (this.breathGain) this.setParam(this.breathGain.gain, 0, t, 0.12);
         if (this.frostWindGain) this.setParam(this.frostWindGain.gain, 0, t, 0.25);
         return;
@@ -1900,6 +1911,7 @@
       }
     }
     ghostEvent(type, posOrDist = 1) {
+      if (currentMapId==='mansion' && !getRoomAt(local.x,local.z,local.floorY).inside) return;
       const pos = this.resolveWorldPos(posOrDist);
       const dest = pos
         ? this.createSpatialEmitter(pos, { refDist: 1.4, maxDist: 30, reverb: 0.92, cleanupMs: 3200 })
@@ -1907,18 +1919,18 @@
       if (type === 'laugh') {
         const laughKey = Math.random() < 0.55 ? 'womanLaugh' : 'childLaugh';
         const laughPitch = laughKey === 'womanLaugh' ? 0.78 : 0.85;
-        if (!this.playSample(laughKey, { useStart: true, sliceDur: 2.4, vol: 0.78, pitch: laughPitch, dest: this.horrorEchoIn || dest })) {
+        if (!this.playSample(laughKey, { useStart: true, sliceDur: 2.4, vol: 0.78, pitch: laughPitch, dest: currentMapId==="mansion" ? dest : this.horrorEchoIn || dest })) {
           this.playSample('ghostGrowl', { sliceDur: 1.4, vol: 0.72, pitch: 1.32, dest });
         }
       } else if (type === 'cry') {
         const cryPool = ['womanCry', 'womanMoan', 'childCry'];
         const cryKey = cryPool[Math.floor(Math.random() * cryPool.length)];
-        this.playSample(cryKey, { useStart: true, sliceDur: 2.8, vol: 0.82, pitch: 0.88, dest: this.horrorEchoIn || dest });
+        this.playSample(cryKey, { useStart: true, sliceDur: 2.8, vol: 0.82, pitch: 0.88, dest: currentMapId==="mansion" ? dest : this.horrorEchoIn || dest });
       } else if (type === 'tension') {
         const tKey = Math.random() < 0.5 ? 'tensionDrone' : 'tensionOrgan';
-        this.playSample(tKey, { useStart: true, sliceDur: 4.5, vol: 0.62, pitch: 0.94, dest: this.horrorEchoIn || dest });
+        this.playSample(tKey, { useStart: true, sliceDur: 4.5, vol: 0.62, pitch: 0.94, dest: currentMapId==="mansion" ? dest : this.horrorEchoIn || dest });
       } else if (type === 'scream') {
-        if (!this.playSample('ghostScream', { useStart: true, sliceDur: 1.6, vol: 0.88, dest: this.horrorEchoIn || dest })) {
+        if (!this.playSample('ghostScream', { useStart: true, sliceDur: 1.6, vol: 0.88, dest: currentMapId==="mansion" ? dest : this.horrorEchoIn || dest })) {
           this.playNoise(0.7, 1800, 'bandpass', 0.35, dest);
         }
       } else if (type === 'crash') {
@@ -1932,7 +1944,7 @@
       } else if (type === 'whisper') {
         const wPool = ['womanCry', 'childCry', 'breathEcho'];
         const wKey = wPool[Math.floor(Math.random() * wPool.length)];
-        if (!this.playSample(wKey, { useStart: true, sliceDur: 2.2, vol: 0.68, pitch: wKey === 'breathEcho' ? 1.0 : 0.88, dest: this.horrorEchoIn || dest })) {
+        if (!this.playSample(wKey, { useStart: true, sliceDur: 2.2, vol: 0.68, pitch: wKey === 'breathEcho' ? 1.0 : 0.88, dest: currentMapId==="mansion" ? dest : this.horrorEchoIn || dest })) {
           this.playNoise(0.7, 1350, 'bandpass', 0.18, dest);
         }
       }
@@ -2001,7 +2013,7 @@
       const dest = pos
         ? this.createSpatialEmitter(pos, { refDist: 1.5, maxDist: 32, reverb: 0.95, cleanupMs: 3200 })
         : this.createSpatialEmitter(null, { dry: 1.0, reverb: 0.9 });
-      this.playSample('breakerBoom', { useStart: true, sliceDur: 1.8, vol: 0.98, pitch: 0.88, dest: this.horrorEchoIn || dest });
+      this.playSample('breakerBoom', { useStart: true, sliceDur: 1.8, vol: 0.98, pitch: 0.88, dest: currentMapId==="mansion" ? dest : this.horrorEchoIn || dest });
       this.playSample('doorSlam', { sliceDur: 0.6, vol: 0.75, pitch: 0.72, dest });
     }
     scareBehindYou(pos = null) {
@@ -3049,6 +3061,7 @@
     reset() {
       if (this.active?.actor) this.stage.remove(this.active.actor.model);
       this.active = null;
+      this.hideManifest=false;
       this.nextTime = 0;
     },
     start(mode, pos = null) {
@@ -3059,6 +3072,11 @@
       const profile = this.profiles[mode] || this.profiles.lunge;
       const event = { mode, pos, profile, start: now, side: Math.random() < 0.5 ? -1 : 1 };
       this.active = event;
+      if (field.active) {
+        this.hideManifest=match.ghostVisible&&!match.huntActive;
+        haunt.interrupt();
+        if (worldState.ghostEntity) worldState.ghostEntity.root.visible=false;
+      }
       if(mode!=='death')haunt.rest();
       this.nextTime = now + (mode === 'monitor' ? 4300 : 7800);
       if (profile.wait > 0.2) audio.scareCue(mode, pos);
@@ -3075,13 +3093,14 @@
       const { profile: p, mode, actor, side } = e;
       const time = (now - e.start) * 0.001;
       const t = time - p.wait, end = p.approach + p.hold;
-      if (t > end + 0.24 || (mode === 'monitor') !== local.cctvOpen || match.banished || (match.ended && mode !== 'death')) {
+      if (t > end + (field.active ? .58 : .24) || (mode === 'monitor') !== local.cctvOpen || match.banished || (match.ended && mode !== 'death')) {
         if (actor) this.stage.remove(actor.model);
         this.active = null;
         return;
       }
       if (!e.hit && t >= p.approach * 0.7) {
         e.hit = true;
+        if(field.active && mode==='death')kit.voice('caught',camera.position);
         if (mode === 'death') audio.scareDeath();
         else if (mode === 'peek') audio.scareBehindYou(e.pos);
         else audio.scareSting(e.pos);
@@ -3090,10 +3109,10 @@
         if (mode !== 'peek') triggerHaptic('heavy');
       }
       const reveal = smoothstepJS(-Math.min(0.24, p.wait), 0.08, t);
-      const fade = 1 - smoothstepJS(end, end + 0.23, t);
-      if (!reveal || !actor) return;
+      const fade = 1 - smoothstepJS(end, end + (field.active ? .48 : .23), t);
+      if (!reveal || !actor || (field.active&&mode==="mirror"&&t<0)) return;
       const rush = smoothstepJS(0, p.approach, t);
-      actor.mixer.setTime(Math.max(0, t) * 1.25);
+      actor.mixer.setTime(Math.max(0, field.active ? Math.min(t,p.approach+.09) : t) * 1.25);
       actor.model.updateMatrixWorld(true);
       if (actor.head) actor.head.getWorldPosition(this.focus);
       else this.focus.set(0, 1.52, 0);
@@ -3111,6 +3130,23 @@
       this.key.intensity = 0.18 + 1.52 * rush;
       this.rim.intensity = 1.48 - rush * 0.60;
       actor.skin.material.opacity = reveal * fade;
+      if (!this.ash && field.active) {
+        const maps=getFbmSmokeTextures();
+        this.ash=Array.from({length:15},(_,i)=>{
+          const o=new THREE.Sprite(new THREE.SpriteMaterial({map:maps[i%maps.length],color:i%4?0x17202a:0x7e8584,
+            transparent:true,depthTest:false,depthWrite:false}));
+          o.renderOrder=12; this.stage.add(o);return o;
+        });
+      }
+      this.ash?.forEach((o,i)=>{
+        const u=clamp((t-end+.17-.009*i)/.615,0,1),a=i*2.4;
+        o.visible=field.active && u>0 && u<1;
+        if(!o.visible)return;
+        o.position.set(Math.sin(a)*(.045+.19*u),Math.cos(a)*.095+u*u*.23-.035,-.24).applyQuaternion(cam.quaternion).add(cam.position);
+        o.scale.setScalar(.14+u*.36);
+        o.material.rotation=a+u*1.14;
+        o.material.opacity=Math.sin(Math.PI*u)*(i%4?.96:.48);
+      });
       const clear = renderer.autoClear, encoding = renderer.outputEncoding;
       try {
         renderer.autoClear = false;
@@ -3348,13 +3384,13 @@
       const targetSky = new THREE.Color(prof.sky);
       const targetGnd = new THREE.Color(prof.ground);
       const rl = worldState.roomLights.get(room.id);
-      const lightMult = room.id === 'van' ? 0.95 : (room.id === 'yard' ? 0.55 : ((worldState.breaker.on && rl && rl.on) ? 1.15 : 0.26));
+      const lightMult = room.id === 'van' ? 0.95 : (room.id === 'yard' ? 0.55 : ((worldState.breaker.on && rl && rl.on) ? 1.15 : (currentMapId==="mansion"?.038:.26)));
       worldState.bounceHemi.color.lerp(targetSky, Math.min(1, dt * 3.5));
       worldState.bounceHemi.groundColor.lerp(targetGnd, Math.min(1, dt * 3.5));
       worldState.bounceHemi.intensity += (prof.intensity * lightMult - worldState.bounceHemi.intensity) * Math.min(1, dt * 3.5);
 
       const c0 = worldState.lightProbe.sh.coefficients[0];
-      c0.lerp(new THREE.Vector3(targetSky.r * 0.24, targetSky.g * 0.24, targetSky.b * 0.24), Math.min(1, dt * 3.5));
+      c0.lerp(new THREE.Vector3(targetSky.r * 0.24, targetSky.g * 0.24, targetSky.b * 0.24).multiplyScalar(currentMapId==="mansion"?Math.min(1,lightMult):1), Math.min(1, dt * 3.5));
     }
   };
 
@@ -3366,6 +3402,7 @@
     ktx2Loader: null,
     cache: new Map(),
     ASSET_MANIFEST: {
+      weatheredWindow:{url:'./assets_data/investigation/weathered-window.glb',normSize:true},
       mansionShell: { url: './assets_data/mansion_v2_shell.glb', preserveOrigin: true, normSize: true, maxTex: 1024 },
       // --- Optimized Local Studio 3D Assets (./assets_data/*.glb) ---
       chandelier:         { url: './assets_data/chandelier.glb',          normSize: true, defaultScale: 1.35 },
@@ -3925,9 +3962,9 @@
       normalScale: new THREE.Vector2(1.35, 1.35), aoMapIntensity: 0.85,
       lightMap: BakedLightingSystem.bakeWallLightmap('#2b333d', false), lightMapIntensity: 0.50
     });
-    applyLocalTexture(MATS.doorFrontWood, './assets_data/textures/wood/dark_oak_trim.jpg', 1, 1, 0x9a7661);
-    applyLocalTexture(MATS.doorWood, './assets_data/textures/wood/dark_oak_trim.jpg', 1, 1, 0xb49074);
-    applyLocalTexture(MATS.doorInset, './assets_data/textures/wood/dark_oak_trim.jpg', 1, 1, 0x735041);
+    applyLocalTexture(MATS.doorFrontWood, './assets_data/textures/wood/dark_oak_trim.jpg', 1, 1, 0xe6cdb2,.009,.79);
+    applyLocalTexture(MATS.doorWood, './assets_data/textures/wood/dark_oak_trim.jpg', 1, 1, 0xf3dfc5,.01,.76);
+    applyLocalTexture(MATS.doorInset, './assets_data/textures/wood/dark_oak_trim.jpg', 1, 1, 0xb99176,.008,.8);
     applyScannedPBR(MATS.doorSteel, 'painted_metal_shutter', 1, 1.45, 0x8a959e);
 
     // UV evidence: separate contact pads, gaps at the joints and uneven transfer.
@@ -4234,28 +4271,11 @@
         addLeafPart(paneW * 0.74, 0.48, leafThick + 0.030, pu, 0.58, 0, doorMat);
       });
 
-      if (isFront) {
-        // Grand Victorian Front Door: frosted leaded glass twin upper windows + brass kickplate
-        addLeafPart(width * 0.88, 0.20, leafThick + 0.020, width / 2, 0.11, 0, MATS.brass);
-        [leftU, rightU].forEach(pu => {
-          addLeafPart(paneW + 0.03, 0.80, leafThick + 0.022, pu, 1.66, 0, insetMat);
-          const fPane = new THREE.Mesh(
-            new THREE.PlaneGeometry(paneW * 0.78, 0.66),
-            new THREE.MeshStandardMaterial({ color: 0x45637a, roughness: 0.14, metalness: 0.30, transparent: true, opacity: 0.54, side: THREE.DoubleSide })
-          );
-          if (axis === 'z') fPane.position.set(pu, 1.66, 0);
-          else { fPane.rotation.y = Math.PI / 2; fPane.position.set(0, 1.66, pu); }
-          fPane.userData = { interactType: 'door', doorId: id };
-          pivot.add(fPane);
-          addLeafPart(paneW * 0.80, 0.022, leafThick + 0.024, pu, 1.66, 0, MATS.brass);
-        });
-      } else {
-        // Upper twin carved wood coffer panels
-        [leftU, rightU].forEach(pu => {
-          addLeafPart(paneW + 0.03, 0.82, leafThick + 0.022, pu, 1.66, 0, insetMat);
-          addLeafPart(paneW * 0.74, 0.66, leafThick + 0.030, pu, 1.66, 0, doorMat);
-        });
+      for (const pu of [leftU,rightU]) {
+        addLeafPart(paneW+.03,.82,leafThick+.022,pu,1.66,0,insetMat);
+        addLeafPart(paneW*.74,.66,leafThick+.034,pu,1.66,0,doorMat);
       }
+      if(isFront)addLeafPart(width*.87,.105,leafThick+.025,width/2,.093,0,hwMat);
     }
 
     // 3 Heavy Cylindrical Knuckle Hinges along the hinge edge (u = 0.015)
@@ -4291,15 +4311,8 @@
       }
     });
 
-    // Replace procedural wood leaf with scanned Weathered Threshold GLB on interior mansion doors
-    if (!isWarehouse && !isCloset && !isFront) {
-      ModularArchLoader.attach(pivot, 'thresholdDoor', {
-        scaleVec: [width / 0.55, height, Math.max(0.55, width * 0.48)],
-        rotY: axis === 'z' ? 0 : -Math.PI / 2,
-        interactData: { interactType: 'door', doorId: id },
-        hideMeshes: proceduralLeafMeshes
-      });
-    }
+    // Project the oak grain along each rail and stile, including the edges of the bevels.
+    if (!isWarehouse) for(const part of proceduralLeafMeshes) kit.woodGrain(part,axis);
 
     scene.add(pivot);
 
@@ -4365,8 +4378,8 @@
     }
   }
 
-  function createCloset(x, z, facing, yBase = 0) {
-    const w = 1.4, d = 1.25, h = 2.25;
+  function createCloset(x, z, facing, yBase = 0, d = 1.25) {
+    const w = 1.4, h = 2.25;
     const mat = MATS.trimWood;
     const minY = yBase - 0.2, maxY = yBase + 2.55;
     let bounds, door;
@@ -4393,8 +4406,12 @@
       door = createDoor('x', x - d / 2, z - w / 2 + 0.05, z + w / 2 - 0.05, false, true, bounds, yBase);
     }
     door.open = true; door.angle = 1.45; door.targetAngle = 1.45;
-    if (currentMapId === 'mansion' && facing === 'nx') door.swing = -1;
-    door.pivot.rotation.y = door.angle * door.swing; door.collider.active = false;
+    if(currentMapId==='mansion'){
+      door.swing=facing==='px'?1:-1;
+      door.open=false;door.angle=door.targetAngle=0;
+      kit.closet(door,facing);
+    }
+    door.pivot.rotation.y = door.angle * door.swing; door.collider.active = !door.open;
     worldState.closets.push({ bounds, door });
   }
 
@@ -4456,6 +4473,7 @@
       mesh = new THREE.Mesh(geo, baseMat);
       mesh.castShadow = true; mesh.receiveShadow = true;
     }
+    if(currentMapId==='mansion' && type!=='book')kit.dinnerware(mesh,type,baseMat);
     // Cups and plates have a base pivot, books and globes have a centre pivot.
     geo.computeBoundingBox();
     const y = currentMapId === 'mansion' ? surfaceY - geo.boundingBox.min.y : surfaceY;
@@ -4697,7 +4715,7 @@
   };
 
   // --- FIRST-PERSON RIGGED HANDS, ANIMATION MIXER & ENGRAVED WEAPONS ---
-  const HAND_TUNE_STORAGE_KEY = 'psycho_hand_tune_v1';
+  const tuneStorageKey = () => currentMapId==='mansion'?'mansion_hands_v2':'psycho_hand_tune_v1';
   const FirstPersonRigSystem = {
     initialized: false,
     rigRoot: null,
@@ -4865,13 +4883,13 @@
 
     saveTuneStorage() {
       try {
-        localStorage.setItem(HAND_TUNE_STORAGE_KEY, JSON.stringify({ mounts: this.toolMounts, poses: this.poseSpecs }));
+        localStorage.setItem(tuneStorageKey(), JSON.stringify({ mounts: this.toolMounts, poses: this.poseSpecs }));
       } catch (e) {}
     },
 
     loadTuneStorage() {
       try {
-        const raw = localStorage.getItem(HAND_TUNE_STORAGE_KEY);
+        const raw = localStorage.getItem(tuneStorageKey());
         if (!raw) return false;
         const data = JSON.parse(raw);
         if (data && data.mounts) {
@@ -4919,7 +4937,7 @@
         this.poseSpecs[pn] = this._clonePoseSpec(this.defaultPoseSpecs[pn]);
         this.rebuildPoseAction(pn);
       });
-      try { localStorage.removeItem(HAND_TUNE_STORAGE_KEY); } catch (e) {}
+      try { localStorage.removeItem(tuneStorageKey()); } catch (e) {}
     },
 
     exportConfig(onlyToolId = null) {
@@ -5655,12 +5673,30 @@
         if (this.reloadShellsGroup) this.reloadShellsGroup.visible = false;
         this.playPose(this.activePoseName, 0.14);
       });
-      this.loadTuneStorage();
+      this.originalGrips = {poses:this.defaultPoseSpecs,mounts:this.defaultToolMounts};
+      this.setMapGrips(currentMapId);
       window.__RIG = this;
 
       this.playPose('pose_tool', 0);
       this.loadGlbHands();
       return this.rigRoot;
+    },
+
+    setMapGrips(map){
+      if(this.gripMap===map)return;
+      this.gripMap=map;
+      const house=map==='mansion',copy=data=>JSON.parse(JSON.stringify(data));
+      const mounts=this.defaultToolMounts=copy(this.originalGrips.mounts);
+      const poses=this.defaultPoseSpecs=copy(this.originalGrips.poses);
+      if(house)kit.fitHands(mounts,poses);
+      this.poseSpecs=copy(poses);this.toolMounts=copy(mounts);
+      for(const [id,m] of Object.entries(mounts)){
+        const obj=this.toolObjects[id];if(!obj)continue;
+        obj.position.set(...m.pos);obj.rotation.set(...m.rot);
+        if(id==='emf'||id==='spiritBox')obj.scale.setScalar(house?.92:1);
+      }
+      for(const key of Object.keys(poses))this.rebuildPoseAction(key);
+      this.loadTuneStorage();
     },
 
     loadGlbHands() {
@@ -6697,6 +6733,8 @@
         bones[5].rotation.y=-.26;
         bones[6].rotation.x=this.legR.rotation.x;
         bones[7].rotation.x=this.legL.rotation.x;
+        bones[8].rotation.x=Math.max(0,-.8*this.legL.rotation.x);
+        bones[9].rotation.x=Math.max(0,.8*this.legL.rotation.x);
         if(st.toolId){
           const grip=this.handMount.position.set(-.167,0,0);
           this.armR.worldToLocal(bones[3].localToWorld(grip));
@@ -6704,7 +6742,7 @@
       }
       const isUV = st.toolId === 'uv' && st.uvOn;
       const lightOn = this.alive && (st.flashOn || isUV);
-      this.spot.intensity = lightOn ? (isUV ? 2.4 : 2.0) : 0;
+      this.spot.intensity = lightOn ? (isUV ? 2.4 : field.active?.49:2.0) : 0;
       this.spot.color.setHex(isUV ? 0x9b4dff : 0xfff1d6);
       this.cone.visible = lightOn;
       this.coneMat.uniforms.uColor.value.setHex(isUV ? 0xa35bff : 0xffeed0);
@@ -7402,7 +7440,7 @@
         const mat = mats[0] || null;
         mats.forEach(m => {
           if (!m) return;
-          m.color.setHex(0x646e78);
+          m.color.setHex(currentMapId==="mansion"?0xb49b89:0x646e78);
           m.roughness = 0.90;
           m.metalness = 0.0;
           m.envMapIntensity = 0.04;
@@ -7542,11 +7580,15 @@
 
     update(gh, dt, now, lookTargetPos = camera.position) {
       if (!gh || !gh.bones) return;
-      const crawlMode = match.ghostCrawlMode || 'ground';
+      const g=match.ghostPos;
+      const onStairs=field.active && ((Math.abs(g.x)<=1.25 && g.z<=-2.35 && g.z>=-5.6)||
+        (Math.abs(g.x-SERVICE_STAIR.x)<SERVICE_STAIR.halfWidth&&g.z<=SERVICE_STAIR.bottomZ&&g.z>=SERVICE_STAIR.topZ));
+      const crawlMode = onStairs?'ground':match.ghostCrawlMode || 'ground';
+      if(onStairs)gh.crawlY=gh.crawlFlip=0;
       const aimPos = lookTargetPos || camera.position;
 
       // Smoothly transition into Floor (0, firmly planted!) or Ceiling Spider-Crawl (180deg inverted)
-      const baseFloorY = match.ghostPos ? (match.ghostPos.y || 0) : 0;
+      const baseFloorY = onStairs ? getFloorBaseY(g.x,g.z,g.y) : match.ghostPos ? (match.ghostPos.y || 0) : 0;
       const ceilRel = currentMapId === 'mansion'
         ? (baseFloorY >= 2.2 ? 2.75 : 3.04)
         : (typeof getActiveMapConfig === 'function' ? getActiveMapConfig().ceilingY : 3.74);
@@ -7572,7 +7614,7 @@
       if (gh.skeletonMode === 'meshy_glb' && gh.mixer) {
         const dx = match.ghostPos.x - gh.prevX, dz = match.ghostPos.z - gh.prevZ;
         gh.prevX = match.ghostPos.x; gh.prevZ = match.ghostPos.z;
-        const rawSpeed = dt > 1e-4 ? Math.hypot(dx, dz) / dt : 0;
+        const rawSpeed = dt > 1e-4 && (!field.active||Math.hypot(dx,dz)<1) ? Math.hypot(dx, dz) / dt : 0;
         gh.smoothSpeed = (gh.smoothSpeed || 0) + (rawSpeed - (gh.smoothSpeed || 0)) * Math.min(1, dt * 10);
 
         if (crawlMode !== 'ground') this.playGLBClip(gh, 'CeilingCrawl', 0.25, match.huntActive ? 1.35 : 0.95);
@@ -7669,7 +7711,7 @@
           if (ch.isMesh && ch.material) {
             const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
             mats.forEach(mat => {
-              if (mat && (mat.emissiveIntensity > 0 || (mat.emissive && (mat.emissive.r + mat.emissive.g + mat.emissive.b) > 0.02))) {
+              if (mat && mat.emissive && (mat.emissive.r + mat.emissive.g + mat.emissive.b) > 0.02) {
                 emissiveMats.push({ mat, base: mat.emissiveIntensity || 1.0 });
                 mat.emissiveIntensity = 0;
               }
@@ -7678,12 +7720,13 @@
         });
       }
     });
-    const cLight = new THREE.PointLight(0xffb86b, 0, 7.5, 1.9);
-    cLight.position.set(0, -0.75, 0);
+    const cLight = new THREE.PointLight(0xffcf97, 0, 6.4, 1.9);
+    cLight.position.set(0,modelKey==='dustyChandelier'?-.62:-.42,0);
     group.add(cLight);
     scene.add(group);
     if (!worldState.chandeliers) worldState.chandeliers = [];
-    worldState.chandeliers.push({ group, light: cLight, emissiveMats, phase: Math.random() * 10 });
+    const glow=kit.fixtureBulbs(group,cLight,modelKey);
+    worldState.chandeliers.push({ group, light: cLight, glow, emissiveMats, phase: Math.random() * 10 });
   }
 
   function addFloorPuddle(x, z, r = 1.2, isBlood = false, floorY = 0) {
@@ -7837,6 +7880,7 @@
       joint(shoulder, sign * 0.174, -0.009);
     }
     for(const sign of [-1,1])joint(root,sign*.055,0);
+    for(const hip of [6,7])joint(bones[hip],0,-.245);
     const indices = new Uint16Array(position.count * 4);
     const weights = new Float32Array(indices.length);
     for (let i = 0; i < position.count; i++) {
@@ -7845,11 +7889,12 @@
       if(y<.02){
         second=x<0?6:7;
         blend=1-smoothstepJS(-.1,.02,y);
+        if(y<-.2){first=second;second+=2;blend=1-smoothstepJS(-.29,-.2,y);}
       }else if (y > 0.234 && ax > 0.074) {
         const arm = x < 0 ? 2 : 4;
         first = ax < 0.21 ? 0 : arm;
         second = first ? arm + 1 : arm;
-        blend = first ? smoothstepJS(0.25, 0.30, ax) : smoothstepJS(0.077, 0.14, ax);
+        blend = first ? smoothstepJS(0.255, 0.294, ax) : smoothstepJS(0.088, 0.122, ax);
       }
       indices[i * 4] = first;
       indices[i * 4 + 1] = second;
@@ -7858,7 +7903,9 @@
     }
     geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(indices, 4));
     geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
-    const body = new THREE.SkinnedMesh(geometry, source.material);
+    const matte=source.material.clone();
+    matte.metalness=.015;matte.roughness=.91;matte.envMapIntensity=.18;
+    const body = new THREE.SkinnedMesh(geometry, matte);
     body.add(root);
     body.bind(new THREE.Skeleton(bones));
     body.frustumCulled = false;
@@ -7963,10 +8010,20 @@
         const { avatar, neck, bones } = this.hunter;
         avatar.visible = local.alive&&!haunt.mirror('empty',active);
         neck.rotation.y=haunt.headTurn(active);
-        avatar.position.set(local.x, local.y - 1.65, local.z);
+        const squat=clamp((local.floorY+1.65-local.y)/.6,0,1);
+        const stride=Math.sin(local.walkBob)*.43*(local.gait||0);
+        const sideStride=(local.strafe||0)*stride*.48;
+        const base=local.floorY+.022;
+        avatar.position.set(local.x,base-.39*squat+.024*Math.abs(stride),local.z);
+        bones[6].rotation.set(-stride-.72*squat,0,sideStride);
+        bones[7].rotation.set(stride-.72*squat,0,-sideStride);
+        bones[8].rotation.x=Math.max(0,stride*.87)+1.42*squat;
+        bones[9].rotation.x=Math.max(0,-stride*.87)+1.42*squat;
+        bones[0].rotation.x=.28*squat;
+        bones[0].rotation.y=stride*.12;
         avatar.rotation.y = local.yaw + Math.PI;
         neck.rotation.x = -local.pitch * 0.65;
-        const swing = Math.sin(local.walkBob * 0.5) * 0.14;
+        const swing = stride*.57;
         const itemId = getActiveSlot()?.toolId;
         if (itemId !== this.heldId) {
           if (this.held) this.held.removeFromParent();
@@ -8187,6 +8244,7 @@
       receiveShadow: true,
       onAttach: shell => {
         fitServiceStair(shell);
+        kit.windows(shell);
         fallbackFloor.visible = false;
       }
     });
@@ -8404,7 +8462,7 @@
     createSculptedTable(0.94, 0.55, 0.60, -3.82, -4.54, woodDark);
     ModularArchLoader.placeGLB('forgottenSignalsTV', -3.82, 0.55, -4.54, -0.28);
     ModularArchLoader.placeGLB('forgottenArmchair', -8.15, 0.03, -2.88, 1.74, true);
-    ModularArchLoader.placeGLB('vintageFloorLamp', -3.23, 0.03, -0.58, 0, true);
+    ModularArchLoader.placeGLB('vintageFloorLamp', -3.23, 0.03, -0.58, 0, true,null,{onAttach:kit.lamp});
     ModularArchLoader.placeGLB('fadedFrontierPainting', -4, 1.66, -4.96, 0);
 
     // Dining room: keep the east aisle clear from the hall to the kitchen.
@@ -8461,11 +8519,11 @@
     addCandle(5.88, 0.78, -3.18, 'single');
     ModularArchLoader.placeGLB('closedLeatherJournal', 5.34, 0.78, -2.76, 0.18);
     ModularArchLoader.placeGLB('forgottenArmchair', 5.99, 0.03, -1.98, Math.PI, true, null, { scale: 0.93 });
-    ModularArchLoader.placeGLB('vintageFloorLamp', 8.36, 0.03, -0.64, 0, true);
-    ModularArchLoader.placeGLB('clawfootBathtub', 6.60, 0.03, -6.54, 0, true, null, { scale: 2.02 });
+    ModularArchLoader.placeGLB('vintageFloorLamp', 8.36, 0.03, -0.64, 0, true, null, {onAttach:kit.lamp});
+    ModularArchLoader.placeGLB('clawfootBathtub', 6.60, 0.03, -6.59, 0, true, null, { scale: 2.16 });
     ModularArchLoader.placeGLB('vanitySink', 6.65, 0.03, -8.56, 0, true, null, { scale: 1.0 });
     ModularArchLoader.placeGLB('archedVintageMirror', 6.65, 1.61, -8.98, 0, false, null, { scale: 0.67 });
-    ModularArchLoader.placeGLB('grimyOldToilet', 8.36, 0.03, -8.45, -Math.PI / 2, true);
+    ModularArchLoader.placeGLB('grimyOldToilet', 8.36, 0.03, -8.45, -Math.PI / 2, true, null, {scale:1.16});
 
     // Master bedroom and bath. Leave both doors along the back wall unobstructed.
     ModularArchLoader.placeGLB('antiqueBed', -7.72, 3.25, -2.45, Math.PI / 2, true, null, { scaleVec: [0.92, 1, 1] });
@@ -8474,10 +8532,10 @@
     addCandle(-8.56, 3.84, -3.94, 'single');
     ModularArchLoader.placeGLB('industrialLeatherSofa', -4.48, 3.25, -1.96, Math.PI, true, null, { scale: 1.14 });
     ModularArchLoader.placeGLB('fadedFrontierPainting', -5.17, 4.96, -6.36, 0);
-    ModularArchLoader.placeGLB('clawfootBathtub', -6.66, 3.265, -8.86, 0, true, null, { scale: 2.02 });
+    ModularArchLoader.placeGLB('clawfootBathtub', -6.66, 3.265, -8.84, 0, true, null, { scale: 2.16 });
     ModularArchLoader.placeGLB('vanitySink', -8.43, 3.265, -8.88, Math.PI / 2, true, null, { scale: 0.98 });
     ModularArchLoader.placeGLB('archedVintageMirror', -8.87, 4.86, -8.97, Math.PI / 2, false, null, { scale: 0.67 });
-    ModularArchLoader.placeGLB('grimyOldToilet', -8.39, 3.265, -7.14, Math.PI / 2, true);
+    ModularArchLoader.placeGLB('grimyOldToilet', -8.39, 3.265, -7.14, Math.PI / 2, true, null, {scale:1.16});
 
     // Guest room and nursery
     ModularArchLoader.placeGLB('antiqueBed', -5.84, 3.25, -10.77, Math.PI, true, null, { scale: 0.96 });
@@ -8494,7 +8552,7 @@
     ModularArchLoader.placeGLB('libraryShelf', 7.64, 3.25, -9.46, 0, true, null, { scale: 2.06 });
     createSculptedTable(1.56, 0.78, 0.72, 7.61, -6.94, woodDark, 3.25);
     addCandle(7.06, 4.03, -6.96, 'single');
-    ModularArchLoader.placeGLB('forgottenTomes', 7.55, 4.03, -6.74, 0.05);
+    ModularArchLoader.placeGLB('oldMedievalBooks', 7.55, 4.03, -6.74, -0.18, false, null, {scale:.88});
     ModularArchLoader.placeGLB('oldMedievalBooks', 8.05, 4.03, -6.99, -0.16);
     ModularArchLoader.placeGLB('closedLeatherJournal', 7.49, 4.03, -7.08, 0.2);
   }
@@ -8643,21 +8701,21 @@
 
   function buildRoomLightsSwitchesAndBreaker() {
     // --- ROOM CEILING LIGHTS & WALL SWITCHES ---
-    const bulbGeo = new THREE.SphereGeometry(0.11, 8, 8);
+    const bulbGeo = currentMapId==='mansion'?new THREE.SphereGeometry(.11,32,18):new THREE.SphereGeometry(0.11, 8, 8);
     const swGeo = makeExtrudedSlab(0.12, 0.2, 0.08, 0.01);
     ROOMS.forEach(r => {
       if (!r.lightPos) return;
       const bulbMat = new THREE.MeshBasicMaterial({ color: r.id === 'van' ? 0xc2f0ff : 0x2a2a2a });
+      let fixture;
       const bulb = new THREE.Mesh(bulbGeo, bulbMat);
       bulb.position.set(r.lightPos[0], r.lightPos[1], r.lightPos[2]);
       if (currentMapId === 'mansion' && r.inside) {
         const ceiling = r.floor ? 6.04 : 3.08;
-        const fixture = worldState.chandeliers.find(ch =>
+        fixture = worldState.chandeliers.find(ch =>
           Math.abs(ch.group.position.y - ceiling) < 0.15 &&
           getRoomAt(ch.group.position.x, ch.group.position.z, r.floor ? 3.25 : 0)?.id === r.id);
         if (fixture) {
-          bulb.position.copy(fixture.group.position);
-          bulb.position.y -= fixture.group.scale.y * 0.59;
+          fixture.group.localToWorld(bulb.position.copy(fixture.light.position));
         } else {
           if (r.id === 'utility') bulb.position.x = -0.70;
           bulb.position.y = ceiling - 0.09;
@@ -8670,9 +8728,10 @@
 
       const pt = new THREE.PointLight(r.id === 'van' ? 0xbbe8ff : 0xffe4b3, r.id === 'van' ? 1.05 : 0, 9.5, 1.9);
       pt.position.copy(bulb.position);
-      pt.position.y -= 0.15;
-      scene.add(pt);
-      worldState.roomLights.set(r.id, { light: pt, bulbMat, on: r.id === 'van', flickerTimer: 0 });
+      if(currentMapId==='warehouse')pt.position.y -= .15;
+      if(!fixture)scene.add(pt);
+      const light=fixture?.light||pt;
+      worldState.roomLights.set(r.id, { light, bulbMat, on: r.id === 'van', flickerTimer: 0 });
 
       if (r.switchPos) {
         const sw = new THREE.Group();
@@ -8696,7 +8755,8 @@
           keepRaycastHitOnHidden: true
         });
         scene.add(sw);
-        worldState.switches.push({ roomId: r.id, mesh: sw, pos: sw.position.clone() });
+        const rocker = currentMapId==='mansion' ? kit.switchKey(sw) : null;
+        worldState.switches.push({ roomId: r.id, mesh: sw, rocker, pos: sw.position.clone() });
       }
     });
 
@@ -8711,7 +8771,7 @@
     const brLedMat = new THREE.MeshBasicMaterial({ color: 0x33ff66 });
     const brLed = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), brLedMat);
     brLed.position.set(0.14, 0.16, 0.24);
-    breakerMesh.add(brLed);
+    if(currentMapId==='warehouse')breakerMesh.add(brLed);
     scene.add(breakerMesh);
     worldState.breaker.mesh = breakerMesh;
     worldState.breaker.ledMat = brLedMat;
@@ -8746,7 +8806,7 @@
       worldState.vanRackItems.push({ toolId: tid, mesh: m, pos: new THREE.Vector3(-2.35, 0.98, tz) });
     });
 
-    // Salt Supply Chest in Van (upgraded to Forgotten Survival Chest GLB!)
+    // Supply point at the ramp.
     const saltBox = new THREE.Mesh(
       makeExtrudedSlab(0.85, 0.42, 0.55, 0.015),
       new THREE.MeshStandardMaterial({ color: 0x5c4228, roughness: 0.72 })
@@ -8754,6 +8814,7 @@
     saltBox.position.copy(worldState.vanSaltPos);
     saltBox.userData = { interactType: 'vanSalt' };
     scene.add(saltBox);
+    if(currentMapId==='warehouse'){
     ModularArchLoader.placeGLB('survivalChest', worldState.vanSaltPos.x, 0.14, worldState.vanSaltPos.z, Math.PI / 2, true, null, {
       scale: 1.08,
       interactData: { interactType: 'vanSalt' },
@@ -8766,6 +8827,7 @@
     });
     // Operator chair & victim ID dossier in Van HQ
     ModularArchLoader.placeGLB('plasticChair', 1.65, 0.14, 12.65, -0.56, true, null, { scale: 0.86 });
+    }else kit.van(saltBox);
     ModularArchLoader.placeGLB('fadedIdCard', -1.18, 0.89, 13.72, 0.35, false, null, {
       scale: 0.18,
       interactData: { interactType: 'clueProp', clueId: 'van_id', title: 'Архивная ID-карта жертвы', bonus: 40 }
@@ -8894,11 +8956,12 @@
       ModularArchLoader.placeGLB('solitaryEvergreen', px, py, pz, rY, trunk, null, { scale: sc, trunkRadius: 0.24 * sc });
     });
 
-    // 2. Van base categorized props (desk y=0.89, floor y=0.14)
+    if(mapId==='warehouse'){
     ModularArchLoader.placeGLB('weatheredSovietRadio', -0.15, 0.89, 13.85, Math.PI, false);
     ModularArchLoader.placeGLB('closedLeatherJournal', -0.76, 0.89, 14.00, 2.96, false);
     ModularArchLoader.placeGLB('forgottenTomes', 1.1, 0.89, 13.75, Math.PI - 0.15, false);
     ModularArchLoader.placeGLB('vintageWallClock', -2.90, 1.95, 11.4, Math.PI / 2, false);
+    }
 
     if (mapId === 'warehouse') {
       // Warehouse Entry Lounge (`wh_entry`)
@@ -8933,12 +8996,12 @@
 
     // Foyer & landing. Keep wall ornaments on solid sections between the jambs.
     ModularArchLoader.placeGLB('timelessPendulumClock', 2.38, 1.78, -1.1, -Math.PI / 2);
-    ModularArchLoader.placeGLB('antiqueWallSconce', -2.411, 2.03, -3.70, Math.PI / 2);
-    ModularArchLoader.placeGLB('antiqueWallSconce', 2.411, 2.03, -3.70, -Math.PI / 2);
-    ModularArchLoader.placeGLB('antiqueWallSconce', -2.411, 5.24, -6.36, Math.PI / 2);
-    ModularArchLoader.placeGLB('antiqueWallSconce', 2.411, 5.24, -6.36, -Math.PI / 2);
+    ModularArchLoader.placeGLB('antiqueWallSconce', -2.33, 2.03, -3.70, 0);
+    ModularArchLoader.placeGLB('antiqueWallSconce', 2.33, 2.03, -3.70, Math.PI);
+    ModularArchLoader.placeGLB('antiqueWallSconce', -2.33, 5.24, -6.36, 0);
+    ModularArchLoader.placeGLB('antiqueWallSconce', 2.33, 5.24, -6.36, Math.PI);
     ModularArchLoader.placeGLB('fadedFrontierPainting', -1.62, 4.98, -13.33, 0);
-    ModularArchLoader.placeGLB('wardrobe', -3.83, 3.25, -8.95, 0, true);
+    createCloset(-3.83,-8.868,'pz',3.25,.96);
 
     // Workshop & attic
     ModularArchLoader.placeGLB('weatheredWorkbench', 7.8, 0.03, -10.38, -Math.PI / 2, true);
@@ -8954,6 +9017,8 @@
 
   function rebuildMapWorld(mapId) {
     setActiveMapConfig(mapId);
+    hud.reset(currentMapId==="mansion");
+    FirstPersonRigSystem.setMapGrips(currentMapId);
     resetSceneForMap();
     const gen = worldBuildGen;
     buildExteriorYard(currentMapId);
@@ -9031,6 +9096,16 @@
 
   // --- PARTICLE HELPERS (COLD BREATH, SMUDGE SMOKE, SALT, SHELLS) ---
   function spawnColdBreath(pos, dir) {
+    if(field.active){
+      const chill=clamp((4-local.currentTemp)/8,.28,1);
+      for(let i=0;i<6;i++){
+        const speed=.19+i*.082;
+        spawnGhostSmoke(pos.clone().addScaledVector(dir,i*.019),{breath:true,color:0xd3e5ec,opacity:.065+.092*chill,
+          startScale:.038+i*.006,endScale:.26+i*.056,life:.79+i*.113,
+          vx:speed*dir.x,vy:.105+dir.y*speed,vz:speed*dir.z});
+      }
+      return;
+    }
     const m = new THREE.Mesh(
       new THREE.SphereGeometry(0.055, 6, 6),
       new THREE.MeshBasicMaterial({ color: 0xdceeff, transparent: true, opacity: 0.34, depthWrite: false })
@@ -9128,15 +9203,16 @@
       pos.y + randRange(-0.08, 0.22),
       pos.z + randRange(-0.18, 0.18)
     );
+    if(opts.breath)sp.position.copy(pos);
     sp.scale.setScalar(startScale);
     scene.add(sp);
     worldState.smokeParticles.push({
       isSmokeSprite: true,
       mesh: sp,
       vel: new THREE.Vector3(
-        (opts.vx ?? 0) + randRange(-0.22, 0.22),
+        (opts.vx ?? 0) + (opts.breath?randRange(-.031,.031):randRange(-.22,.22)),
         opts.vy ?? randRange(0.14, 0.34),
-        (opts.vz ?? 0) + randRange(-0.22, 0.22)
+        (opts.vz ?? 0) + (opts.breath?randRange(-.031,.031):randRange(-.22,.22))
       ),
       life: maxLife,
       maxLife,
@@ -9508,6 +9584,7 @@
     local.slotIdx = targetIdx;
 
     const slot = local.belt[targetIdx];
+    if(field.active&&slot.toolId===toolId){rebuildViewmodel();return;}
     // Return previous item back to Van stock if swapping inside Van!
     if (slot.toolId && worldState.vanSupply[slot.toolId] !== undefined) {
       worldState.vanSupply[slot.toolId] = Math.min(TOOLS[slot.toolId].maxStock || 4, worldState.vanSupply[slot.toolId] + 1);
@@ -10011,7 +10088,8 @@
     if(field.active)targets.push(...field.examine);
     worldState.doors.forEach(d => targets.push(d.pivot));
     worldState.switches.forEach(s => targets.push(s.mesh));
-    if (worldState.breaker.mesh) targets.push(worldState.breaker.mesh);
+    if (worldState.breaker.mesh && (!field.active || (local.x>worldState.breaker.pos.x && local.floorY<.5 &&
+      !isSegmentBlocked(local.x,local.z,worldState.breaker.pos.x,worldState.breaker.pos.z,'sight',0)))) targets.push(worldState.breaker.mesh);
     worldState.worldItems.forEach(w => targets.push(w.mesh));
     worldState.placedCameras.forEach(c => targets.push(c.group));
     worldState.saltBarriers.forEach(s => targets.push(s.mesh));
@@ -10082,7 +10160,9 @@
         } else if (u.interactType === 'cursedMirror') {
           label = '🪞 [E] Заглянуть в проклятое зеркало (-18% рассудка)';
         }
-        $('interact-prompt').textContent = plainLabel(label);
+        if(u.interactType==='radio')label='[E] Настроить приёмник';
+        if(field.active)hud.prompt(u,plainLabel(label));
+        else $('interact-prompt').textContent = plainLabel(label);
         $('interact-prompt').style.display = 'block';
         return;
         }
@@ -10105,7 +10185,8 @@
     }
     if (bestCam) {
       lastInteractTarget = { interactType: 'placedCam', camId: bestCam.id };
-      $('interact-prompt').textContent = bestCam.broken
+      if(field.active)hud.prompt(lastInteractTarget,bestCam.broken?'[E] Починить камеру':'[E] Забрать камеру');
+      else $('interact-prompt').textContent = bestCam.broken
         ? `🔧 [E] Починить камеру (${bestCam.roomName})`
         : `🎥 [E] Забрать камеру (${bestCam.roomName})`;
       $('interact-prompt').style.display = 'block';
@@ -10626,7 +10707,7 @@
         if (ev.sanityHit) local.sanity = clamp(local.sanity - ev.sanityHit, 0, 100);
       }
     } else if (ev.t === 'ghostVanishFx') {
-      const pos = new THREE.Vector3(ev.x, 1.15, ev.z);
+      const pos = new THREE.Vector3(ev.x, (field.active?match.ghostPos.y:0)+1.15, ev.z);
       for (let i = 0; i < 14; i++) {
         spawnGhostSmoke(pos, { color: 0x1c2530, opacity: 0.34, startScale: 0.35, endScale: 1.95, life: 3.4, vy: randRange(0.10, 0.38) });
       }
@@ -10639,6 +10720,7 @@
       showToast('📷 Фантом исчез, попав в объектив камеры!');
     } else if (ev.t === 'huntAlert') {
       match.huntActive = ev.active;
+      if(ev.active&&field.active&&local.alive)kit.voice('hunt',match.ghostPos);
       $('hunt-vignette').classList.toggle('active', ev.active);
       if (ev.active) {
         const fd = worldState.doors.find(d => d.isFront);
@@ -10726,7 +10808,7 @@
         // The last hunter's death and the result can arrive in the same network tick.
         match.ended = true;
         const gen = worldBuildGen;
-        const remaining = (death.profile.wait + death.profile.approach + death.profile.hold + 0.24) * 1000;
+        const remaining = (death.profile.wait + death.profile.approach + death.profile.hold + (field.active ? .58 : .24)) * 1000;
         setTimeout(() => {
           if (gen === worldBuildGen && match.ended) showDebrief(ev);
         }, Math.max(0, death.start + remaining - performance.now()));
@@ -10923,7 +11005,7 @@
       // Track smooth 2-story & stair vertical progression
       const floorRampY = getFloorBaseY(match.ghostPos.x, match.ghostPos.z, gy);
       const wantY = Math.abs(wp.y - gy) > 0.15 ? (gy + (wp.y - gy) * Math.min(1, (speed * dt) / Math.max(0.25, d))) : floorRampY;
-      match.ghostPos.y = Math.abs(floorRampY - gy) < 1.2 ? floorRampY : wantY;
+      match.ghostPos.y = field.active || Math.abs(floorRampY - gy) < 1.2 ? floorRampY : wantY;
       return wp.blockedBySalt ? 'salt' : 'moved';
     },
     onHitSaltBarrier(sb) {
@@ -11299,7 +11381,7 @@
         }
       }
     } else if (roll === 'glass') {
-      const intact = worldState.glassPanes.filter(g => !g.broken);
+      const intact = worldState.glassPanes.filter(g => !g.broken && (!field.active || Math.abs(g.pos.y-gPos.y-1.5)<1.2));
       if (intact.length > 0 && (isPolter || Math.random() < 0.65)) {
         const gp = intact.sort((a, b) => dist2D(a.pos.x, a.pos.z, gPos.x, gPos.z) - dist2D(b.pos.x, b.pos.z, gPos.x, gPos.z))[0];
         if (gp) broadcastWorldEvent({ t: 'glassShatter', glassId: gp.id });
@@ -11552,6 +11634,10 @@
 
   function stepHostAI(dt) {
     if (!match.started || match.ended) return;
+    if (field.active && !match.banished && match.entryDelay>0) {
+      if ([...match.players.values()].some(p=>p.alive && getRoomAt(p.x,p.z,p.y).inside)) match.entryDelay-=dt;
+      return;
+    }
     const now = performance.now();
     match.hotspots = match.hotspots.filter(h => h.expiresAt > now);
 
@@ -12010,7 +12096,7 @@
     $('cctv-hud').classList.add('hidden');
     $('btn-hud-finish').classList.add('hidden');
     $('hud').classList.remove('hidden');
-    field.begin(cfg);haunt.begin();
+    match.entryDelay=3;field.begin(cfg);haunt.begin();
     $('hud-ghost-info').textContent = field.identity();
     $('touch-controls').classList.toggle('active', local.touchMode);
     if (local.touchMode) $('lock-hint').style.display = 'none';
@@ -12019,7 +12105,7 @@
     rebuildViewmodel();
     audio.init();
     if (net.micEnabled) setSpeechListening(true);
-    showToast(`🔍 Изучите улики, расставьте 🎥 камеры и 🧂 соль! В фургоне есть доп. приборы.`);
+    if(!field.active)showToast('Изучите улики, расставьте камеры и соль! В фургоне есть доп. приборы.');
   }
 
   function buildWorldSyncPayload() {
@@ -12204,6 +12290,9 @@
     const bPill = $('hud-banish-pill');
     if (bPill) {
       bPill.classList.toggle('done', !!match.banished);
+      bPill.classList.toggle('progress',match.banished||match.anchorHp<100||match.weakenedTimer>0);
+      $('t-light').classList.toggle('active',!!local.flashOn);
+      $('t-crouch').classList.toggle('active',!!local.crouch);
       if (match.banished) {
         bPill.textContent = `Призрак изгнан (${match.banishMethod || 'Ритуал'})`;
       } else if (match.weakenedTimer > 0) {
@@ -12303,7 +12392,8 @@
     if (local.alive && !local.cctvOpen && local.currentTemp <= 1.8) {
       local.coldBreathTimer -= dt;
       if (local.coldBreathTimer <= 0) {
-        local.coldBreathTimer = 1.8;
+        if(field.active)kit.voice('breath',camera.position);
+        local.coldBreathTimer = field.active ? randRange(2.3,3.5)*(match.huntActive?.56:1) : 1.8;
         const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(0, local.yaw, 0));
         spawnColdBreath(new THREE.Vector3(local.x, local.y - 0.14, local.z).addScaledVector(dir, 0.35), dir);
       }
@@ -12341,7 +12431,7 @@
         const gl = activeViewmodel.userData.emfGlowLight;
         const emfGlowCols = [0x2ecc71, 0x2ecc71, 0xa3e635, 0xfacc15, 0xf97316, 0xef4444];
         gl.color.setHex(emfGlowCols[emf] || 0x2ecc71);
-        gl.intensity = emf >= 2 ? (0.18 + emf * 0.16) : 0.06;
+        gl.intensity = field.active ? Math.max(0,emf-1)*.0014 : emf >= 2 ? (0.18 + emf * 0.16) : 0.06;
       }
     }
 
@@ -12454,10 +12544,12 @@
     const ghostClose = !match.banished && match.ghostVisible && dist2D(local.x, local.z, match.ghostPos.x, match.ghostPos.z) < 5.5;
     const isScareFlicker = match.huntActive || local.flashStutterTimer > 0 || ghostClose;
     const flicker = (isScareFlicker && lightOn && Math.random() < 0.34) ? (Math.random() < 0.5 ? 0.06 : 0.42) : 1.0;
-    playerSpotLight.intensity = lightOn ? (isUV ? 1.85 : 1.45) * flicker : 0;
+    playerSpotLight.distance=field.active&&!isUV?5.8:22;
+    playerSpillLight.distance=field.active&&!isUV?3:16;
+    playerSpotLight.intensity = lightOn ? (isUV ? 1.85 : field.active?.49:1.45) * flicker : 0;
     playerSpotLight.color.setHex(isUV ? 0x9d4eff : 0xfff0d2);
     if (playerSpillLight) {
-      playerSpillLight.intensity = lightOn ? (isUV ? 0.45 : 0.34) * flicker : 0;
+      playerSpillLight.intensity = lightOn ? (isUV ? 0.45 : field.active?.056:.34) * flicker : 0;
       playerSpillLight.color.setHex(isUV ? 0x5c26b8 : 0xb2c8ec);
     }
 
@@ -12504,6 +12596,7 @@
 
     // HUD Active Tool Telemetry Readout
     const rTitle = $('readout-title'), rVal = $('readout-val'), rExtra = $('readout-extra');
+    rVal.style.color='';
     if (!local.alive) {
       rTitle.textContent = 'Наблюдатель'; rVal.textContent = 'Вы погибли'; rExtra.innerHTML = '';
     } else if (!tId) {
@@ -12559,14 +12652,25 @@
       }
     }
 
+    if(field.active && local.touchMode && local.alive){
+      if(!tId)rVal.textContent='Выберите предмет';
+      else if(tId==='camera')rVal.textContent=sl.active?'ПНВ включён':'ПНВ выключен';
+      else if(tId==='uv')rVal.textContent=sl.active?'УФ включён':'УФ выключен';
+      else if(tId==='thermometer'&&local.thermoScanTimer<=0&&local.thermoLockedTemp===null)rVal.textContent='Готов к замеру';
+      else if(tId==='spiritBox'&&local.spiritReplyTimer<=0)rVal.textContent=sl.active?'В эфире':'Радио выключено';
+      else if(tId==='emf')rVal.textContent=emf===5?'ЭМП 5 · улика':'ЭМП '+emf;
+      else if(tId==='cctv')rVal.textContent='Штативы · '+sl.charges;
+      else if(tId==='salt')rVal.textContent='Соль · '+sl.charges+'/3';
+      else if(tId==='book'||tId==='smudge')rVal.textContent=TOOLS[tId].name;
+    }
+
     // Hiding Badge
     const hiddenNow = isPlayerHidden();
     const inCloset = isInsideAnyCloset();
     if (inCloset) {
       $('hiding-badge').style.display = 'block';
       $('hiding-badge').textContent = hiddenNow
-        ? '🚪 Вы спрятались в шкафу — призрак вас не видит'
-        : '⚠️ Выключите фонарик [F] и приборы, чтобы спрятаться!';
+        ? 'Вы в укрытии' : 'Закройте шкаф, выключите свет и приборы';
     } else {
       $('hiding-badge').style.display = 'none';
     }
@@ -12688,7 +12792,7 @@
         const canLit = worldState.breaker.on && (!chRl || chRl.on);
         const activeOn = canLit && !match.huntActive;
         ch.group.rotation.z = Math.sin(now * 0.0012 + ch.phase) * (match.huntActive ? 0.14 : 0.028);
-        ch.light.intensity = activeOn ? (0.48 + Math.sin(now * 0.012 + idx) * 0.07) : (canLit && match.huntActive && Math.random() < 0.28 ? 0.95 : 0);
+        if (chRl?.light !== ch.light) ch.light.intensity = activeOn ? (0.48 + Math.sin(now * 0.012 + idx) * 0.07) : (canLit && match.huntActive && Math.random() < 0.28 ? 0.95 : 0);
         if (ch.emissiveMats && ch.emissiveMats.length) {
           const emScale = ch.light.intensity > 0.05 ? Math.min(1, ch.light.intensity * 1.2) : 0;
           ch.emissiveMats.forEach(em => { em.mat.emissiveIntensity = em.base * emScale; });
@@ -12825,7 +12929,9 @@
       const phantomHide = (match.ghostType.id === 'phantom' && camNV && local.phantomSpotTimer <= 0.01 && !match.huntActive);
       const blinkRate = match.ghostType.id === 'phantom' ? 0.015 : 0.028;
       const blinkHide = match.huntActive && Math.sin(now * blinkRate) > 0.72;
-      gh.root.visible = (field.active&&!local.alive&&!match.banished)||(match.ghostVisible && !phantomHide && !blinkHide);
+      if(!match.ghostVisible||match.huntActive||!local.alive||match.banished)ScareDirector.hideManifest=false;
+      gh.root.visible = !(field.active && (ScareDirector.active||ScareDirector.hideManifest)) &&
+        ((field.active&&!local.alive&&!match.banished)||(match.ghostVisible && !phantomHide && !blinkHide));
       if (gh.root.visible) {
         const activeLookTarget = (local.cctvOpen && worldState.cctvCam) ? worldState.cctvCam.position : camera.position;
         GhostRigSystem.update(gh, dt, now, activeLookTarget);
@@ -12875,7 +12981,7 @@
         }
       }
 
-      if (needHud) {
+      if (needHud && (!field.active || !isMe)) {
         const row = document.createElement('div');
         row.className = 'squad-row';
         const alive = pSt ? pSt.alive : true;
@@ -13167,7 +13273,17 @@
         }
       `;
 
+      // Reject non-finite specular samples before one hot pixel spreads across the bloom kernel.
+      const HDR_SAMPLE = `
+        vec3 sampleHDR(sampler2D source, vec2 p) {
+          vec3 c = texture2D(source, p).rgb;
+          return vec3(c.r >= 0.0 ? min(c.r, 24.0) : 0.0,
+                      c.g >= 0.0 ? min(c.g, 24.0) : 0.0,
+                      c.b >= 0.0 ? min(c.b, 24.0) : 0.0);
+        }
+      `;
       const COMMON_DEPTH = `
+        ${HDR_SAMPLE}
         float readRawDepth(sampler2D depthTex, vec2 uv) {
           return texture2D(depthTex, clamp(uv, 0.001, 0.999)).r;
         }
@@ -13409,8 +13525,8 @@
 
             if (!hit) { gl_FragColor = vec4(0.0); return; }
 
-            vec3 reflCol = texture2D(tScene, clamp(hitUv, 0.002, 0.998)).rgb;
-            float fresnel = 0.06 + 0.94 * pow(1.0 - max(dot(vNorm, -V), 0.0), 4.0);
+            vec3 reflCol = sampleHDR(tScene, clamp(hitUv, 0.002, 0.998));
+            float fresnel = 0.06 + 0.94 * pow(1.0 - clamp(dot(vNorm, -V), 0.0, 1.0), 4.0);
             vec2 edge = smoothstep(0.0, 0.14, hitUv) * (1.0 - smoothstep(0.86, 1.0, hitUv));
             float edgeFade = edge.x * edge.y;
             float weight = clamp(gloss * fresnel * edgeFade * 1.15, 0.0, 0.85);
@@ -13572,9 +13688,10 @@
         fragmentShader: `
           uniform sampler2D tScene;
           uniform float uThreshold;
+          ${HDR_SAMPLE}
           varying vec2 vUv;
           void main() {
-            vec3 c = texture2D(tScene, vUv).rgb;
+            vec3 c = sampleHDR(tScene, vUv);
             float br = max(c.r, max(c.g, c.b));
             float soft = smoothstep(uThreshold, uThreshold + 0.65, br);
             gl_FragColor = vec4(c * soft, 1.0);
@@ -13689,7 +13806,7 @@
           }
 
           vec3 composePixel(vec2 uv) {
-            vec3 base = applyIESFlashlightOptics(texture2D(tScene, uv).rgb, uv);
+            vec3 base = applyIESFlashlightOptics(sampleHDR(tScene, uv), uv);
             float ao = texture2D(tAO, uv).r;
             // Preserve emissive bulbs & candles from AO darkening
             float lumaBase = dot(base, vec3(0.299, 0.587, 0.114));
@@ -13782,16 +13899,16 @@
             float caShift = (0.0018 + uDanger * 0.011) * edgeMask;
             if (caShift > 0.0001) {
               vec2 caDir = (radial > 0.0001) ? (cOff / radial) : vec2(1.0, 0.0);
-              vec3 scCenter = texture2D(tScene, uv).rgb;
-              float cr = texture2D(tScene, clamp(uv + caDir * caShift, 0.002, 0.998)).r;
-              float cb = texture2D(tScene, clamp(uv - caDir * caShift, 0.002, 0.998)).b;
+              vec3 scCenter = sampleHDR(tScene, uv);
+              float cr = sampleHDR(tScene, clamp(uv + caDir * caShift, 0.002, 0.998)).r;
+              float cb = sampleHDR(tScene, clamp(uv - caDir * caShift, 0.002, 0.998)).b;
               float caWeight = edgeMask * (0.28 + uDanger * 0.52);
               col.r += (cr - scCenter.r) * caWeight;
               col.b += (cb - scCenter.b) * caWeight;
             }
 
             // 4. HDR Bloom + Lens Dirt / Micro-scratches / Blood-Sweat Condensation
-            vec3 bloom = texture2D(tBloom, uv).rgb;
+            vec3 bloom = sampleHDR(tBloom, uv);
             col += bloom * 0.48;
             float hdrBright = max(max(col.r, col.g), col.b) + max(max(bloom.r, bloom.g), bloom.b);
             vec3 dirt = texture2D(tLensDirt, vUv).rgb;
@@ -13869,6 +13986,7 @@
         raycaster.far = 16.0;
         const fHits = raycaster.intersectObjects(scene.children, true);
         for (let i = 0; i < fHits.length; i++) {
+          if (field.active && (!fHits[i].object.isMesh || !fHits[i].object.visible || fHits[i].object.material?.opacity<.4))continue;
           if (fHits[i].distance > 0.62) { targetFocus = fHits[i].distance; break; }
         }
       }
@@ -13945,7 +14063,7 @@
       vol.uniforms.uSpotIntensity.value = (isPlayerCam && playerSpotLight) ? playerSpotLight.intensity * (inMansion ? 0.32 : 1) : 0.0;
       vol.uniforms.uHasShadow.value = hasShadow ? 1.0 : 0.0;
       vol.uniforms.uGhostPos.value.copy(match.ghostPos);
-      vol.uniforms.uGhostVisible.value = (match.started && match.ghostVisible) ? 1.0 : 0.0;
+      vol.uniforms.uGhostVisible.value = match.started && match.ghostVisible && (!field.active || worldState.ghostEntity?.root.visible) ? 1.0 : 0.0;
       vol.uniforms.uHuntActive.value = match.huntActive ? 1.0 : 0.0;
       vol.uniforms.uTime.value = timeSec;
       this.runPass(vol, this.rtVolA);
@@ -13989,7 +14107,7 @@
       comp.uniforms.uPrevViewProj.value.copy(this.prevViewProj);
       comp.uniforms.uTexel.value.copy(fullTexel);
       comp.uniforms.uFocusDepth.value = this.focusDepth;
-      comp.uniforms.uAperture.value = useSSR ? (inMansion ? 0.29 : 0.68) : 0.0;
+      comp.uniforms.uAperture.value = useSSR ? (field.active ? .17 : 0.68) : 0.0;
       comp.uniforms.uEnableSSR.value = useSSR ? 1.0 : 0.0;
       comp.uniforms.uEnableDoF.value = useSSR ? 1.0 : 0.0;
       comp.uniforms.uDanger.value = Math.max(this.dangerLevel, local.screamerPulse || 0);
@@ -14097,6 +14215,8 @@
     local.floorY = getFloorBaseY(local.x, local.z, local.floorY);
     const targetY = local.floorY + (local.alive ? (local.crouch ? 1.05 : 1.65) : 1.8);
     local.y += (targetY - local.y) * Math.min(1, dt * 10);
+    local.gait=((local.gait||0)+((len>.05?1:0)-(local.gait||0))*Math.min(1,dt*14));
+    local.strafe=Number(!!(keys.KeyA||keys.KeyD||Math.abs(joyVec.x)>.1));
     const bobY = (len > 0.05 && local.alive && !local.cctvOpen) ? Math.sin(local.walkBob) * 0.032 : 0;
 
     const shakeAmt = local.camShake * 0.048;
@@ -14123,6 +14243,12 @@
         Math.sin(local.walkBob) * 0.01 - local.recoil * 0.04,
         local.recoil * 0.08
       );
+      if(field.active && camera.aspect<1.3){
+        const compact=clamp((1.3-camera.aspect)/.84,0,1);
+        viewmodelPivot.position.z-=compact*.224;
+        viewmodelPivot.position.y-=compact*.152;
+        viewmodelPivot.position.x-=compact*.037;
+      }
       const ghostDist = match.ghostVisible ? dist2D(local.x, local.z, match.ghostPos.x, match.ghostPos.z) : 99;
       const fearLevel = clamp(
         ((100 - local.sanity) / 100) * 0.65 +
@@ -14198,7 +14324,7 @@
     updatePlacementPreview();
     updateLocalSensorsAndEffects(dt, now);
     animateWorldObjects(dt, now);
-    field.tick(dt);haunt.tick(dt,now,len);
+    field.tick(dt);haunt.tick(dt,now,len);if(field.active)kit.tick(dt);
 
     if (local.cctvOpen && worldState.placedCameras.length && worldState.cctvCam) {
       const c = worldState.placedCameras[clamp(local.activeCctvIdx, 0, worldState.placedCameras.length - 1)];
@@ -14953,7 +15079,9 @@
       state.devices[i]=!d.open;
       broadcastWorldEvent({t:'caseSync',state});
     },
-    models:ModularArchLoader,tex:()=>TEX,ghostRig:GhostRigSystem};
+    slab:makeExtrudedSlab,floor:getFloorBaseY,models:ModularArchLoader,tex:()=>TEX,ghostRig:GhostRigSystem};
+  const kit=services.kit=createMansionDetails(services);
+  const hud=installMansionHUD(services);
   const field=createFieldOffice(services);
   const haunt=createHaunting(services);
   setupPlayerLightsAndHands();

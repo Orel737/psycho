@@ -1,0 +1,42 @@
+{
+  "breath": [
+    "voice/sigh1.mp3",
+    "voice/sigh2.mp3",
+    "voice/sigh3.mp3",
+    "voice/sigh4.mp3"
+  ],
+  "whisper": [
+    "voice/leave.mp3",
+    "voice/dont-turn.mp3"
+  ],
+  "cold": [
+    "voice/cold.mp3",
+    "voice/so-cold.mp3"
+  ],
+  "mourning": [
+    "voice/alone.mp3"
+  ],
+  "door": [
+    "voice/door.mp3"
+  ],
+  "warning": [
+    "voice/unwelcome.mp3"
+  ],
+  "radio": [
+    "voice/phone.mp3",
+    "voice/lullaby.mp3"
+  ],
+  "caught": [
+    "voice/found.mp3"
+  ],
+  "nursery": [
+    "voice/play.mp3"
+  ],
+  "turn": [
+    "voice/look-back.mp3"
+  ],
+  "hunt": [
+    "voice/chase.mp3",
+    "voice/count.mp3"
+  ]
+}

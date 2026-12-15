@@ -39,7 +39,7 @@ function createHaunting(api){
     {room:'guest_bed',x:-4.9,z:-10.87,dx:1,dz:0}
   ];
   function end(){
-    active=false;sceneId++;echo='';grabbing=null;
+    active=false;api.kit.stopVoice();sceneId++;echo='';grabbing=null;
     if(twin)twin.dispose();
     if(stage.rainSound){try{stage.rainSound.stop();}catch{}stage.rainSound=null;}
     if(stage.dust)cam.remove(stage.dust);
@@ -56,11 +56,12 @@ function createHaunting(api){
   }
   function begin(){
     end();active=api.mansion();if(!active)return;
+    api.kit.loadVoices();
     const token=sceneId;
     time=quietEnd=alone=crowd=dark=turns=lastYaw=trail=watch=hidden=mirrorTime=arrival=0;
     pause=6;houseTime=14;windowSeen=false;house={};prior=roomId='';bed=lastGlass=null;
     spots.length=prints.length=curtains.length=0;
-    stage.visits=new Set();stage.spread=45;stage.mirrorNext=0;stage.storm=range(15,29);stage.flash=0;stage.feed=0;stage.sawHouse=false;
+    stage.nextPhrase=0;stage.warned=false;stage.visits=new Set();stage.previousRooms=new Map();stage.spread=45;stage.mirrorNext=0;stage.storm=range(15,29);stage.flash=0;stage.feed=0;stage.sawHouse=false;
     initWeather();initProps();
     models.loadAsset('weatheredHands').then(g=>{
       if(!g||token!==sceneId)return;hand=g.clone();hand.scale.setScalar(.29);scene.add(hand);hand.visible=false;
@@ -102,7 +103,7 @@ function createHaunting(api){
     const line=repeat?echo:radio?pick(['Иди сюда. Я нашёл его.','Я на втором этаже.','Обернись.']):net.myName+'…';
     if(repeat)echo='';
     noise(radio?'nailScrape':'breathHuman',toward(-.3,.18).setY(l.y),.29,.7,1.7);
-    api.speak(line,radio?.86:.63,radio?.58:.36);
+    if(repeat || !api.kit.voice(radio?'radio':'whisper',toward(-.25,.19).setY(l.y)))api.speak(line,radio?.86:.63,radio?.58:.36);
   }
   // Sight-line placement is computed against the player's actual floor, including door state.
   function sight(p,eye=1.3){
@@ -110,7 +111,7 @@ function createHaunting(api){
     return cam.getWorldDirection(vec()).dot(target.sub(cam.position).normalize());
   }
   function clear(p){
-    return canStandAt(p.x,p.z,p.y)&&!isSegmentBlocked(l.x,l.z,p.x,p.z,'sight',p.y)&&getRoomAt(p.x,p.z,p.y).inside;
+    return Math.abs(api.floor(p.x,p.z,p.y)-p.y)<.11&&canStandAt(p.x,p.z,p.y)&&!isSegmentBlocked(l.x,l.z,p.x,p.z,'sight',p.y)&&getRoomAt(p.x,p.z,p.y).inside;
   }
   function ahead(close=false){
     for(const side of [0,.7,-.7,1.32,-1.32])for(const d of (close?[1.32,1.05,.85]:[7,5.6,4.4,3.2,2.35])){
@@ -123,7 +124,8 @@ function createHaunting(api){
     const {root,body,bones:b,skin}=actor;
     root.visible=true;root.position.copy(p);root.rotation.set(0,yaw,0);body.rotation.set(0,0,0);body.position.set(0,0,0);
     skin.material.opacity=opacity;
-    skin.material.emissive.setHex(mode==='window'?0x7993a3:0x151e22);
+    skin.material.color.setHex(0xb89886);
+    skin.material.emissive.setHex(mode==='window'?0x7993a3:0x100d0c);
     body.scale.setScalar(1);
     if(mode==='seated'){
       body.position.y=-.32;
@@ -148,6 +150,11 @@ function createHaunting(api){
     if(event||!p)return false;
     event={mode,p:p.clone(),t:0,duration,yaw:lookAt(p),phase:0,...extra};
     prior=mode;pause=time+duration+range(10,21);return true;
+  }
+  function interrupt(){
+    if(event)stop();
+    if(glass?.overlay)glass.overlay.visible=false;
+    glass=null;mirrorTime=0;
   }
   function stop(){
     if(stage.backlight)stage.backlight.visible=false;
@@ -352,7 +359,7 @@ function createHaunting(api){
     const f=mirrors.last;
     const looking=f&&dist(f.parent.position)<2.9&&sight(f.parent.position,0)>.925&&!l.cctvOpen;
     mirrorTime=looking&&lastGlass===f?mirrorTime+dt:0;lastGlass=f;
-    if(!glass&&!event&&mirrorTime>2.65&&l.alive&&!m.huntActive&&!quiet()&&time>stage.mirrorNext&&!scares.active){
+    if(!m.ghostVisible&&!glass&&!event&&mirrorTime>2.65&&l.alive&&!m.huntActive&&!quiet()&&time>stage.mirrorNext&&!scares.active){
       const choices=l.sanity>60&&m.ghostType.id!=='phantom'?['knock','fog']:['knock','fog','visitor','turn','empty'];
       const kind=pick(choices.filter(k=>k!==stage.lastMirror));
       stage.lastMirror=kind;glass={kind,frame:f,t:0};stage.mirrorNext=time+range(22,40);
@@ -381,7 +388,7 @@ function createHaunting(api){
   }
   // Only the viewer sees the phantom feed and the follower. Neither is a real camera.
   function cameraFeed(c,dt){
-    if(!active||c.broken||!l.alive||m.banished||scares.active||m.huntActive)return;
+    if(!active||c.broken||!l.alive||m.banished||scares.active||m.huntActive||m.ghostVisible)return;
     watch+=dt;
     const lens=w.cctvCam;
     if(!stage.feed&&watch>(m.ghostType.id==='phantom'?3.5:5.3)&&stage.sawHouse&&!quiet()&&time>stage.nextFeed){
@@ -460,18 +467,18 @@ function createHaunting(api){
     stage.flow.visible=stage.pool.visible=false;
     stage.swing=stage.signal=stage.tap=stage.puppet=0;
   }
-  function addSheet(x,y,z,rot){
-    const w=.225,h=1.83;
-    const obj=mesh(new THREE.PlaneGeometry(w,h,12,9),new THREE.MeshStandardMaterial({color:0x75685d,side:THREE.DoubleSide,transparent:true,opacity:.76,roughness:1}));
+  function addSheet(x,y,z,rot,side){
+    const w=.25,h=1.83;
+    const obj=mesh(new THREE.PlaneGeometry(w,h,24,9),new THREE.MeshStandardMaterial({map:stage.weave,color:0x9a9287,side:THREE.DoubleSide,transparent:true,opacity:.87,roughness:1}));
     obj.position.set(x,y,z);obj.rotation.y=rot;
     const v=obj.geometry.attributes.position;
-    for(let i=0;i<v.count;i++)v.setZ(i,.032*Math.sin(i%13*1.59));
+    obj.userData.side=side;obj.userData.phase=Math.abs(x*z)%6;obj.frustumCulled=false;
     obj.geometry.computeVertexNormals();curtains.push(obj);
   }
   function initWeather(){
     const moon=scene.children.find(o=>o.isDirectionalLight);
-    stage.moon=moon;stage.base=(moon?.intensity||0)*1.55;
-    scene.add(new THREE.HemisphereLight(0x95b9df,0x454e60,.16));
+    stage.moon=moon;stage.base=moon?.intensity||0;stage.sky=1;
+    stage.hemi=new THREE.HemisphereLight(0x95b9df,0x454e60,.08);scene.add(stage.hemi);
     const rain=[],n=l.touchMode?650:1400;
     for(let i=0;i<n;i++){
       const x=range(-13,13),y=range(.15,10),z=range(-17,10);
@@ -509,6 +516,23 @@ function createHaunting(api){
     stage.backlight=plane(2,1.65,new THREE.MeshBasicMaterial({map:glowMap,transparent:true,opacity:0,depthWrite:false,color:0x8fa7bf}));
     stage.backlight.position.set(6.63,4.96,-1.98);
     stage.backlight.renderOrder=-1;stage.backlight.visible=false;
+    stage.weave=api.makeCanvasTex(128,256,c=>{
+      c.fillStyle='#ccc6bd';c.fillRect(0,0,128,256);
+      for(let i=0;i<128;i++){c.fillStyle='rgba(57,39,28,'+range(.03,.27)+')';c.fillRect(i,0,1,256);}
+      for(let i=0;i<256;i+=2){c.fillStyle='rgba(62,37,22,.08)';c.fillRect(0,i,128,1);}
+      c.fillStyle='#736960';for(const y of [2,5,245,251])c.fillRect(0,y,128,1);
+    });
+    stage.ice=api.makeCanvasTex(384,384,c=>{
+      const g=c.createRadialGradient(192,195,22,192,195,216);
+      g.addColorStop(0,'rgba(221,240,248,.18)');g.addColorStop(1,'rgba(167,196,216,0)');
+      c.fillStyle=g;c.fillRect(0,0,384,384);
+      for(let i=0;i<128;i++){
+        const a=i*2.399,r=range(38,158);c.save();c.translate(192+Math.sin(a)*r,192+Math.cos(a)*r);c.rotate(-a);
+        c.strokeStyle='rgba(201,222,233,'+range(.05,.34)+')';c.beginPath();c.moveTo(0,0);c.lineTo(0,38);
+        for(let j=0;j<8;j++){c.moveTo(0,j*4);c.lineTo((j%2?-1:1)*range(3,9),j*4+9);}
+        c.stroke();c.restore();
+      }
+    });
     stage.fog=[];
     for(const [x,y,z,yaw] of [[-6.4,1.55,-.18,Math.PI],[6.4,1.55,-.18,Math.PI],[6.4,4.75,-1.48,Math.PI],[-6.4,4.75,-1.48,Math.PI],[-6.2,1.6,-13.32,0],[8.81,4.75,-8.1,-Math.PI/2],[-8.81,1.55,-7.1,Math.PI/2]]){
       const inward=vec(Math.sin(yaw),0,Math.cos(yaw)),lateral=vec(Math.cos(yaw),0,-Math.sin(yaw));
@@ -519,7 +543,7 @@ function createHaunting(api){
       const shade=plane(1.38,1.31,new THREE.MeshBasicMaterial({map:branches,side:THREE.DoubleSide,transparent:true,opacity:.26,depthWrite:false}));
       shade.position.copy(p);shade.rotation.y=yaw;spots.push({p,pool,shade});
       if(!(x===-6.2||y>3&&x<0))for(const side of [-1,1]){
-        const q=p.clone().addScaledVector(lateral,.685*side);addSheet(q.x,q.y,q.z,yaw);
+        const q=p.clone().addScaledVector(lateral,.685*side);addSheet(q.x,q.y,q.z,yaw,side);
       }
     }
     // The mansion has no basement. Keep low mist in the utility room instead.
@@ -539,13 +563,35 @@ function createHaunting(api){
     stage.dust.position.y=Math.sin(time*.37)*.063;
     if(time>stage.storm){
       stage.storm=time+range(37,85);stage.flash=.38;
-      noise('breakerBoom',vec(l.x+2,6,l.z-5),.62,.46,2.5,1.65);
+      noise('breakerBoom',vec(l.x+2,6,l.z-5),stage.sawHouse?.36:.12,.46,2.5,1.65);
     }
     stage.flash=Math.max(0,stage.flash-dt);
     const light=stage.flash*1.9;
-    if(stage.moon)stage.moon.intensity=stage.base+light;
-    for(const s of spots){s.shade.position.x=s.p.x+.055*Math.sin(time*.86+s.p.z);s.pool.material.opacity=.12+light*.36;}
-    for(const [i,o] of curtains.entries())o.rotation.z=.026*Math.sin(time*1.23+i)+.008*Math.cos(time*3.8+i);
+    const outdoors=room.id==='yard';
+    stage.sky+=((room.inside?.09:outdoors?2.5:1)-stage.sky)*unit(dt*2.8);
+    if(stage.moon)stage.moon.intensity=stage.base*stage.sky+light;
+    stage.hemi.intensity=.078*stage.sky+(room.id==='van'?.23:0);
+    for(const s of spots){s.shade.position.x=s.p.x+.055*Math.sin(time*.86+s.p.z);s.pool.material.opacity=.045+light*.36;}
+    for(const [i,o] of curtains.entries()){
+      if(dist(o.position)>9)continue;
+      const v=o.geometry.attributes.position,side=o.userData.side;
+      const closing=Math.pow(Math.max(0,Math.sin(time*.095+Math.floor(i/2)*1.6)),5);
+      const drift=Math.sin(time*.93+i);
+      for(let j=0;j<v.count;j++){
+        const u=(j%25)/24-.5,h=Math.floor(j/25)/9;
+        v.setX(j,u*.25+(u-side*.5)*closing*.55+h*h*drift*.048);
+        v.setZ(j,.065+.038*Math.sin(u*34+drift*h)+h*h*(.09+.075*Math.sin(time*1.38+u*3+i)));
+      }
+      v.needsUpdate=true;o.geometry.computeVertexNormals();
+    }
+    for(const s of spots){
+      if(!s.pane&&w.glassPanes.length)s.pane=w.glassPanes.find(g=>g.pos.distanceTo(s.p)<.5);
+      if(s.pane?.broken){s.shade.visible=false;if(s.ice)s.ice.visible=s.mark.visible=false;continue;}
+      if(!s.ice)continue;
+      const t=time-s.start;
+      s.ice.material.opacity=unit(t*.6)*unit((13-t)*.27);
+      s.ice.visible=t<13;s.mark.material.opacity=.81*unit((t-1.4)*2.8);
+    }
     for(const [i,o] of stage.fog.entries()){o.rotation.y=l.yaw;o.position.y=.12+.045*Math.sin(time+i);}
     if(l.sanity<20&&room.inside&&!l.cctvOpen)cam.rotation.z+=Math.sin(time*.83)*.019;
   }
@@ -554,11 +600,21 @@ function createHaunting(api){
     if(!active)return;
     const p=vec(e.x,e.y,e.z);
     if(e.kind==='tv'){stage.signal=11;noise('nailScrape',stage.tv.position,.5,.69,1.4);}
-    if(e.kind==='water')stage.tap=16;
+    if(e.kind==='water'){
+      stage.tap=16;stage.flow.visible=stage.pool.visible=true;
+      const up=e.room==='master_bath';
+      stage.flow.position.set(up?-8.46:6.65,up?4.108:.843,up?-8.88:-8.53);
+      stage.pool.position.set(up?-8.37:6.65,up?4.038:.773,up?-8.88:-8.47);
+      api.kit.stream(stage.flow.position,16);
+    }
+    if(e.kind==='radio')api.kit.radio();
     if(e.kind==='swing')stage.swing=9;
     if(e.kind==='puppet'){stage.puppet=9;noise('childLaugh',stage.doll.position,.35,.76,1.8);}
-    if(e.kind==='cry')noise('childCry',vec(5,4,-3),.8,.75,2);
-    if(e.kind==='scratch')noise('nailScrape',p,.61,.58,1.85);
+    if(e.kind==='cry')api.kit.line('mourning',vec(5,4,-3));
+    if(e.kind==='scratch'){
+      noise('nailScrape',p,.41,.58,1.85);
+      if(w.doors.some(d=>!d.isCloset&&d.open&&dist(d.pos)<4))api.kit.line('door',p);
+    }
     if(e.kind==='drag')noise('doorCreak',p,.65,.48,2.2);
     if(e.kind==='stair')for(let i=0;i<5;i++)noise('woodStep',vec(0,3.32-i*.53,-6.8+i*.7),.7,.64,.42,i*.72);
     if(e.kind==='chair')for(const c of asset('diningChair'))c.rotation.y=Math.atan2(p.x-c.position.x,p.z-c.position.z);
@@ -567,9 +623,12 @@ function createHaunting(api){
     }
     if(e.kind==='bed')dent(e.index);
     if(e.kind==='print'&&!prints[e.index]){
-      const s=spots[e.index];if(!s)return;
+      const s=spots[e.index];if(!s||s.pane?.broken)return;
       const mark=plane(.17,.215,new THREE.MeshBasicMaterial({map:tex().handprint,transparent:true,opacity:.72,depthWrite:false,side:THREE.DoubleSide,color:0x9ba3ae}));
-      mark.position.copy(s.p);mark.rotation.copy(s.shade.rotation);mark.translateZ(.014);mark.rotation.z=-.23;prints[e.index]=mark;
+      mark.position.copy(s.p);mark.rotation.copy(s.shade.rotation);mark.translateX(.05);mark.translateY(.21);mark.translateZ(.014);mark.rotation.z=-.23;prints[e.index]=mark;s.start=time;s.mark=mark;
+      s.ice=plane(.76,.78,new THREE.MeshBasicMaterial({map:stage.ice,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));
+      s.ice.position.copy(s.p);s.ice.rotation.copy(s.shade.rotation);s.ice.translateY(.18);s.ice.translateZ(.009);
+      if(getRoomAt(l.x,l.z).inside)noise('nailScrape',s.p,.38,.64,1.6);
     }
     if(e.kind==='tilt'||e.kind==='fall'){
       const painting=asset('fadedFrontierPainting')[e.index];
@@ -615,7 +674,7 @@ function createHaunting(api){
     trail=16;
     for(let i=0;i<6;i++){
       const p=toward(.72+i*.39,i%2?.09:-.09);if(!clear(p))break;
-      const mat=new THREE.MeshStandardMaterial({map:tex().footprint,transparent:true,opacity:0,depthWrite:false,roughness:.08,color:0x768995,emissive:0x181b1f});
+      const mat=new THREE.MeshStandardMaterial({map:tex().footprint,transparent:true,opacity:0,depthWrite:false,roughness:.035,side:THREE.DoubleSide,color:0x587080,emissive:0x131c22});
       const o=plane(.14,.278,mat);
       o.rotation.set(-Math.PI/2,l.yaw+Math.PI,0,'YXZ');o.position.copy(p);o.position.y+=.055;
       if(i%2)o.scale.x=-1;
@@ -639,8 +698,9 @@ function createHaunting(api){
         e.v.needsUpdate=true;
         if(t>=6){o.userData.dent=false;effects.splice(i,1);}
       }else if(e.type==='foot'){
-        o.material.opacity=unit(t*5)*unit((11-t)*.4)*.84;
-        if(t>11){o.removeFromParent();e.dispose();effects.splice(i,1);}
+        if(t>=0&&!e.heard){e.heard=true;noise('woodStep',o.position,.18,.63,.34);}
+        o.material.opacity=unit(t*6)*unit((15-t)*.25)*.91;
+        if(t>15){o.removeFromParent();e.dispose();effects.splice(i,1);}
       }
     }
     trail-=dt;
@@ -662,7 +722,10 @@ function createHaunting(api){
     stage.tv.visible=stage.signal>0;stage.tv.material.map.offset.y=time*6.9;
     stage.glow.intensity=stage.signal>0?.52+.47*Math.random():0;
     stage.flow.visible=stage.pool.visible=stage.tap>0;
-    if(stage.tap)stage.pool.scale.setScalar(unit((16-stage.tap)*.45));
+    if(stage.tap){
+      stage.pool.scale.setScalar(unit((16-stage.tap)*.45)*(.96+.04*Math.sin(time*12)));
+      stage.flow.scale.x=1+.25*Math.sin(time*24);stage.flow.scale.z=1+.17*Math.cos(time*38);
+    }
     if(stage.swing)for(const c of w.chandeliers)c.group.rotation.z+=.19*Math.sin(time*3.2)*unit(stage.swing*.37);
     if(stage.puppet)stage.dollHead.rotation.y=Math.sin(time*1.5)*1.3;
   }
@@ -703,7 +766,7 @@ function createHaunting(api){
     if(id==='mourner')options.push('cry','cry','cry');
     if(room.id==='living')options.push('tv','tv','tilt');
     if(room.id==='bathroom')options.push('water','water','water');
-    if(room.id==='dining')options.push('chair','chair');
+    if(room.id==='dining')options.push('chair','chair','radio','radio');
     if(bedspots.some(b=>b.room===room.id))options.push('bed','bed','bed');
     if(p.sanity<58)options.push('burn','fall');
     let kind=pick(options);
@@ -721,7 +784,8 @@ function createHaunting(api){
     if(kind==='door')kind='scratch';
     const pos=door?.pos||pick(w.closets).door.pos;
     const paintings=asset('fadedFrontierPainting');
-    const index=kind==='print'?Math.floor(Math.random()*spots.length):kind==='bed'?['master_bed','guest_bed','kids_room'].indexOf(room.id):
+    const nearest=spots.map((s,i)=>({i,dist:s.p.distanceTo(vec(p.x,p.y+1.55,p.z))})).filter(({i})=>!prints[i]&&!spots[i].pane?.broken).sort((a,b)=>a.dist-b.dist)[0];
+    const index=kind==='print'?(nearest?.i??0):kind==='bed'?['master_bed','guest_bed','kids_room'].indexOf(room.id):
       Math.max(0,paintings.findIndex(o=>getRoomAt(o.position.x,o.position.z,o.position.y>3?3.25:0).id===room.id));
     broadcast({t:'houseChange',kind,index,room:room.id,x:kind==='scratch'?pos.x:p.x,y:pos.y,z:kind==='scratch'?pos.z:p.z});
   }
@@ -730,23 +794,51 @@ function createHaunting(api){
     time+=dt;const room=getRoomAt(l.x,l.z);
     if(!net.micEnabled||!$('voice-repeat').checked)echo='';
     if(actor){
-      actor.mixer.update(dt*.65);
       for(const [key,base] of actor.base)actor.bones[key].quaternion.copy(base);
+      actor.mixer.update(dt*.81);
     }
     if(!l.cctvOpen){stage.feed=watch=0;stage.label=false;}
     weather(dt,room);animateChanges(dt);houseEvent();
+    // Host tracks both bathrooms for every investigator. One tap event per room and contract.
+    if((net.isHost||net.isSolo)&&!m.banished){
+      for(const [id,player] of m.players){
+        if(!player.alive){stage.previousRooms.delete(id);continue;}
+        const before=stage.previousRooms.get(id),nowRoom=getRoomAt(player.x,player.z,player.y).id;
+        if(before!==nowRoom&&['bathroom','master_bath'].includes(before)&&!stage.visits.has('tap'+before)){
+          stage.visits.add('tap'+before);broadcast({t:'houseChange',kind:'water',room:before});
+        }
+        stage.previousRooms.set(id,nowRoom);
+      }
+    }
     if(roomId!==room.id){
       if(roomId)stage.visits.add(roomId);
       if(!m.banished&&l.alive&&room.id==='dining'&&stage.visits.has('dining')&&net.isHost){
         broadcast({t:'houseChange',kind:'chair',x:l.x,y:l.y,z:l.z});noise('doorCreak',vec(-6.6,.52,-7.2),.39,.67);
       }
-      if(!m.banished&&l.alive&&room.id==='bathroom'&&net.isHost&&time>30&&!stage.visits.has('tap')){stage.visits.add('tap');broadcast({t:'houseChange',kind:'water'});}
       if(!m.banished&&l.alive&&room.id==='living'&&net.isHost&&time>12&&!stage.visits.has('tv')){stage.visits.add('tv');broadcast({t:'houseChange',kind:'tv'});}
       roomId=room.id;arrival=time;
     }
     if(m.banished||!l.alive){if(event)stop();if(glass?.overlay)glass.overlay.visible=false;glass=null;return;}
+    if(scares.active||m.ghostVisible||m.huntActive){
+      if(scares.active||event?.mode!=='closet')interrupt();
+      if(scares.active||!m.huntActive)return;
+    }
     if(api.paused())return;
-    reflection(dt);director(dt,len>.04,room);
+    if(room.inside&&!quiet()&&!event&&!m.huntActive&&!l.cctvOpen&&time-arrival>4){
+      const source=toward(-1.75,.45).setY(l.y);
+      if(room.id==='kids_room'&&!stage.visits.has('song')){
+        if(api.kit.line('nursery',vec(7.45,4.3,-2.58)))stage.visits.add('song');
+      }else if(l.currentTemp<3&&!stage.visits.has('shiver')){
+        if(api.kit.line('cold',source))stage.visits.add('shiver');
+      }else if(time>(stage.nextPhrase||0)){
+        stage.nextPhrase=time+range(32,57);
+        const group=!stage.warned?'warning':l.sanity<44&&turns>1?'turn':m.ghostType.id==='mourner'?'mourning':
+          l.currentTemp<4?'cold':pick(['whisper','mourning','whisper']);
+        if(api.kit.line(group,source))stage.warned=true;
+      }
+    }
+    if(!m.huntActive)reflection(dt);
+    director(dt,len>.04,room);
     if(room.inside&&!quiet()&&!m.huntActive&&time-arrival>2&&l.sanity<72&&trail<=0&&Math.random()<dt*.025)footsteps();
   }
   function grip(clientY){
@@ -789,6 +881,6 @@ function createHaunting(api){
     const p=toward(0,.32*leaning);
     cam.position.x=p.x;cam.position.z=p.z;cam.rotation.z-=leaning*.135;
   }
-  return {begin,end,tick,claimed,realFeed:()=>!stage.temp,headTurn,glassVisitor,mirror,quiet,rest,pack,sync,apply,cameraFeed,finishFeed,
+  return {begin,end,tick,interrupt,claimed,realFeed:()=>!stage.temp,headTurn,glassVisitor,mirror,quiet,rest,pack,sync,apply,cameraFeed,finishFeed,
     remember,lean,grip,moveDoor,pull,touchPull,release};
 }
