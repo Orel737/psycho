@@ -23,8 +23,7 @@
     "voice/unwelcome.mp3"
   ],
   "radio": [
-    "voice/phone.mp3",
-    "voice/lullaby.mp3"
+    "voice/phone.mp3"
   ],
   "caught": [
     "voice/found.mp3"
@@ -38,5 +37,8 @@
   "hunt": [
     "voice/chase.mp3",
     "voice/count.mp3"
+  ],
+  "sleep": [
+    "voice/lullaby.mp3"
   ]
 }

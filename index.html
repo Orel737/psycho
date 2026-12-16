@@ -495,6 +495,10 @@
           <input type="range" id="game-volume" min="0" max="100" value="82">
           <label class="menu-label" for="look-speed">Чувствительность обзора <output id="look-speed-value" for="look-speed"></output></label>
           <input type="range" id="look-speed" min="25" max="200" value="100" step="5">
+          <div class="scare-settings">
+            <label for="scare-audio">Резкие звуки<input id="scare-audio" type="range" min="0" max="1" step="0.05" value="0.82"></label>
+            <label for="scare-motion">Тряска и вспышки<input id="scare-motion" type="range" min="0" max="1" step="0.1" value="1"></label>
+          </div>
           <label class="repeat-consent"><input type="checkbox" id="voice-repeat"> Эхо моей речи в этом матче</label>
           <p class="menu-status">С включённым микрофоном призрак может повторить последнюю распознанную фразу синтезированным голосом. Аудиозапись для эха не создаётся.</p>
           <div class="screen-actions"><button class="menu-action" id="menu-full">На весь экран</button>
@@ -546,7 +550,7 @@
   <div class="hud-top-left">
     <div class="hud-box">
       <div class="room-tag">
-        <span id="hud-room-name">Фургон (База)</span>
+        <span id="hud-room-name">База</span>
         <span id="hud-sanity-val" style="color:#fff;"> 100%</span>
       </div>
       <div class="sanity-bar-wrap"><div class="sanity-bar" id="hud-sanity-bar"></div></div>
@@ -725,7 +729,7 @@
       <div class="case-columns hidden" id="journal-help">
         <section><h3>Порядок действий</h3><p>Найдите холодную комнату. Проверьте ЭМП, осветите следы ультрафиолетом. Оставьте блокнот и штатив. В темноте задайте вопрос по радиоприёмнику.</p>
         <p>Для снимка возьмите ручную камеру и нажмите P или «Снимок». Для записи на штатив смотрите трансляцию с проявлением из фургона.</p>
-        <p>Версию можно сдать в фургоне. Для выплаты нужно верно определить сущность или изгнать её и вернуться хотя бы одному охотнику.</p>
+        <p>Версию можно сдать на базе. Для выплаты нужно верно определить сущность или изгнать её и вернуться хотя бы одному охотнику.</p>
         <p class="ink">Шкаф защитит, если закрыть дверцу, выключить свет и шумные приборы.</p></section>
         <section><h3>Обряд имени</h3><p>Отыщите ключ в прихожей, удостоверение в гостиной и дневник в кабинете. Выберите тип сущности. Подойдите к свече, соли или возьмите распятие в комнате призрака. В меню речи выберите обряд. Ошибка вызовет охоту.</p>
         <p>Погибший видит призрака. Клавиша H позволяет пошевелить предмет и передать название комнаты на включённый приёмник раз в 22 секунды.</p>
@@ -768,7 +772,10 @@
 
 <script src="assets_data/investigation/field.js"></script>
 <script src="assets_data/investigation/hud.js"></script>
+<script src="assets_data/investigation/grip.js"></script>
+<script src="assets_data/investigation/camp.js"></script>
 <script src="assets_data/investigation/room.js"></script>
+<script src="assets_data/investigation/motion.js"></script>
 <script src="assets_data/investigation/haunt.js"></script>
 <script>
 (() => {
@@ -870,7 +877,7 @@
   ];
 
   GHOST_TYPES.push(
-    {id:'mimic',name:'Двойник',evidences:['emf5','spiritBox','orb'],huntSanity:49,huntCooldown:26,crucifixRadius:3.1,speed:2.72,desc:'Идёт следом в облике охотника и подаёт ложные сигналы по рации.'},
+    {id:'mimic',name:'Двойник',evidences:['emf5','spiritBox','orb'],huntSanity:49,huntCooldown:26,crucifixRadius:3.1,speed:2.72,desc:'Подражает голосам охотников и подаёт ложные сигналы по рации.'},
     {id:'puppeteer',name:'Кукольник',evidences:['writing','uv','orb'],huntSanity:54,huntCooldown:25,crucifixRadius:3.1,speed:2.68,desc:'Двигает фигурки, включает технику и тянет за створки мебели.'},
     {id:'mourner',name:'Плакальщица',evidences:['freezing','writing','spiritBox'],huntSanity:47,huntCooldown:27,crucifixRadius:3.1,speed:2.78,desc:'Заманивает тихим плачем. Замолкает при приближении.'}
   );
@@ -1022,7 +1029,7 @@
       ceilingY: 3.04,
       ceilingY2: 6.00,
       rooms: [
-        { id: 'van', name: 'Фургон (База)', minX: -3.2, maxX: 3.2, minZ: 7.5, maxZ: 14.5, lightPos: [0, 3.0, 10.5], switchPos: null, inside: false },
+        { id: 'van', name: 'Полевой штаб', minX: -3.2, maxX: 3.2, minZ: 7.5, maxZ: 14.5, lightPos: [0, 3.0, 10.5], switchPos: null, inside: false },
         { id: 'yard', name: 'Двор особняка', minX: -20, maxX: 20, minZ: 0.05, maxZ: 20, lightPos: null, switchPos: null, inside: false },
         // Floor 1 (y: 0.0 .. 3.10)
         { id: 'foyer', name: 'Прихожая', floor: 0, minX: -2.6, maxX: 2.6, minZ: -6.0, maxZ: 0.0, lightPos: [0, 2.95, -1.6], switchPos: [1.15, 1.35, -0.14], inside: true },
@@ -1087,6 +1094,7 @@
   const randPick = arr => arr[Math.floor(Math.random() * arr.length)];
 
   function showToast(msg, isDanger = false) {
+    if(currentMapId==='mansion'&&typeof msg==='string')msg=msg.replace(/из фургона( \(трейлера\))?/gi,'из штаба').replace(/фургона/g,'штаба').replace(/фургоне/g,'штабе');
     const el = document.createElement('div');
     el.className = 'toast' + (isDanger ? ' danger' : '');
     el.textContent = plainLabel(msg);
@@ -1997,11 +2005,13 @@
     }
     scareDeath() {
       const dest = this.createSpatialEmitter(null, { dry: 0.9, reverb: 0.92, cleanupMs: 3500 });
+      if(currentMapId==='mansion')dest.gain.value=Number($('scare-audio').value);
       this.playSample('scareHit', { useStart: true, sliceDur: 1.55, vol: 0.86, pitch: 0.73, dest });
       this.playSample('womanCry', { delay: 0.09, sliceDur: 1.65, vol: 0.67, pitch: 0.64, dest });
       this.playSample('tensionOrgan', { delay: 0.22, sliceDur: 2.2, vol: 0.34, pitch: 0.73, fadeOut: 0.8, dest });
     }
     scareSting(pos = null) {
+      if(currentMapId==='mansion')return kit.sting(pos);
       const dest = this.createSpatialEmitter(pos, { refDist: 1.6, maxDist: 24, reverb: 0.72, cleanupMs: 3300 });
       this.playSample('scareHit', { useStart: true, sliceDur: 1.45, vol: 0.83, pitch: 0.91 });
       if (!this.playSample('ghostScream', { sliceDur: 1.10, vol: 0.68, pitch: 0.89, dest })) {
@@ -3029,10 +3039,13 @@
         this.stage.add(this.shade, vignette, this.key, this.rim, new THREE.AmbientLight(0x66778a, 0.09));
       }
       const url = GhostRigSystem.getDesiredVariantUrl();
-      if (this.actors.has(url)) return this.actors.get(url);
+      const key=currentMapId+'|'+url;
+      if (this.actors.has(key)) return this.actors.get(key);
+      const useMansionMotion=currentMapId==='mansion';
       const loading = GhostRigSystem.preloadMeshyGLB(url).then(async data => {
         if (!data) return null;
         const gltf = await new THREE.GLTFLoader().parseAsync(data.slice(0), './');
+        if(useMansionMotion)await PresenceMotion.bind(gltf);
         const model = gltf.scene;
         const skin = model.getObjectByProperty('isSkinnedMesh', true);
         if (!skin) return null;
@@ -3052,10 +3065,10 @@
         return { model, skin, head, mixer, attack, deepHood: url === GhostRigSystem.GHOST_VARIANT_URLS.void };
       }).catch(err => {
         console.warn('Ghost close-up unavailable', err);
-        this.actors.delete(url);
+        this.actors.delete(key);
         return null;
       });
-      this.actors.set(url, loading);
+      this.actors.set(key, loading);
       return loading;
     },
     reset() {
@@ -3122,7 +3135,7 @@
       const distance = p.near + (actor.deepHood ? 0.135 : 0.015) + 0.88 * (1 - rush) + Math.max(0, 0.88 - cam.aspect) * 0.32;
       const drift = side * ((mode === 'peek' ? 0.52 : 0.14) * (1 - rush) + 0.017 * Math.sin(t * 16));
       cam.position.set(this.focus.x + drift, this.focus.y + (actor.deepHood ? 0.028 : 0.067), this.focus.z + distance);
-      cam.rotation.z = side * (p.roll + 0.08 * (1 - rush) + 0.018 * Math.sin(37 * t));
+      cam.rotation.z = side * (p.roll + 0.08 * (1 - rush) + 0.018 * Math.sin(37 * t))*(field.active?Number($('scare-motion').value):1);
       this.shade.material.uniforms.density.value = reveal * fade * (mode === 'peek' ? 0.56 : 0.97);
       this.vignette.material.uniforms.density.value = reveal * fade * 0.85;
       this.key.color.setHex(mode === 'monitor' ? 0x88ffba : mode === 'death' ? 0xff9a83 : 0xdbeaff);
@@ -5685,6 +5698,7 @@
     setMapGrips(map){
       if(this.gripMap===map)return;
       this.gripMap=map;
+      FieldGloves.fit(this);
       const house=map==='mansion',copy=data=>JSON.parse(JSON.stringify(data));
       const mounts=this.defaultToolMounts=copy(this.originalGrips.mounts);
       const poses=this.defaultPoseSpecs=copy(this.originalGrips.poses);
@@ -5738,6 +5752,7 @@
             if (!armSide || !skData) return;
             let topObj = skData.mesh;
             while (topObj.parent && topObj.parent !== sceneObj) topObj = topObj.parent;
+            if(sfx==='R')this.fieldArm=topObj;
             armSide.wrapper.add(topObj);
             armSide.wrapper.updateMatrixWorld(true);
             armSide.wrapper.getWorldQuaternion(wrapInvQ).invert();
@@ -5773,6 +5788,7 @@
             });
           });
           this.glbSyncPairs = syncPairs;
+          FieldGloves.fit(this);
           this.syncGlbHands();
         },
         undefined,
@@ -5843,6 +5859,7 @@
       const changed = (toolId !== this._lastEquippedToolId);
       this._lastEquippedToolId = toolId;
       this.activeToolId = toolId;
+      FieldGloves.fit(this);
       this.reloading = false;
       if (this.reloadShellsGroup) this.reloadShellsGroup.visible = false;
       Object.entries(this.toolObjects).forEach(([k, m]) => { m.visible = (k === toolId); });
@@ -6303,7 +6320,7 @@
       );
       charCap.position.y = 0.098;
       sageGroup.add(charCap);
-      g.add(sageGroup);
+      g.add(sageGroup);g.userData.sprig=sageGroup;
 
       const ember = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), new THREE.MeshBasicMaterial({ color: 0x2b2420 }));
       ember.position.set(0, 0.038, -0.10);
@@ -6356,6 +6373,7 @@
       const stLed = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 8), new THREE.MeshBasicMaterial({ color: 0x3dff88 }));
       stLed.position.set(0.03, 0.07, 0.055);
       g.add(stLed);
+      if(isViewmodel)g.userData.status=g.children.filter(o=>o.material===irMat||o===stLed);
       const procLegs = [camBody, lens];
       [-0.02, 0, 0.02].forEach((lx, idx) => {
         const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.005, 0.14, 6), steelMat);
@@ -7406,7 +7424,8 @@
       if (rig.skeletonMode === 'meshy_glb' && rig.attachedUrl === url) return;
       const loader = new THREE.GLTFLoader();
       if (ModularArchLoader.dracoLoader) loader.setDRACOLoader(ModularArchLoader.dracoLoader);
-      loader.parse(buf.slice(0), './', gltf => {
+      loader.parse(buf.slice(0), './', async gltf => {
+        if(currentMapId==='mansion')await PresenceMotion.bind(gltf);
         if (!rig.bodyPivot || rig.variantUrl !== url) return;
         if (rig.glbRoot) {
           if (rig.mixer) { try { rig.mixer.stopAllAction(); } catch (e) {} rig.mixer = null; }
@@ -7526,7 +7545,7 @@
         return;
       }
       next.reset().setEffectiveTimeScale(timeScale).setEffectiveWeight(1).play();
-      if (rig.activeClip) rig.activeClip.crossFadeTo(next, fade, true);
+      if (rig.activeClip) rig.activeClip.crossFadeTo(next, fade, currentMapId!=='mansion');
       rig.activeClip = next;
     },
 
@@ -7620,7 +7639,11 @@
         if (crawlMode !== 'ground') this.playGLBClip(gh, 'CeilingCrawl', 0.25, match.huntActive ? 1.35 : 0.95);
         else if (gh.screamTimer > 0.1) this.playGLBClip(gh, 'ScreamAttack', 0.15, 1.15);
         else if (match.huntActive) this.playGLBClip(gh, 'HuntRun', 0.18, clamp(gh.smoothSpeed / 2.2, 0.9, 1.75));
-        else if (gh.smoothSpeed > 0.10) this.playGLBClip(gh, 'Walk', 0.20, clamp(gh.smoothSpeed / 1.1, 0.65, 1.85));
+        else if (gh.smoothSpeed > 0.10) {
+          const type=match.ghostType?.id;
+          const gait=field.active&&gh.actions.Stalk?(['demon','oni'].includes(type)?'Stalk':['mourner','banshee'].includes(type)?'Limp':'Walk'):'Walk';
+          this.playGLBClip(gh,gait,.20,clamp(gh.smoothSpeed/(gait==='Limp'?.92:1.1),.65,1.85));
+        }
         else this.playGLBClip(gh, 'Idle', 0.26, 1.0);
 
         gh.mixer.update(dt);
@@ -8157,7 +8180,7 @@
     worldState.placePreview = null;
     worldState.cctvIRLight = null;
     worldState.vanCctvMesh = null;
-    worldState.vanCctvMat = null;
+    worldState.vanCctvMat = null;worldState.refreshCamp=null;
     worldState.breaker.on = true;
     worldState.breaker.mesh = null;
     worldState.breaker.ledMat = null;
@@ -8724,7 +8747,7 @@
           base.position.set(bulb.position.x, ceiling - 0.033, bulb.position.z);
           scene.add(base, bulb);
         }
-      } else scene.add(bulb);
+      } else if(currentMapId!=='mansion'||r.id!=='van')scene.add(bulb);
 
       const pt = new THREE.PointLight(r.id === 'van' ? 0xbbe8ff : 0xffe4b3, r.id === 'van' ? 1.05 : 0, 9.5, 1.9);
       pt.position.copy(bulb.position);
@@ -8783,6 +8806,12 @@
   }
 
   function buildVanBase() {
+    if(currentMapId==='mansion'){
+      // The old shell is kept only on the other map. Thin colliders follow canvas seams.
+      for(const [x,z,dx,dz] of [[-3.1,11,.2,7],[3.1,11,.2,7],[0,14.4,6.4,.2],[-2.4,11.4,1,4.9],[0,13.82,3.1,.85]]){
+        worldState.colliders.push({minX:x-dx/2,maxX:x+dx/2,minZ:z-dz/2,maxZ:z+dz/2,kind:'van',active:true,minY:-.3,maxY:3});
+      }
+    }else{
     // --- HUNTER BASE VAN (X: -3.2..3.2, Z: 7.5..14.5) ---
     const vanMetal = new THREE.MeshStandardMaterial({ color: 0x1b212c, metalness: 0.48, roughness: 0.58 });
     const vanFloor = new THREE.Mesh(makeExtrudedSlab(6.4, 0.14, 7.0, 0.015), new THREE.MeshStandardMaterial({ color: 0x242830, roughness: 0.7 }));
@@ -8794,6 +8823,7 @@
 
     // Van Equipment Workbench (left wall inside van)
     addSculptedBlock(1.0, 0.9, 4.9, -2.4, 0.45, 11.4, new THREE.MeshStandardMaterial({ color: 0x2b303a, roughness: 0.5 }), true, 0.02, 'van');
+    }
     const rackTools = Object.keys(TOOLS);
     rackTools.forEach((tid, idx) => {
       const m = createToolMesh(tid, false);
@@ -8834,7 +8864,7 @@
     });
 
     // Van Desk under Dual Monitors
-    addSculptedBlock(3.1, 0.85, 0.85, 0, 0.46, 13.82, new THREE.MeshStandardMaterial({ color: 0x212630, roughness: 0.55 }), true, 0.02, 'van');
+    if(currentMapId!=='mansion')addSculptedBlock(3.1, 0.85, 0.85, 0, 0.46, 13.82, new THREE.MeshStandardMaterial({ color: 0x212630, roughness: 0.55 }), true, 0.02, 'van');
 
     // Left CRT Monitor: Live 3D CCTV Camera Feed (with Night Vision CRT Shader)
     if (!worldState.cctvRT) {
@@ -9531,6 +9561,7 @@
 
   function openVanModal() {
     if (document.pointerLockElement) document.exitPointerLock();
+    $('van-modal').querySelector('h3').textContent=field.active?'Полевой штаб · Снаряжение':'Снаряжение в фургоне';
     const beltBar = $('van-belt-bar');
     beltBar.innerHTML = '';
     local.belt.forEach((sl, idx) => {
@@ -9557,7 +9588,7 @@
       card.className = 'rack-item' + (stock <= 0 ? ' empty-stock' : '');
       card.innerHTML = `${field.icon(t.id)}
         <div style="font-weight:700; font-size:13px; margin:4px 0;">${t.fullName}</div>
-        <div style="font-size:10.5px; color:var(--accent); margin-bottom:4px;">В фургоне: ${stock}</div>
+        <div style="font-size:10.5px; color:var(--accent); margin-bottom:4px;">${field.active?"В штабе":"В фургоне"}: ${stock}</div>
         <div style="font-size:11px; color:var(--muted);">${t.desc}</div>`;
       card.onclick = () => {
         if (stock <= 0) { showToast(`В фургоне закончились: ${t.name}`, true); return; }
@@ -10152,7 +10183,7 @@
         } else if (u.interactType === 'vanCctv') {
           label = `📺 [E] Смотреть камеры (${worldState.placedCameras.length} шт.)`;
         } else if (u.interactType === 'vanBoard') {
-          label = '🚐 [E] Открыть стеллаж фургона';
+          label = field.active?'[E] Снаряжение штаба':'🚐 [E] Открыть стеллаж фургона';
         } else if (u.interactType === 'vanDepart') {
           label = '🚐 [E] Уехать и завершить контракт';
         } else if (u.interactType === 'clueProp') {
@@ -10420,7 +10451,7 @@
         d.locked = ev.locked;
         d.targetAngle = ev.targetAngle !== undefined ? ev.targetAngle : (ev.open ? 1.48 : 0);
         d.collider.active = !ev.open;
-        d.creep=!!ev.ajar;
+        d.creep=!!ev.ajar;d.snap=!!ev.snap;
         if(ev.silent)return;
         if (ev.slam) audio.doorSlam(d.pos); else audio.doorCreak(ev.ajar ? 0.8 : 1.0, d.pos);
       }
@@ -10473,6 +10504,7 @@
       if (p) {
         if (ev.hover) {
           p.hoverTimer = ev.hoverDur || 0.56;
+          p.canHit=field.active&&!p.isPainting;
           p.pendingVel.set(ev.vx, ev.vy, ev.vz);
           p.pendingRotVel.set(randRange(-7.5, 7.5), randRange(-7.5, 7.5), randRange(-7.5, 7.5));
           p.thrown = false;
@@ -10623,6 +10655,7 @@
         showToast(`🔧 Камера в комнате «${cam.roomName}» починена!`);
       }
     } else if (ev.t === 'ghostCamStareFx') {
+      if(haunt.quiet())return;
       const activeCam = worldState.placedCameras[local.activeCctvIdx];
       if (local.cctvOpen && activeCam && activeCam.id === ev.camId) {
         local.cctvStaticLevel = 0.92;
@@ -10678,6 +10711,7 @@
         addSpeechBubble(`📻 Радиоприёмник: «${ev.reply}»`, true);
       }
     } else if (ev.t === 'ghostSound') {
+      if(field.active&&!ev.bubble&&!match.huntActive&&haunt.quiet())return;
       audio.ghostEvent(ev.sound, { x: ev.x, y: 1.5, z: ev.z });
       if (worldState.ghostEntity && (ev.sound === 'scream' || ev.sound === 'laugh')) {
         worldState.ghostEntity.screamTimer = 1.85;
@@ -11280,7 +11314,7 @@
   }
 
   function triggerCctvLensScare(cam, shouldBreak = false) {
-    if (!cam || cam.broken || match.banished) return;
+    if (!cam || cam.broken || match.banished || (field.active&&!haunt.teamReady())) return;
     const camYaw = cam.baseYaw + (cam.panOffset || 0);
     const fwdX = -Math.sin(camYaw), fwdZ = -Math.cos(camYaw);
     const camFloorY = Math.max(0, (cam.y || 0) - 0.02);
@@ -11356,6 +11390,12 @@
     if (!forceType && roll === match.lastScareMode) {
       roll = randPick(['behind', 'peek', 'falseHunt', 'ceilingCrawl', 'lunge'].filter(mode => mode !== roll));
     }
+    if(field.active&&!forceType){
+      if(haunt.teamQuiet())return;
+      if(!haunt.teamReady()||haunt.quiet()&&net.isSolo){
+        if(!['lightFlicker','light','painting','doorRattle','candles'].includes(roll))roll='lightFlicker';
+      }
+    }
     if(field.active&&!forceType&&targetEntry){
       const sane=targetEntry[1].sanity;
       if(sane>60&&['lunge','behind','peek','ceilingCrawl','falseHunt'].includes(roll))roll='doorRattle';
@@ -11364,7 +11404,8 @@
     spawnEmfHotspot(gPos.x, 1.2+(nearPos?.y??targetEntry?.[1].y??match.ghostPos.y), gPos.z);
 
     if (roll === 'throw' || roll === 'polterThrow') {
-      const cands = worldState.props.filter(p => !p.isPainting && p.hoverTimer <= 0 && dist2D(p.pos.x, p.pos.z, gPos.x, gPos.z) < 10.5);
+      const cands = worldState.props.filter(p => !p.isPainting && p.hoverTimer <= 0 && dist2D(p.pos.x, p.pos.z, gPos.x, gPos.z) < 10.5 &&
+        (!field.active||Math.abs((p.floorY||0)-(targetEntry?.[1].y||0))<.6&&!isSegmentBlocked(p.pos.x,p.pos.z,gPos.x,gPos.z,'sight',p.floorY||0)));
       if (cands.length > 0) {
         const maxCount = roll === 'polterThrow' ? (isPolter ? 4 : 2) : (isPolter ? 3 : 1);
         const count = Math.min(maxCount, cands.length);
@@ -11374,6 +11415,12 @@
           if (!p) continue;
           const dx = gPos.x - p.pos.x, dz = gPos.z - p.pos.z;
           const dLen = Math.hypot(dx, dz) || 1;
+          if(field.active&&targetEntry&&i===0&&dLen>1.3&&dLen<5&&Math.random()<.48){
+            const travel=.32+dLen*.082;
+            broadcastWorldEvent({t:'propThrow',propId:p.id,vx:dx/travel,vz:dz/travel,
+              vy:clamp((targetEntry[1].y+1.2-p.pos.y-.32)/travel+5.75*travel,1,5),hover:true,hoverDur:.58});
+            continue;
+          }
           const toward = Math.random() < 0.65;
           const vx = toward ? (dx / dLen) * randRange(3.2, 5.4) + randRange(-0.8, 0.8) : randRange(-3.8, 3.8);
           const vz = toward ? (dz / dLen) * randRange(3.2, 5.4) + randRange(-0.8, 0.8) : randRange(-3.8, 3.8);
@@ -11587,6 +11634,7 @@
   }
 
   function startHunt(cursed = false) {
+    if(field.active&&!cursed&&!haunt.teamReady())return;
     if (match.banished || match.huntActive) return;
     if (!cursed) {
       const crucRadius = match.ghostType.crucifixRadius;
@@ -11634,7 +11682,7 @@
 
   function stepHostAI(dt) {
     if (!match.started || match.ended) return;
-    if (field.active && !match.banished && match.entryDelay>0) {
+    if (field.active && !match.banished && match.entryDelay>0 && !match.huntActive) {
       if ([...match.players.values()].some(p=>p.alive && getRoomAt(p.x,p.z,p.y).inside)) match.entryDelay-=dt;
       return;
     }
@@ -11723,7 +11771,7 @@
     // Passive CCTV scare (Monitor Ghost Face surge OR camera stare) while player watches monitors
     const anyWatchingCctv = Array.from(match.players.values()).some(p => p.alive && p.cctvOpen);
     const intactCams = worldState.placedCameras.filter(c => !c.broken);
-    if (!match.huntActive && anyWatchingCctv && intactCams.length > 0 && match.cctvHauntCooldown <= 0) {
+    if ((!field.active||haunt.teamReady()) && !match.huntActive && anyWatchingCctv && intactCams.length > 0 && match.cctvHauntCooldown <= 0) {
       match.cctvPassiveTimer -= dt;
       if (match.cctvPassiveTimer <= 0) {
         match.cctvPassiveTimer = randRange(10.0, 16.5);
@@ -11808,7 +11856,7 @@
       }
 
       // Banshee laughs & screams
-      if (match.ghostType.id === 'banshee' && Math.random() < dt * 0.09) {
+      if (match.ghostType.id === 'banshee' && (!field.active||haunt.teamReady()) && Math.random() < dt * (field.active?.025:.09)) {
         broadcastWorldEvent({ t: 'ghostSound', sound: Math.random() < 0.6 ? 'laugh' : 'scream', x: match.ghostPos.x, z: match.ghostPos.z });
       }
 
@@ -12543,7 +12591,8 @@
     const lightOn = local.alive && !local.cctvOpen && (local.flashOn || isUV);
     const ghostClose = !match.banished && match.ghostVisible && dist2D(local.x, local.z, match.ghostPos.x, match.ghostPos.z) < 5.5;
     const isScareFlicker = match.huntActive || local.flashStutterTimer > 0 || ghostClose;
-    const flicker = (isScareFlicker && lightOn && Math.random() < 0.34) ? (Math.random() < 0.5 ? 0.06 : 0.42) : 1.0;
+    const flicker = (isScareFlicker && lightOn && Math.random() < 0.34)
+      ? 1-(Math.random()<.5?.94:.58)*(field.active?Number($('scare-motion').value):1):1;
     playerSpotLight.distance=field.active&&!isUV?5.8:22;
     playerSpillLight.distance=field.active&&!isUV?3:16;
     playerSpotLight.intensity = lightOn ? (isUV ? 1.85 : field.active?.49:1.45) * flicker : 0;
@@ -12635,7 +12684,7 @@
       } else if (tId === 'cctv') {
         rVal.style.color = '#e8ecf5';
         rVal.textContent = `В запасе: ${sl.charges} штатива (ЛКМ — поставить)`;
-        rExtra.textContent = `[R] ПНВ-превью • [M] Смотреть в фургоне`;
+        rExtra.textContent = `[R] ПНВ-превью • [M] Смотреть на базе`;
       } else if (tId === 'salt') {
         rVal.style.color = '#e8ecf5';
         rVal.textContent = `Порций соли: ${sl.charges}/3 (ЛКМ — сыпать)`;
@@ -12727,6 +12776,7 @@
       const prevAng = d.angle;
       const diff = d.targetAngle - d.angle;
       d.angVel = (d.angVel + diff * (d.creep?5.8:28.0) * dt) * Math.exp(-9.0 * dt);
+      if(d.snap)d.angVel=diff*16;
       d.angle += d.angVel * dt;
       if (Math.abs(diff) < 0.004 && Math.abs(d.angVel) < 0.01) { d.angle = d.targetAngle; d.angVel = 0; }
       d.pivot.rotation.y = d.angle * d.swing;
@@ -12818,7 +12868,12 @@
       }
       if (!p.thrown) return;
       p.vel.y -= 11.5 * dt;
+      const prev=field.active?p.mesh.position.clone():null;
       p.mesh.position.addScaledVector(p.vel, dt);
+      if(field.active&&isSegmentBlocked(prev.x,prev.z,p.mesh.position.x,p.mesh.position.z,'sight',p.floorY||0)){
+        p.mesh.position.x=prev.x;p.mesh.position.z=prev.z;p.vel.x*=-.25;p.vel.z*=-.25;
+      }
+      if(field.active&&p.canHit&&haunt.contact(p.mesh.position))p.canHit=false;
       p.mesh.rotation.x += p.rotVel.x * dt;
       p.mesh.rotation.y += p.rotVel.y * dt;
       const restY = (p.floorY || 0) + 0.08;
@@ -14180,7 +14235,7 @@
     } else {
       moveX = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0) + joyVec.x;
       moveZ = (keys['KeyS'] ? 1 : 0) - (keys['KeyW'] ? 1 : 0) + joyVec.y;
-      if(field.viewing)moveX=moveZ=0;
+      if(field.viewing||haunt.locked())moveX=moveZ=0;
       len = Math.hypot(moveX, moveZ);
       if (len > 1) { moveX /= len; moveZ /= len; }
 
@@ -14219,7 +14274,7 @@
     local.strafe=Number(!!(keys.KeyA||keys.KeyD||Math.abs(joyVec.x)>.1));
     const bobY = (len > 0.05 && local.alive && !local.cctvOpen) ? Math.sin(local.walkBob) * 0.032 : 0;
 
-    const shakeAmt = local.camShake * 0.048;
+    const shakeAmt = local.camShake * 0.048 * (field.active?Number($('scare-motion').value):1);
     const shX = shakeAmt > 0.0005 ? (Math.random() - 0.5) * shakeAmt : 0;
     const shY = shakeAmt > 0.0005 ? (Math.random() - 0.5) * shakeAmt : 0;
     const shZ = shakeAmt > 0.0005 ? (Math.random() - 0.5) * shakeAmt * 1.45 : 0;
@@ -14227,9 +14282,9 @@
     camera.rotation.order = 'YXZ';
     camera.rotation.y = local.yaw + shY;
     camera.rotation.x = local.pitch + shX;
-    camera.rotation.z = shZ + (local.camRoll || 0);
+    camera.rotation.z = shZ + (local.camRoll || 0)*(field.active?Number($('scare-motion').value):1);
     haunt.lean(dt,keys);
-    const targetFov = 72 + local.fovKick;
+    const targetFov = 72 + local.fovKick*(field.active?Number($('scare-motion').value):1);
     if (Math.abs(camera.fov - targetFov) > 0.05) {
       camera.fov = targetFov;
       camera.updateProjectionMatrix();
@@ -15080,6 +15135,12 @@
       broadcastWorldEvent({t:'caseSync',state});
     },
     slab:makeExtrudedSlab,floor:getFloorBaseY,models:ModularArchLoader,tex:()=>TEX,ghostRig:GhostRigSystem};
+  for(const id of ['scare-audio','scare-motion']){
+    const input=$(id),key='mansion.'+id;
+    input.value=localStorage.getItem(key)??input.defaultValue;
+    input.oninput=()=>localStorage.setItem(key,input.value);
+    $('reset-settings').addEventListener('click',()=>{input.value=input.defaultValue;localStorage.removeItem(key);});
+  }
   const kit=services.kit=createMansionDetails(services);
   const hud=installMansionHUD(services);
   const field=createFieldOffice(services);

@@ -116,3 +116,11 @@
   .inspection :is(.inspect-zoom,#inspect-turn,#inspect-take){grid-column:2;justify-self:center}
   #lobby-screen #menu-settings .screen-actions{grid-area:4/1/6/2}
 }
+.scare-settings{display:flex;gap:16px;align-items:center;color:#bccbce;font-size:12px}
+.scare-settings label{flex:1;min-width:0}
+.scare-settings input{display:block;width:100%}
+body.night-sleep::after,body.field-injury::before{position:fixed;inset:0;content:"";pointer-events:none;z-index:12}
+body.night-sleep::after{background:#020304;z-index:150}
+body.field-injury::before{background:radial-gradient(ellipse,transparent 47%,#720c0c88 98%);animation:injury-pulse 2s ease-in-out infinite alternate}
+@keyframes injury-pulse{to{opacity:.54}}
+@media(prefers-reduced-motion:reduce){body.field-injury::before{animation:none}}

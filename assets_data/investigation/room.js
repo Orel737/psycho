@@ -3,7 +3,7 @@ function createMansionDetails(api) {
   const {scene,worldState:w,local:l,audio,makeCanvasTex,models,$,randPick:pick,randRange:range}=api;
   const v=(...args)=>new THREE.Vector3(...args);
   const voiceSets={}, last={}, playing=new Set();
-  let voice, water, voiceUntil=0, nextLine=0, nextSigh=0;
+  let voice,lineOut,water, voiceUntil=0, nextLine=0, nextSigh=0;
   async function loadVoices(){
     try{
       const folder='assets_data/investigation/';
@@ -22,29 +22,84 @@ function createMansionDetails(api) {
     playing.add(src);src.onended=()=>{playing.delete(src);src.disconnect();};
     return src;
   }
+  function cancelLine(){
+    if(lineOut){lineOut.gain.value=0;lineOut=null;}
+    if(voice){voice.stop();voice=null;}
+    voiceUntil=0;
+  }
   function stopVoice(){
+    cancelLine();
     for(const src of playing)src.stop();
     playing.clear();voice=water=null;voiceUntil=nextLine=nextSigh=0;
   }
+  let impulse=null;
+  function frost(src,dest,far){
+    const ctx=audio.ctx;
+    if(!impulse||impulse.sampleRate!==ctx.sampleRate){
+      impulse=ctx.createBuffer(2,ctx.sampleRate*3.25,ctx.sampleRate);
+      for(let c=0;c<2;c++){
+        const data=impulse.getChannelData(c);
+        for(let i=0;i<data.length;i++){
+          const t=i/ctx.sampleRate;
+          data[i]=(Math.random()*2-1)*Math.pow(1-i/data.length,2.18)*Math.min(1,t*16);
+        }
+      }
+    }
+    const high=ctx.createBiquadFilter(),ir=ctx.createConvolver(),gain=ctx.createGain(),pre=ctx.createDelay();
+    high.type='highpass';high.frequency.value=335;ir.buffer=impulse;
+    pre.delayTime.value=far?.046:.024;
+    gain.gain.value=far?1.38:.89;
+    src.connect(high);high.connect(pre);pre.connect(ir);ir.connect(gain);gain.connect(dest);
+    const twin=track(ctx.createBufferSource()),low=ctx.createGain(),f=ctx.createBiquadFilter();
+    twin.buffer=src.buffer;twin.playbackRate.value=src.playbackRate.value*.88;
+    low.gain.value=.195;f.type='lowpass';f.frequency.value=1660;
+    twin.connect(f);f.connect(low);low.connect(dest);twin.start(ctx.currentTime+.044);
+    twin.connect(high);
+    // Reverse the onset into the first consonant; never reverse the whole sentence.
+    const n=Math.min(src.buffer.length,Math.floor(ctx.sampleRate*.207));
+    const air=track(ctx.createBufferSource()),env=ctx.createGain(),start=ctx.currentTime;
+    air.buffer=ctx.createBuffer(1,n,ctx.sampleRate);
+    air.buffer.copyToChannel(src.buffer.getChannelData(0).slice(0,n).reverse(),0);
+    env.gain.setValueAtTime(.02,start);env.gain.linearRampToValueAtTime(.26,start+.18);
+    env.gain.linearRampToValueAtTime(0,start+.207);air.connect(env);env.connect(high);air.start();
+  }
+  function duck(duration){
+    const ctx=audio.ctx;if(!ctx||!audio.dryBus?.gain)return;
+    const g=audio.dryBus.gain,t=ctx.currentTime;
+    const steady=audio.dryBus.userDataLevel??=g.value;
+    g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);
+    g.linearRampToValueAtTime(steady*.24,t+.065);g.linearRampToValueAtTime(steady,t+duration);
+  }
+  function sting(pos=null){
+    if(!audio.ctx)return;
+    const dest=audio.createSpatialEmitter(pos,{refDist:1.2,reverb:.72,cleanupMs:3900});
+    dest.gain.value=Number($('scare-audio').value);
+    audio.playSample('scareHit',{useStart:true,sliceDur:1.16,vol:.87,pitch:range(.82,1.06),dest});
+    if(!audio.playSample('ghostScream',{sliceDur:1.1,vol:.62,pitch:range(.78,.94),dest}))
+      audio.playSample('womanCry',{sliceDur:1.28,vol:.74,pitch:.82,dest});
+    audio.playSample('breakerBoom',{useStart:true,sliceDur:.68,vol:.48,pitch:.67,filterFreq:143,dest});
+  }
   function playVoice(group,pos){
     const clips=voiceSets[group],ctx=audio.ctx;if(!ctx||!clips?.length)return false;
-    if(!api.getRoomAt(l.x,l.z,l.floorY).inside)return false;
-    const breath=group==='breath', urgent=group==='caught'||group==='hunt';
+    if(group!=='breath'&&!api.getRoomAt(l.x,l.z,l.floorY).inside)return false;
+    const breath=group==='breath', urgent=group==='sleep'||group==='caught'||group==='hunt';
     if(ctx.currentTime<voiceUntil&&!urgent)return true;
     if(breath&&ctx.currentTime<nextSigh)return true;
     const key=pick(clips.length>1?clips.filter(k=>k!==last[group]):clips);
     last[group]=key;
-    if(voice&&!breath)voice.stop();
+    if(voice&&!breath)cancelLine();
     const src=track(ctx.createBufferSource()),radio=group==='radio';
     if(!breath)voice=src;
     src.buffer=audio.samples.get(key).buf;
     src.playbackRate.value=breath?range(.97,1.04):range(.89,.98);
     if(!breath)voiceUntil=ctx.currentTime+src.buffer.duration/src.playbackRate.value+.4;
     else nextSigh=ctx.currentTime+range(5,9);
-    const out=audio.createSpatialEmitter(pos,{refDist:1.45,rolloff:1.5,reverb:breath?.27:radio?.65:.94,cleanupMs:1800+src.buffer.duration*1200});
+    const out=audio.createSpatialEmitter(pos,{refDist:1.45,rolloff:1.5,reverb:breath?.27:radio?.65:.94,cleanupMs:3600+src.buffer.duration*1460});
     const filter=ctx.createBiquadFilter(),delay=ctx.createDelay(),wet=ctx.createGain();
     filter.type=radio?'bandpass':'lowpass';filter.frequency.value=radio?1660:3650;filter.Q.value=.64;
-    out.gain.value=breath?.14:radio?.52:urgent||group==="turn"?.27:.39;delay.delayTime.value=range(.111,.167);wet.gain.value=.19;
+    if(!breath)lineOut=out;
+    out.gain.value=breath?.14:radio?.52:urgent||group==="turn"?.27:.39;delay.delayTime.value=range(.111,.167);wet.gain.value=.15;
+    if(!breath&&!radio)frost(src,out,pos.distanceTo?.(api.camera.position)>1.7);
     src.connect(filter);filter.connect(out);filter.connect(delay);delay.connect(wet);wet.connect(out);src.start();
     return true;
   }
@@ -148,6 +203,7 @@ function createMansionDetails(api) {
     return glow;
   }
   function tick(dt){
+    w.refreshCamp?.(dt);
     for(const item of w.vanRackItems)item.mesh.visible=w.vanSupply[item.toolId]>0;
     for(const s of w.switches){
       if(s.rocker)s.rocker.rotation.x+=((w.roomLights.get(s.roomId)?.on?-.21:.21)-s.rocker.rotation.x)*Math.min(1,dt*24);
@@ -208,7 +264,7 @@ function createMansionDetails(api) {
   }
 
   function van(saltBox){
-    const hull=new THREE.Group();hull.name='Мобильная лаборатория';scene.add(hull);
+    const hull=new THREE.Group();hull.name='Полевой штаб';scene.add(hull);
     const steel=0x485562,trim=0x171f27,metal=0x778591,amber=0xe69d52,light=0xd9f3ff;
     // Batch the ribs, fasteners, rack dividers and anti-slip strips by finish.
     const batches=new Map();
@@ -225,32 +281,11 @@ function createMansionDetails(api) {
       const o=new THREE.Mesh(new THREE.PlaneGeometry(width,height),new THREE.MeshBasicMaterial({map}));
       o.position.set(x,y,z);o.rotation.y=yaw;hull.add(o);
     }
-    for(let i=0;i<8;i++){
-      const z=7.6+i*.94;
-      box(steel,0,2.661,z,6,.08,.081);
-      for(const s of [-1,1]){
-        box(steel,s*2.958,1.4,z,.081,2.57,.082);
-        box(metal,s*2.96,.25,z,.089,.18,.114);
-        if(i%2===0){
-          box(trim,s*1.4,2.593,z+.39,1.56,.085,.24);
-          box(light,s*1.4,2.542,z+.39,1.46,.018,.15,true);
-        }
-      }
-    }
-    for(const s of [-1,1]){
-      box(metal,s*2.89,2.49,10.99,.13,.19,6.94);
-      box(steel,s*2.89,.26,10.99,.13,.21,6.94);
-      box(amber,s*1.62,.144,10.49,.033,.008,5.91);
-      box(steel,s*2.14,1.32,7.55,1.8,2.46,.085);
-      box(trim,s*1.21,1.32,7.54,.11,2.48,.16);
-      box(metal,s*1.36,1.29,7.645,.047,.67,.057);
-      for(const h of [.975,1.605])box(metal,s*1.36,h,7.599,.047,.046,.111);
-      for(let i=0;i<6;i++)box(trim,s*2.22,.65+.055*i,7.6,.72,.028,.01);
-    }
-    box(steel,0,2.52,7.55,6,.24,.15);
-    sign('ВЫХОД    /    01',0,2.5,7.63,0,1.21,.155);
-    for(let i=0;i<88;i++)box(trim,0,.142,7.54+i*.077,3.12,.006,.016);
-    for(let i=-8;i<=8;i++)box(amber,i*.14,.148,7.62,.085,.01,.136);
+    buildFieldCamp(api,hull,box,sign);
+    box(steel,-2.38,.475,11.37,1,.83,4.88);
+    box(steel,0,.855,13.82,3.14,.062,.85);
+    for(const x of [-1.45,1.45])for(const z of [13.5,14.15])box(trim,x,.46,z,.071,.82,.071);
+    sign('ВЫХОД    /    01',0,2.405,7.62,0,1.09,.116);
     for(let i=0;i<=6;i++){
       const z=9.02+i*.775;
       box(steel,-2.85,1.34,z,.109,1.43,.044);
@@ -322,9 +357,9 @@ function createMansionDetails(api) {
       const strip=new THREE.PointLight(0xc9e1ec,1.51,2.34,1.84);strip.position.set(-1.83,1.98,z);hull.add(strip);
     }
     const lamp=w.roomLights.get('van').light;
-    lamp.position.set(-1.4,2.49,10.81);lamp.intensity=2.4;lamp.distance=6;
-    const ramp=new THREE.PointLight(0xd2e7fa,1.74,4.8,1.84);ramp.position.set(1.4,2.49,7.99);hull.add(ramp);
-    const desk=new THREE.PointLight(0xe4f0ff,1.89,5.6,1.82);desk.position.set(1.4,2.49,12.69);hull.add(desk);
+    lamp.position.set(-1.18,2.27,10.53);lamp.intensity=2.4;lamp.distance=6;lamp.color.setHex(0xffedcc);
+    const ramp=new THREE.PointLight(0xd2e7fa,1.74,4.8,1.84);ramp.position.set(1.4,2.36,8.18);hull.add(ramp);
+    const desk=new THREE.PointLight(0xffcf88,2.44,5.6,1.82);desk.position.set(1.38,2.27,12.56);hull.add(desk);
   }
-  return {loadVoices,stopVoice,voice:playVoice,line,radio,stream,van,fitHands,fixtureBulbs,tick,windows,switchKey,lamp,closet,dinnerware,woodGrain};
+  return {duck,sting,ready:group=>!!voiceSets[group]?.length,loadVoices,stopVoice,cancelLine,voice:playVoice,line,radio,stream,van,fitHands,fixtureBulbs,tick,windows,switchKey,lamp,closet,dinnerware,woodGrain};
 }
