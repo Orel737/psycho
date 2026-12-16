@@ -184,7 +184,7 @@ function createHaunting(api){
       cam.position.set(l.x,l.y,l.z);cam.rotation.set(l.pitch,l.yaw,0,'YXZ');
     }
     if(event?.mode==='bed'&&stage.props){
-      stage.props.hand.visible=false;
+      stage.props.withdraw();
       stage.props.root.visible=!!event.rolled;
       if(!api.rehearsal){
         // Interrupted before the ball comes out? Leave a later bedroom eligible.
@@ -334,7 +334,7 @@ function createHaunting(api){
     const {p,t,dir}=e,props=stage.props;
     if(!props||!actor||room.id!==e.room){stop();return;}
     props.root.visible=true;
-    props.root.position.copy(p);props.root.rotation.y=e.yaw;
+    props.root.position.copy(p);props.root.position.y+=.041;props.root.rotation.y=e.yaw;
     const elapsed=Math.max(0,t-.24);
     props.seek(elapsed);
     if(elapsed>1&&!e.rolled){e.rolled=true;stage.oddity=true;noise('woodStep',p,.34,1.54,.22);}

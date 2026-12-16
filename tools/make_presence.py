@@ -322,8 +322,6 @@ def mat(n,c):
     m.use_nodes=True
     m.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value=(*c,1)
     return m
-skin=mat('Ivory ash',(.22,.175,.15))
-nail=mat('Cold nail',(.074,.049,.043))
 ballmat=mat('Vermilion rubber',(.32,.023,.018))
 band=mat('Aged ivory',(.67,.52,.34))
 def ellipsoid(name,p,scale,material,base=None,angle=0):
@@ -343,34 +341,106 @@ for p in ball.data.polygons:
 bpy.ops.object.empty_add(type='PLAIN_AXES')
 hand=bpy.context.object
 hand.name='Reach'
-ellipsoid('Forearm',(0,.155,.063),(.041,.215,.039),skin,hand,.116)
-ellipsoid('Palm',(.002,-.023,.041),(.057,.077,.026),skin,hand,.12)
-for j,x in enumerate([-.042,-.014,.013,.039,.064]):
-    length=[1,1.1,.99,.86,.59][j]
-    rootY=-.063 if j<4 else -.009
-    ang=[-.17,-.035,.072,.185,.85][j]
-    bpy.ops.object.empty_add(type='PLAIN_AXES',location=(x,rootY,.042))
-    finger=bpy.context.object
-    finger.name='Digit'+str(j)
-    finger.parent=hand
-    finger.rotation_euler.z=ang
-    finger.scale.y=length
-    for i,(y,z,r,span,a) in enumerate([(-.023,0,.014,.035,-.17),(-.072,-.005,.012,.026,.41),(-.102,-.022,.009,.019,.64)]):
-        ellipsoid('Knuckle',(0,y,z),(r,span,r*.95),skin,finger,a)
-    ellipsoid('Nail',(0,-.111,-.021),(.007,.018,.003),nail,finger,.71)
-    for f,a in [(1,.08),(37-j,.03),(42+j,.135),(48,0),(52,.076)]:
-        finger.rotation_euler.x=a
-        finger.keyframe_insert('rotation_euler',frame=f)
+# Preserve the supplied bride's UVs, long nails, palm and forearm. Convert the
+# wrist bind matrix to stage coordinates and bake the weighted finger flexion.
+def stage_arm(source,handle):
+    from mathutils import Matrix
+    asset,raw=read(source)
+    skin=asset['skins'][0]
+    primitive=asset['meshes'][0]['primitives'][0]
+    a=primitive['attributes']
+    def grab(index,n):
+        rec=asset['accessors'][index]
+        view=asset['bufferViews'][rec['bufferView']]
+        code={5121:'B',5123:'H',5125:'I',5126:'f'}[rec['componentType']]
+        row=struct.Struct('<'+code*n)
+        start=view.get('byteOffset',0)+rec.get('byteOffset',0)
+        return [row.unpack_from(raw,start+i*view.get('byteStride',row.size)) for i in range(rec['count'])]
+    joints=grab(a['JOINTS_0'],4)
+    weights=grab(a['WEIGHTS_0'],4)
+    texcoords=grab(a['TEXCOORD_0'],2)
+    bones=[asset['nodes'][j]['name'].split(':')[-1] for j in skin['joints']]
+    bind=grab(skin['inverseBindMatrices'],16)[bones.index('RightHand')]
+    to_hand=Matrix([bind[i:i+4] for i in range(0,16,4)]).transposed()
+    vertices=[]; mapping={}; offsets=[]; faces=[]; coords=[]
+    timings={'Index':1,'Middle':4,'Ring':6,'Pinky':9,'Thumb':12}
+    for i,pos in enumerate(grab(a['POSITION'],3)):
+        influences=[(bones[j],w) for j,w in zip(joints[i],weights[i]) if w>.00001]
+        weight=sum(w for j,w in influences if j=='RightForeArm' or j.startswith('RightHand'))
+        if weight<.29:continue
+        x,y,z=to_hand@V(pos)
+        if y<-.307:continue
+        lateral=-.6*x+.8*z
+        height=.098+.8*x+.6*z+.086*abs(y)
+        point=V((lateral,-y,max(.006,height)))
+        if y<-.08:
+            point.x-=.13*y
+            point.y+=1.5*(-y-.08)
+        mapping[i]=len(vertices)
+        vertices.append(point)
+        coords.append((texcoords[i][0],1-texcoords[i][1]))
+        channels={}
+        for name in timings:
+            amount=sum(w for j,w in influences if j.startswith('RightHand'+name))
+            if amount>.01:
+                t=ramp(y,.05 if name=='Thumb' else .135,.273)
+                channels[name]=V((-.012*t,-.035*t,.026*t-.049*t*t))*amount
+        offsets.append(channels)
+    inds=grab(primitive['indices'],1)
+    for k in range(0,len(inds),3):
+        face=[mapping.get(inds[k+j][0]) for j in range(3)]
+        if None not in face:faces.append(face)
+    assert len(faces)>800
+    mesh=bpy.data.meshes.new('Bride forearm')
+    mesh.from_pydata(vertices,[],faces)
+    mesh.update()
+    uv=mesh.uv_layers.new(name='UVMap')
+    for loop in mesh.loops:uv.data[loop.index].uv=coords[loop.vertex_index]
+    obj=bpy.data.objects.new('Fingers',mesh)
+    sc.collection.objects.link(obj)
+    obj.parent=handle
+    for f in mesh.polygons:f.use_smooth=True
+    material=mat('Bride skin',(.35,.32,.31))
+    img_index=asset['materials'][primitive['material']]['pbrMetallicRoughness']['baseColorTexture']['index']
+    image=asset['images'][asset['textures'][img_index]['source']]
+    view=asset['bufferViews'][image['bufferView']]
+    start=view.get('byteOffset',0)
+    with tempfile.TemporaryDirectory() as folder:
+        path=Path(folder)/'bride-base.png'
+        path.write_bytes(raw[start:start+view['byteLength']])
+        im=bpy.data.images.load(str(path))
+        im.scale(768,768)
+        im.save()
+        im.pack()
+        im.filepath_raw='//bride-base.png'
+        tex=material.node_tree.nodes.new('ShaderNodeTexImage')
+        tex.image=im
+        material.node_tree.links.new(tex.outputs[0],material.node_tree.nodes.get('Principled BSDF').inputs['Base Color'])
+    mesh.materials.append(material)
+    obj.shape_key_add(name='Basis')
+    for name,lag in timings.items():
+        target=obj.shape_key_add(name=name)
+        for j,ch in enumerate(offsets):
+            if name in ch:
+                p=vertices[j]+ch[name]
+                p.z=max(.004,p.z)
+                target.data[j].co=p
+        for f,value in [(1,.06),(17+lag,.12),(26+lag,.96),(36+lag,.29),(50,1)]:
+            target.value=value
+            target.keyframe_insert('value',frame=f)
+    return mesh.shape_keys
+digits=stage_arm(source,hand)
 for f,d in [(1,-.22),(26,-.07),(31,.105),(37,.292),(44,.485),(50,.628),(62,.818),(72,.865)]:
-    ball.location=(.135+.028*d,-d,.072+(.009 if f in (37,50) else 0))
+    ball.location=(.032-.086*d,-d,.072+(.009 if f in (37,50) else 0))
     ball.rotation_euler.x=d/.072
     ball.keyframe_insert('location',frame=f)
     ball.keyframe_insert('rotation_euler',frame=f)
-for f,d in [(1,-.29),(7,-.18),(24,-.015),(37,.13),(47,.157),(52,-.32)]:
-    hand.location=(-.16,-d,0)
+for f,d in [(1,-.48),(7,-.32),(24,-.015),(37,.13),(47,.157),(52,-.48)]:
+    hand.location=(-.31+.026*sin(f*.09),-d-.015,0)
     hand.keyframe_insert('location',frame=f)
 bpy.ops.export_scene.gltf(filepath=str(target/'bedside.glb'),export_format='GLB',export_animation_mode='ACTIVE_ACTIONS',export_force_sampling=False,export_frame_range=False)
-for o in list(sc.objects):
+assert (target/'bedside.glb').stat().st_size<1500000, 'Check the baked arm texture dimensions'
+for o in list(sc.objects)+[digits]:
     if o.animation_data and o!=ball:
         a=o.animation_data.action
         for layer in a.layers:

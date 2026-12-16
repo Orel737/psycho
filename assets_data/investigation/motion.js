@@ -69,14 +69,55 @@ const PresenceMotion=(()=>{
         a.play();a.paused=true;scrub.push(a);
       }
     }
+    const size=128,grit=new Uint8Array(size*size*4),shade=new Uint8Array(size*size*4);
+    let seed=741;
+    const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+    for(let i=0;i<size*size;i++){
+      const x=i%size,y=i>>7;
+      const speck=random()>.97?.54:1;
+      const a=(194+random()*45+11*Math.sin(.2*x+Math.cos(.37*y)))*speck;
+      grit.set([a,a,a,255],i*4);
+      const r=Math.hypot(x-64,y-64)/64;
+      shade.set([0,0,0,Math.round(222*Math.max(0,1-r*r)**3)],i*4);
+    }
+    function texture(bytes){
+      const map=new THREE.DataTexture(bytes,size,size);
+      map.magFilter=map.minFilter=THREE.LinearFilter;map.needsUpdate=true;return map;
+    }
+    const wear=texture(grit),shadow=texture(shade);
     root.traverse(o=>{
       if(!o.isMesh)return;
       const m=o.material;
-      m.color.setHex(m.name==='Vermilion rubber'?0x992719:m.name==='Aged ivory'?0xc09761:m.name==='Cold nail'?0x332423:0x887368);
-      m.roughness=.77;
+      if(m.name==='Bride skin'){
+        m.color.setHex(0xa59aaf);m.emissiveMap=m.map;m.emissive.setHex(0x354559);
+      }else{
+        m.color.setHex(m.name==='Vermilion rubber'?0xaf301c:0xc6ac77);
+        m.map=wear;m.bumpMap=wear;m.bumpScale=.00031;
+      }
+      m.roughness=.83;
     });
+    function contact(w,d){
+      const o=new THREE.Mesh(new THREE.PlaneGeometry(w,d),new THREE.MeshBasicMaterial({
+        map:shadow,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2
+      }));
+      o.rotation.x=-Math.PI/2;root.add(o);return o;
+    }
+    const ballShadow=contact(.25,.23),armShadow=contact(.31,.71);
+    // The recess behind the rail stays dark, including on the low lighting preset.
+    const recess=contact(2.32,1.12),depth=contact(1.94,.48);
+    recess.material.opacity=.99;recess.position.set(0,.004,-.36);
+    depth.rotation.x=0;depth.position.set(0,.09,-.21);
+    depth.material.side=THREE.DoubleSide;
+    const cowl=depth.clone();cowl.position.z=-.33;root.add(cowl);
     root.visible=false;
-    return {root,ball,hand,seek(t){for(const a of scrub)a.time=Math.min(t,a.getClip().duration-.001);mixer.update(0);hand.visible=t>2.24&&t<3.91;}};
+    return {root,ball,hand,seek(t){
+      for(const a of scrub)a.time=Math.min(t,a.getClip().duration-.001);
+      mixer.update(0);
+      hand.visible=t>2.24&&t<3.91;
+      ballShadow.position.set(ball.position.x,.003,ball.position.z);
+      armShadow.position.set(hand.position.x,.004,hand.position.z+.025);
+      armShadow.visible=hand.visible;
+    },withdraw(){hand.visible=armShadow.visible=false;}};
   }
   return {bind,bedside,sampler};
 })();
