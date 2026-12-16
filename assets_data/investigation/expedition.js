@@ -78,21 +78,78 @@ function createExpedition(api){
     if(display.firstChild.textContent!==text)display.firstChild.textContent=text;
     display.lastChild.firstChild.style.width=Math.round(value*100)+'%';
   }
-  let quest,objects,spot,caseId,timer=0,pulse=0,vehicle,arrival=0,turn=0,watch=0,lights=[],treat=0;
+  const establishing=new THREE.PerspectiveCamera(48,1,.05,65);
+  let quest,objects,spot,caseId,timer=0,pulse=0,vehicle,arrival=0,turn=0,watch=0,lights=[];
   function reset(){
     display.hidden=true;
     quest={portrait:false,box:false,cell:false,powered:false,dug:false,locket:false};
-    objects={};spot=vehicle=null;caseId=null;lights=[];timer=pulse=arrival=turn=watch=treat=0;
+    objects={};spot=vehicle=null;caseId=null;lights=[];timer=pulse=arrival=turn=watch=0;
   }
   reset();
   const pack=()=>({...quest});
   function register(o,action){
     Object.assign(o.userData,{interactType:'survey',action});objects[action]=o;return o;
   }
+  // Cut the one-piece scan at the lid seam. Interpolate normals and UVs at each crossing.
+  // Both halves share the original material. Cache the converted geometry between contracts.
+  let chestParts;
+  function splitChest(inst){
+    const src=inst.getObjectByProperty('isMesh',true);
+    const g=src.geometry,idx=g.index.array,{position,normal,uv}=g.attributes;
+    const seam=.048;
+    const values=i=>[position.getX(i),position.getY(i),position.getZ(i),normal.getX(i),normal.getY(i),normal.getZ(i),uv.getX(i),uv.getY(i)];
+    const half=sign=>{
+      const p=[],n=[],t=[];
+      for(let i=0;i<idx.length;i+=3){
+        const face=[values(idx[i]),values(idx[i+1]),values(idx[i+2])],ring=[];
+        for(let j=0;j<3;j++){
+          const a=face[j],b=face[(j+1)%3],da=a[1]-seam,db=b[1]-seam;
+          if(sign*da>=0)ring.push(a);
+          if(da*db<0)ring.push(a.map((x,k)=>x+(b[k]-x)*da/(da-db)));
+        }
+        for(let j=2;j<ring.length;j++)for(const point of [ring[0],ring[j-1],ring[j]]){
+          p.push(point[0],point[1],point[2]);n.push(point[3],point[4],point[5]);t.push(point[6],point[7]);
+        }
+      }
+      const part=new THREE.BufferGeometry();
+      part.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+      part.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));
+      part.setAttribute('uv',new THREE.Float32BufferAttribute(t,2));
+      return part;
+    };
+    if(!chestParts)chestParts=[half(-1),half(1)];
+    src.geometry=chestParts[0];
+    const lid=new THREE.Group();lid.name='hinge';
+    lid.position.set(0,seam,-.222);src.add(lid);
+    const top=new THREE.Mesh(chestParts[1],src.material);
+    top.position.copy(lid.position).negate();lid.add(top);
+    const lining=new THREE.MeshStandardMaterial({color:0x34261b,roughness:.93});
+    const panel=(parent,x,y,z,width,height,depth)=>{
+      const part=new THREE.Mesh(new THREE.BoxGeometry(width,height,depth),lining);
+      part.position.set(x,y,z);parent.add(part);
+    };
+    panel(lid,0,.007,.222,.916,.012,.445);
+    panel(src,0,-.082,0,.91,.015,.444);
+    for(const s of [-1,1]){
+      panel(src,.45*s,-.015,0,.034,.124,.455);
+      panel(src,0,-.015,.216*s,.902,.124,.025);
+    }
+    src.material=src.material.clone();src.material.side=THREE.DoubleSide;
+  }
   function object(key,x,y,z,yaw=0,action){
     const o=new THREE.Group();o.name='expedition_'+key;o.position.set(x,y,z);o.rotation.y=yaw;
     scene.add(o);if(action)register(o,action);
-    models.attach(o,'ex_'+key,{castShadow:false});return o;
+    models.attach(o,'ex_'+key,{castShadow:false,onAttach:inst=>{
+      if(key==='car'||key==='bike')inst.name='bodywork';
+      if(key==='box')splitChest(inst);
+      if(['car','bike','tree','angel','mask'].includes(key))inst.traverse(part=>{
+        if(!part.isMesh)return;
+        const m=part.material=part.material.clone();
+        m.emissiveMap=m.map;m.emissive.setHex(key==='tree'?0x536780:0x919ea9);
+        m.emissiveIntensity=key==='angel'?.065:key==='mask'?.68:.38;
+        if(key==='car'||key==='bike'){m.metalness=.34;m.roughness=.48;}
+      });
+    }});return o;
   }
   function solid(x,z,width,depth){
     w.colliders.push({minX:x-width/2,maxX:x+width/2,minZ:z-depth/2,maxZ:z+depth/2,
@@ -103,20 +160,45 @@ function createExpedition(api){
   }
   function transport(id){
     const car=id==='car',x=5.65,z=9.75;
-    vehicle=object(id,x,-.04,z,-pi/2,'leave');
+    vehicle=object(id,x,.006,z,-pi/2,'leave');
     solid(x,z,car?2:.91,car?4.88:2.31);
     // Spill from the camp entrance catches the roof and engine, even once the headlights go dark.
     lamp(scene,4.37,2.85,9.32,0xbfd6eb,2.5,5.6);
-    const mat=new THREE.MeshBasicMaterial({color:0xffefc1});
-    for(const offset of car?[-.725,.725]:[0]){
-      const head=new THREE.Mesh(new THREE.SphereGeometry(car?.084:.074,14,10),mat);
-      head.position.set(car?-2.4:-.77,car?.561:.865,offset);
+    const flare=api.makeCanvasTex(128,128,c=>{
+      const glow=c.createRadialGradient(64,64,0,64,64,64);
+      for(const [offset,color] of [[0,'#fffdea'],[.066,'#fffbe2'],[.105,'#fff7dce9'],[.16,'#ffefbc75'],[.41,'#ffefbc22'],[1,'#ffefbc00']])
+        glow.addColorStop(offset,color);
+      c.fillStyle=glow;c.fillRect(0,0,128,128);
+    });
+    const mat=new THREE.SpriteMaterial({map:flare,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
+    for(const offset of car?[-.771,.771]:[0]){
+      const head=new THREE.Sprite(mat);
+      head.scale.setScalar(car?1.27:1.1);
+      head.position.set(car?-2.42:-.77,car?.702:.87,offset);
+      head.raycast=()=>{};
       vehicle.add(head);lights.push(head);
     }
     lights.push(lamp(vehicle,car?-2.65:-1.15,.76,0,0xffdca6,1.9,5.4));
-    arrival=api.rehearsal?0:2.4;
-    // A short coast into the parking bay, on a clear strip to the right of the entrance.
-    if(arrival)vehicle.position.z+=3.6;
+    arrival=api.rehearsal||matchMedia('(prefers-reduced-motion: reduce)').matches?0:2.15;
+    const shadow=new THREE.Mesh(new THREE.PlaneGeometry(car?5.89:2.78,car?2.86:1.19),new THREE.MeshBasicMaterial({
+      transparent:true,depthWrite:false,map:api.makeCanvasTex(128,128,ctx=>{
+        const shade=ctx.createRadialGradient(64,64,8,64,64,64);
+        shade.addColorStop(0,'#010203e8');shade.addColorStop(.7,'#010203b0');shade.addColorStop(1,'#01020300');
+        ctx.fillStyle=shade;ctx.fillRect(0,0,128,128);
+      })
+    }));
+    shadow.rotation.x=-pi/2;shadow.position.y=.006;vehicle.add(shadow);
+  }
+  // The camera moves around the already parked vehicle. Movement or looking around cuts directly to play.
+  function establishingShot(){
+    if(!arrival||!vehicle?.getObjectByName('bodywork')||!caseId)return null;
+    const portrait=api.camera.aspect<1;
+    const t=arrival/2.15;
+    establishing.aspect=api.camera.aspect;establishing.fov=portrait?62:44;
+    establishing.updateProjectionMatrix();
+    establishing.position.set(8.67+t*.92,1.31+t*.32,portrait?3.95:5.95);
+    establishing.lookAt(portrait?5.56:4.6,.81,9.68);
+    return establishing;
   }
   function pendant(){
     const o=new THREE.Group(),brass=new THREE.MeshStandardMaterial({color:0xcda463,metalness:.48,roughness:.42});
@@ -139,10 +221,10 @@ function createExpedition(api){
     if(portrait)register(portrait,'portrait');
     object('box',5.82,.028,-13.055,-.08,'box');
     solid(5.82,-13.055,.65,.34);
-    object('cell',5.98,.242,-12.921,.08,'cell').visible=false;
+    object('cell',5.98,.098,-13.012,.08,'cell').visible=false;
     const fragment=new THREE.Mesh(new THREE.PlaneGeometry(.19,.126),new THREE.MeshBasicMaterial({
       map:new THREE.TextureLoader().load('assets_data/investigation/case'+file.story+'.webp'),color:0xcab79e}));
-    fragment.position.set(-.081,.208,.024);fragment.rotation.set(-1.52,.01,-.21);
+    fragment.position.set(-.081,.078,.024);fragment.rotation.set(-pi/2,0,-.21);
     fragment.visible=false;fragment.name='fragment';objects.box.add(fragment);
     const angel=object('angel',-2.3,-.04,-16.74,-2.16,'angel');solid(-2.3,-16.74,.82,.74);
     lamp(angel,.3,2.14,1.36,0xa7c5fb,.78,4);
@@ -150,7 +232,7 @@ function createExpedition(api){
     for(const [x,z,scale,yaw] of [[-6.34,-19.38,1,.32],[10.85,-14.93,.84,1.7],[-12.11,-9.62,1.09,-.7]]){
       object('tree',x,-.13,z,yaw).scale.setScalar(scale);solid(x,z,.64*scale,.64*scale);
     }
-    spot=v(...[[-5.12,0,-18.35],[-7.76,0,-18.79],[-6.18,0,-20.95]][variation]);
+    spot=v(...[[-5.12,0,-18.35],[-7.76,0,-18.79],[-5.21,0,-20.95]][variation]);
     pendant();
     const soil=new THREE.Mesh(new THREE.CircleGeometry(.385,24),new THREE.MeshStandardMaterial({color:0x3e3129,roughness:.98}));
     soil.rotation.x=-pi/2;soil.position.copy(spot);soil.position.y=.012;soil.scale.x=1.21;
@@ -167,11 +249,11 @@ function createExpedition(api){
       quest.cell?'Включите металлоискатель со стеллажа штаба, чтобы вставить ячейку.':'Металлоискатель в штабе разряжен. Поищите ячейку в мастерской.'];
     return '<h3>Медальон · задний двор</h3>'+notes.map(n=>'<p class="ink">'+n+'</p>').join('');
   }
-  const label=k=>({portrait:'Прочесть надпись',box:quest.box?'Осмотреть фотографию':'Открыть ящик',cell:'Взять энергоячейку',
-    heal:treat?'Перевязка…':'Аптечка',angel:'Осмотреть ангела',dig:'Раскопать землю',locket:'Подобрать медальон',leave:'Завершить выезд'})[k];
+  const label=k=>({portrait:'Прочесть надпись',box:!quest.box?'Открыть ящик':quest.cell?'Осмотреть фотографию':'Взять энергоячейку',cell:'Взять энергоячейку',
+    heal:'Аптечка',angel:'Осмотреть ангела',dig:'Раскопать землю',locket:'Подобрать медальон',leave:'Завершить выезд'})[k];
   function equip(sl){
     sl.active=quest.powered;
-    toast(quest.cell?'Включите металлоискатель':'Нет питания. Найдите ячейку в мастерской.');
+    if(!quest.powered)toast(quest.cell?'Включите металлоискатель':'Нет питания. Найдите ячейку в мастерской.');
   }
   function power(sl){
     if(!quest.cell){toast('Нет питания. Проверьте ящик в мастерской.');return;}
@@ -201,7 +283,7 @@ function createExpedition(api){
     }
     return true;
   }
-  const messages={portrait:'«Она стояла спиной к дому. Ищи по её взгляду».',box:'На снимке ангел и сухое дерево. Заберите ячейку с крышки.',
+  const messages={portrait:'«Она стояла спиной к дому. Ищи по её взгляду».',box:'На снимке ангел и сухое дерево. Возьмите ячейку из ящика.',
     cell:'Энергоячейка в сумке. Включите металлоискатель.',powered:'Ячейка установлена. Ищите за особняком.',
     dug:'На цепочке что-то блестит. Подберите медальон.',locket:'Инициалы совпали с подписью на снимке.'};
   function sync(state){
@@ -212,6 +294,7 @@ function createExpedition(api){
     objects.box.getObjectByName('fragment').visible=quest.box;
     objects.cell.visible=quest.box&&!quest.cell;
     objects.locket.visible=quest.dug&&!quest.locket;
+    if(quest.dug)objects.dig.userData.action='locket';
     if(changes.includes('powered')){
       for(const slot of l.belt)if(slot.toolId==='detector')slot.active=true;
       api.rebuildViewmodel();
@@ -225,18 +308,17 @@ function createExpedition(api){
     api.reach();audio.click();
     if(action==='leave'){api.depart();return;}
     if(action==='heal'){
-      if(!api.haunt.wounded()){toast('Перевязка не требуется');return;}
-      if(!treat)treat=2.25;
+      if(!api.haunt.treatment())toast('Перевязка не требуется');
       return;
     }
-    if(action==='angel'){toast(quest.locket?'Теперь ангел смотрит на дом.':'Вдоль линии её взгляда земля просела.');return;}
+    if(action==='angel'){toast(quest.locket&&!turn?'Теперь ангел смотрит на дом.':'Вдоль линии её взгляда земля просела.');return;}
     if(action==='box'&&quest.box&&!quest.cell)action='cell';
-    if(quest[action]){toast(messages[action]);return;}
+    if(quest[action]){toast(action==='box'?'На снимке статуя у сухого дерева за особняком.':messages[action]);return;}
     api.emitAction({t:'survey',action});
   }
   function scan(dt){
     const slot=api.getActiveSlot();
-    if(!quest.dug)objects.dig.visible=false;
+    objects.dig.visible=quest.dug&&!quest.locket;
     if(slot?.toolId!=='detector'||quest.dug||!l.alive||l.cctvOpen||api.paused())return;
     if(!quest.powered||!slot.active){
       meter(!quest.cell?'Нужна ячейка · мастерская':!quest.powered?'Включите прибор · вставить ячейку':'Прибор выключен',0);
@@ -245,36 +327,35 @@ function createExpedition(api){
     const dist=Math.hypot(l.x-spot.x,l.z-spot.z);
     const outdoor=l.z<-13.65;
     const signal=outdoor?api.clamp(1-(dist-.92)/8.7,0,1):0;
-    const close=dist<1.8;
+    const close=outdoor&&dist<1.8;
     objects.dig.visible=close;
     meter(close?'Сигнал под ногами · смотрите вниз':signal?'Сигнал   '+Math.round(signal*100)+' %':'Поиск · задний двор',signal);
     pulse-=dt;
-    if(signal&&pulse<=0){audio.click();pulse=.104+.97*(1-signal)**1.55;}
+    if(signal&&pulse<=0){
+      if(audio.samples.has('uiClick'))audio.emfBeep(2+Math.round(signal*3));
+      else audio.click();
+      pulse=.104+.97*(1-signal)**1.55;
+    }
   }
   function tick(dt){
     display.hidden=true;
     if(!caseId||match.ended)return;
     timer+=dt;
+    if(quest.box){
+      const hinge=objects.box.getObjectByName('hinge');
+      if(hinge)hinge.rotation.x=Math.max(-1.68,hinge.rotation.x-dt*2.81);
+    }
     if(api.getActiveSlot()?.toolId==='detector'){
       const hand=api.hands();
       hand.position.z-=.148;hand.position.x+=.019;
     }
     if(arrival>0){
-      arrival=Math.max(0,arrival-dt);
-      vehicle.position.z=9.75+3.6*(arrival/2.4)**2;
+      if(Math.hypot(l.x,l.z-11.2)>.06||Math.abs(l.yaw)+Math.abs(l.pitch)>.09||l.crouch||api.paused()||l.cctvOpen)arrival=0;
+      else if(vehicle.getObjectByName('bodywork')||timer>1)arrival=Math.max(0,arrival-dt);
     }
-    for(const light of lights)light.visible=arrival>.21;
+    for(const light of lights)light.visible=arrival>.49;
     for(const item of w.vanRackItems)item.mesh.visible=w.vanSupply[item.toolId]!==0;
     scan(dt);
-    if(treat){
-      if(!l.alive||l.cctvOpen||!api.haunt.wounded()||Math.hypot(l.x-2.79,l.z-10.04)>2.7){treat=0;return;}
-      treat=Math.max(0,treat-dt);
-      const t=1-treat/2.25,move=Math.sin(t*pi);
-      meter('Перевязка',t);
-      const hands=api.hands();
-      hands.position.y-=move*.167;hands.position.x-=move*(.1+.072*Math.sin(t*pi*5));
-      if(!treat)api.haunt.treatment();
-    }
     if(turn){
       const dir=objects.angel.position.clone().sub(api.camera.position).normalize();
       if(dir.dot(api.camera.getWorldDirection(v()))<-.08){
@@ -297,6 +378,7 @@ function createExpedition(api){
   function finish(){
     display.hidden=true;caseId=null;
     if(!vehicle||!l.alive)return;
+    for(const light of lights)light.visible=true;
     const car=vehicle;
     const start=performance.now();
     function depart(now){
@@ -306,9 +388,9 @@ function createExpedition(api){
     }
     requestAnimationFrame(depart);
   }
-  const targets=()=>!caseId?[]:Object.values(objects).filter(o=>o.visible&&o.userData.action&&
+  const targets=()=>!caseId?[]:Object.values(objects).filter(o=>o.visible&&o.userData.action&&Math.abs(l.floorY-o.position.y)<2.15&&
     Math.hypot(o.position.x-l.x,o.position.z-l.z)<(o===vehicle?5.5:3.7)&&
     (o.userData.action!=='dig'||!quest.dug)&&!api.isSegmentBlocked(l.x,l.z,o.position.x,o.position.z,'sight',l.floorY));
   return {get avatar(){return pick.avatar;},get ride(){return pick.ride;},menu,pose,grip,racks,tripod,detector,
-    begin,reset,finish,targets,interact,advance,label,pack,sync,equip,power,tick,journal};
+    begin,reset,finish,establishingShot,targets,interact,advance,label,pack,sync,equip,power,tick,journal};
 }

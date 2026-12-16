@@ -49,6 +49,8 @@ function frame(name,x,y,z,yaw,pitch){
  mainLoop(now+=45)
  if(name)imgs[name]=r.domElement.toDataURL('image/jpeg',.9)
 }
+frame(null,0,0,11.2,0,0)
+const intro=a.expedition.establishingShot()
 frame(null,0,0,10,0,.1)
 
 const st=h.getStage(),actor=h.getActor(),go=(x,y,z,yaw=0,pitch=0)=>{
@@ -115,8 +117,10 @@ ok(!h.locked()&&!document.body.classList.contains('night-sleep')&&!actor.root.vi
 m.huntActive=false;reset()
 h.hurt(true);ok(st.wounded,'injury');go(2.17,0,10);h.tick(.04,0,0)
 ok(st.wounded,'heal requires interaction')
-a.expedition.interact('heal')
-for(let i=0;i<50;i++)a.expedition.tick(.05)
+go(1.68,0,10.04,-Math.PI/2,-.35)
+debug.checkLookInteract()
+ok(a.target()?.action==='heal','medkit button')
+a.triggerInteract()
 ok(!st.wounded,'medkit')
 reset();go(0,0,-1);h.spawn('stand',v(0,0,-2),5);m.ghostVisible=true;h.tick(.05,0,0)
 ok(!h.getEvent()&&!actor.root.visible,'one ghost')
@@ -150,6 +154,7 @@ for(const id of ['emf','spiritBox','thermometer','uv','camera','book','cctv','cr
 ok(true,'11 equipment grips')
 
 const exp=a.expedition
+ok(intro&&!exp.establishingShot(),'arrival and movement skip')
 ok(exp.avatar==='woman'&&exp.ride==='bike'&&a.mirrors.hunter.female,'selection and rig')
 ok(!!scene.getObjectByName('expedition_bike')&&!__MOD.cache.has('ex_car'),'only chosen transport')
 const remote=new a.TeammateAvatar('test','Co-op')
@@ -179,11 +184,14 @@ ok(!slot.active&&slot.toolId==='detector','no power without cell')
 ok(aim(5.82,-11.7,5.82,.14,-13.05)==='box','workshop ray')
 a.triggerInteract()
 ok(exp.pack().box,'box opened')
-ok(aim(5.82,-11.7,5.98,.31,-12.92)==='cell','cell ray')
+for(let i=0;i<15;i++)exp.tick(.05)
+ok(scene.getObjectByName('hinge').rotation.x<-1.62,'open lid')
+ok(aim(5.82,-11.7,5.98,.171,-13.012)==='cell','cell ray')
 a.triggerInteract();exp.power(slot)
 ok(exp.pack().powered&&slot.active,'detector running')
-const point=[[-5.12,-18.35],[-7.76,-18.79],[-6.18,-20.95]][Number(f.offer.num)%3]
-const [sx,sz]=point
+const sites=[[-5.12,-18.35],[-7.76,-18.79],[-5.21,-20.95]]
+for(const [x,z] of sites)ok(debug.canStandAt(x,z,0)&&debug.canStandAt(x,z+1.12,0),'clear approach '+x)
+const [sx,sz]=sites[Number(f.offer.num)%3]
 go(sx,0,sz+1.12);exp.tick(.05)
 ok(debug.canStandAt(sx,sz+1.12,0)&&aim(sx,sz+1.12,sx,.012,sz)==='dig','detector identifies the ground')
 a.triggerInteract()
@@ -191,6 +199,13 @@ ok(exp.pack().dug&&aim(sx,sz+1.12,sx,.042,sz)==='locket','pendant ray')
 a.triggerInteract()
 ok(f.checks.relic&&f.checks.name&&f.identity()===m.ghostName&&exp.pack().locket,'shared identity and reward')
 ok(!exp.advance('locket',m.players.get(net.myId),f.pack()),'no duplicate reward')
+ok(f.pack().survey.locket&&f.offer.jobs.includes('relic'),'shared case and contract')
+const cash=f.profile.cash
+const solved={correct:true,anyAlive:true,ghostName:m.ghostName,actualName:m.ghostType.name,ghostRoom:'Дом',actualEvidences:'',guessedName:m.ghostType.name}
+f.payout(solved)
+const paid=f.profile.cash
+f.payout(solved)
+ok(paid>=cash+210&&paid===f.profile.cash,'contract payout once')
 
 return result
 })

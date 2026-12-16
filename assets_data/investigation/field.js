@@ -89,7 +89,7 @@ function createFieldOffice(api) {
     if(brief){
       const o=offer;
       content.innerHTML='<div class="case-columns"><div>'+shot(o.story)+briefing(o)+'</div><div><h3>Условия контракта</h3>'+objectives(o)+
-        '<p>Начните с ключа на столике в прихожей и удостоверения в гостиной. Сопоставьте документы в кабинете. Для выплаты вернитесь живыми с верной версией или изгоните призрака.</p>'+
+        '<p>Начните с ключа на столике в прихожей и удостоверения в гостиной. Сопоставьте документы в кабинете или возьмите металлоискатель в штабе и найдите ячейку в мастерской. Для выплаты вернитесь живыми с верной версией или изгоните призрака.</p>'+
         '<button id="case-accept" class="action-solid">'+(o.multi?'К команде':'Взять дело')+'</button></div></div>';
       $('case-accept').onclick=()=>{panel.classList.add('hidden');if(!o.multi)startSolo();};
     }else if(tab==='shop'){

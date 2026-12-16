@@ -14506,8 +14506,15 @@
           worldState.vanCctvMat.uniforms.uHasSignal.value = worldState.placedCameras.length > 0 ? 1.0 : 0.0;
         }
       }
-      MansionMirrors.render(now);
-      ultraPipeline.render(dt, now, camera);
+      const arrival=field.active&&expedition.establishingShot();
+      if(arrival){
+        const shown=viewmodelPivot.visible;viewmodelPivot.visible=false;
+        try{ultraPipeline.render(dt,now,arrival);}
+        finally{viewmodelPivot.visible=shown;}
+      }else{
+        MansionMirrors.render(now);
+        ultraPipeline.render(dt, now, camera);
+      }
       field.afterRender();
     }
     ScareDirector.render(now);
