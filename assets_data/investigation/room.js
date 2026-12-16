@@ -5,16 +5,20 @@ function createMansionDetails(api) {
   const voiceSets={}, last={}, playing=new Set();
   let voice,lineOut,water, voiceUntil=0, nextLine=0, nextSigh=0;
   async function loadVoices(){
+    if(!audio.ctx)return;
     try{
       const folder='assets_data/investigation/';
       const config=await (await fetch(folder+'voices.json',{cache:'no-cache'})).json();
       await Promise.all(Object.entries(config).map(async ([group,files])=>{
-        voiceSets[group]=[];
-        await Promise.all(files.map(async file=>{
-          const key='dialogue/'+file;
-          await audio.loadSample(key,folder+file);
-          if(audio.samples.has(key))voiceSets[group].push(key);
+        const keys=await Promise.all(files.map(async file=>{
+          const master=file.replace('voice/','voice/processed/');
+          const key='master/'+file,raw='dialogue/'+file;
+          await audio.loadSample(key,folder+master);
+          if(audio.samples.has(key))return key;
+          await audio.loadSample(raw,folder+file);
+          return audio.samples.has(raw)?raw:null;
         }));
+        voiceSets[group]=keys.filter(Boolean);
       }));
     }catch(err){console.warn('Не удалось прочитать список реплик',err);}
   }
@@ -79,27 +83,28 @@ function createMansionDetails(api) {
       audio.playSample('womanCry',{sliceDur:1.28,vol:.74,pitch:.82,dest});
     audio.playSample('breakerBoom',{useStart:true,sliceDur:.68,vol:.48,pitch:.67,filterFreq:143,dest});
   }
-  function playVoice(group,pos){
+  function playVoice(group,pos,waking=false){
     const clips=voiceSets[group],ctx=audio.ctx;if(!ctx||!clips?.length)return false;
     if(group!=='breath'&&!api.getRoomAt(l.x,l.z,l.floorY).inside)return false;
     const breath=group==='breath', urgent=group==='sleep'||group==='caught'||group==='hunt';
-    if(ctx.currentTime<voiceUntil&&!urgent)return true;
-    if(breath&&ctx.currentTime<nextSigh)return true;
+    if(ctx.currentTime<voiceUntil&&!urgent&&!waking)return true;
+    if(breath&&ctx.currentTime<nextSigh&&!waking)return true;
     const key=pick(clips.length>1?clips.filter(k=>k!==last[group]):clips);
     last[group]=key;
     if(voice&&!breath)cancelLine();
     const src=track(ctx.createBufferSource()),radio=group==='radio';
     if(!breath)voice=src;
     src.buffer=audio.samples.get(key).buf;
-    src.playbackRate.value=breath?range(.97,1.04):range(.89,.98);
-    if(!breath)voiceUntil=ctx.currentTime+src.buffer.duration/src.playbackRate.value+.4;
+    const mastered=key.startsWith('master/');
+    src.playbackRate.value=group==='sleep'?1.024:waking?1.12:breath?range(.97,1.04):mastered?range(.96,1.01):range(.89,.98);
+    if(!breath)voiceUntil=ctx.currentTime+src.buffer.duration/src.playbackRate.value+(mastered?-1.3:.4);
     else nextSigh=ctx.currentTime+range(5,9);
-    const out=audio.createSpatialEmitter(pos,{refDist:1.45,rolloff:1.5,reverb:breath?.27:radio?.65:.94,cleanupMs:3600+src.buffer.duration*1460});
+    const out=audio.createSpatialEmitter(waking?null:pos,{refDist:1.45,rolloff:1.5,reverb:breath?.17:mastered?.32:.94,cleanupMs:3600+src.buffer.duration*1460});
     const filter=ctx.createBiquadFilter(),delay=ctx.createDelay(),wet=ctx.createGain();
-    filter.type=radio?'bandpass':'lowpass';filter.frequency.value=radio?1660:3650;filter.Q.value=.64;
+    filter.type=radio?'bandpass':'lowpass';filter.frequency.value=radio?1660:mastered?8650:3650;filter.Q.value=.64;
     if(!breath)lineOut=out;
-    out.gain.value=breath?.14:radio?.52:urgent||group==="turn"?.27:.39;delay.delayTime.value=range(.111,.167);wet.gain.value=.15;
-    if(!breath&&!radio)frost(src,out,pos.distanceTo?.(api.camera.position)>1.7);
+    out.gain.value=waking?.47:breath?.22:radio?.69:urgent?.58:.62;delay.delayTime.value=range(.111,.167);wet.gain.value=mastered?.038:.15;
+    if(!mastered&&!breath&&!radio)frost(src,out,pos?.distanceTo?.(api.camera.position)>1.7);
     src.connect(filter);filter.connect(out);filter.connect(delay);delay.connect(wet);wet.connect(out);src.start();
     return true;
   }

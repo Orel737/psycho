@@ -338,10 +338,13 @@ function createHaunting(api){
       .24*Math.sin(move*Math.PI)*intensity(),'YXZ');
     const q=e.p.clone().addScaledVector(e.dir,.22);q.y+=.61;
     place(q,e.yaw+Math.PI,'sleep',unit(t*3),e);
-    if(t>.55&&!e.said){e.said=true;api.kit.voice('sleep',base);}
+    if(t>.06&&!e.said)e.said=api.kit.voice('sleep',base);
     document.body.classList.toggle('night-sleep',t>=1.38&&t<4.38);
     if(t>1.85)actor.root.visible=false;
-    if(t>=4.38&&!e.awake){e.awake=true;behind();stage.breath=4;}
+    if(t>=4.38&&!e.awake){
+      e.awake=true;stage.breath=4;
+      if(!api.kit.voice('breath',base,true))behind();
+    }
     if(t>5.26){stop();rest();}
   }
   function play(dt,moving){
