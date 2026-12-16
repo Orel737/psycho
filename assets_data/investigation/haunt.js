@@ -75,7 +75,16 @@ function createHaunting(api){
       body.traverse(o=>{if(!o.isMesh)return;o.visible=o.isSkinnedMesh;o.frustumCulled=false;
         o.material.transparent=true;o.material.roughness=.96;o.material.emissive.setHex(0x151e22);o.material.emissiveIntensity=.59;});
       root.visible=false;root.add(body);scene.add(root);
-      skin.material.emissiveMap=skin.material.map;skin.material.needsUpdate=true;
+      skin.material.emissiveMap=skin.material.map;
+      // Cool grazing light on the silhouette only. Light in the room stays unchanged.
+      skin.material.onBeforeCompile=shader=>{
+        shader.fragmentShader=shader.fragmentShader.replace('#include <output_fragment>',`
+          float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
+          outgoingLight += vec3(0.028, 0.044, 0.062) * rim * (0.31 + sqrt(diffuseColor.rgb));
+          #include <output_fragment>
+        `);
+      };
+      skin.material.needsUpdate=true;
       actor={root,body,bones,skin,hood:url.includes('void'),pose:PresenceMotion.sampler(gltf)};
     }).catch(e=>console.warn('Watcher unavailable',e));
   }
@@ -120,7 +129,7 @@ function createHaunting(api){
     skin.material.opacity=unit(opacity);
     skin.material.color.setHex(attack?0xe2d3cd:0xc5b3a7);
     skin.material.emissive.setHex(mode==='window'?0x7189aa:attack?0xc7d5e4:0x506174);
-    skin.material.emissiveIntensity=mode==='window'?.45:attack?.72:.43;
+    skin.material.emissiveIntensity=mode==='window'?.46:attack?.72:mode==='sleep'?.86:.54;
     if(mode==='seated'){
       pose('SeatTurn',e.react==null?.08*Math.sin(t*2)**2:t-e.react);
       body.position.set(0,e.seatHeight-.58,.09);
@@ -136,11 +145,18 @@ function createHaunting(api){
     else if(mode==='face')pose('ScreamAttack',.18+Math.max(0,t-e.strike));
     else if(mode==='sleep')pose('Overhead',t);
     else pose('Idle',time*.75,true);
-    if(e?.mode==='stand'&&mode==='stand'&&e.react!=null){
-      actor.bones.Head.rotateZ(-.32*ease((t-e.react)*2));
-      actor.bones.Neck.rotateY(.22*ease((t-e.react)*2));
+    if(e?.mode===mode&&['stand','peek','seated','ceiling'].includes(mode)&&e.react!=null){
+      const u=ease((t-e.react-(mode==='seated'?.55:0))/(mode==='seated'?.68:.31));
+      const head=actor.bones.Head;
+      const desired=new THREE.Quaternion().setFromEuler(new THREE.Euler(
+        mode==='ceiling'?.31:mode==='seated'?-.19:0,lookAt(p),mode==='ceiling'?Math.PI:-.21,'YXZ'));
+      const localAim=head.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(desired);
+      head.quaternion.slerp(localAim,(mode==='peek'?.56:mode==='ceiling'?.38:.84)*u);
     }
-    if(mode==='window')body.position.y=-.02-.43*ease((t-(e.react??Infinity))/.4);
+    if(mode==='window'){
+      const retreat=ease((t-(e.react??Infinity))/.4);
+      body.position.set(-.24*retreat,-.02-.25*retreat,-.68*retreat);
+    }
     root.updateMatrixWorld(true);
   }
   function lookAt(p){return Math.atan2(l.x-p.x,l.z-p.z);}
@@ -276,9 +292,15 @@ function createHaunting(api){
     }
     const q=p.clone();
     if(mode==='peek')q.lerp(e.goal,ease(t/1.2));
+    if(e.stepTo)q.lerp(e.stepTo,ease((t-e.react)/.47));
     if(mode==='ceiling'&&e.react!=null)q.addScaledVector(e.escape,ease((t-e.react)/.72)*.77);
     const alpha=unit(t*4)*unit((e.duration-t)/(e.fade||.21));
     place(q,e.yaw,mode,alpha,e);
+    if(e.fade&&!e.traces&&t>e.duration-e.fade&&mode!=='window'){
+      e.traces=true;
+      const center=actor.bones.Spine2.getWorldPosition(vec());
+      for(let i=0;i<4;i++)api.smoke(center,{color:0x495968,opacity:.16,startScale:.19,endScale:.63,life:.46+i*.07,vy:.25});
+    }
     const head=actor.bones.Head.getWorldPosition(vec()),chest=actor.bones.Spine2.getWorldPosition(vec());
     const dot=Math.max(sight(head,0),sight(chest,0));
     const visible=mode==='window'||exposed(head)||exposed(chest);
@@ -301,7 +323,11 @@ function createHaunting(api){
       e.run=actor.pose.rush?.(Math.max(.48,dist(p)-.78));
       api.kit.duck(.15);return;
     }
-    const hold=mode==='seated'?1.64:mode==='ceiling'?.68:mode==='window'?.37:roll<.45&&roll>=.15?.63:0;
+    let hold=mode==='seated'?1.64:mode==='ceiling'?.68:mode==='window'?.37:roll<.45&&roll>=.15?.63:0;
+    if(mode==='stand'&&hold&&l.flashOn&&dist(p)>2.35){
+      const goal=p.clone().lerp(toward(0),.42/dist(p));
+      if(clear(goal)&&pathClear(goal)){e.stepTo=goal;hold=.96;}
+    }
     e.fade=range(.12,.22);e.duration=t+hold+e.fade;
   }
   function underBed(e,room,dt){
@@ -311,13 +337,13 @@ function createHaunting(api){
     props.root.position.copy(p);props.root.rotation.y=e.yaw;
     const elapsed=Math.max(0,t-.24);
     props.seek(elapsed);
-    if(elapsed>1&&!e.rolled){e.rolled=true;noise('woodStep',p,.34,1.54,.22);}
+    if(elapsed>1&&!e.rolled){e.rolled=true;stage.oddity=true;noise('woodStep',p,.34,1.54,.22);}
     if(elapsed>2.8&&!e.scrape){e.scrape=true;noise('nailScrape',p,.29,.8,.77);}
     if(!e.strike){
       const looking=l.crouch&&l.pitch<-.17&&sight(p,.12)>.78&&dist(p)<2.85&&exposed(p);
       e.inspect=elapsed>3.94&&looking?(e.inspect||0)+dt:0;
       if(e.inspect>1.48&&!e.duck){api.kit.duck(.32);e.duck=true;}
-      if(e.inspect>=1.8){e.strike=t;e.duration=t+1;rest();}
+      if(e.inspect>=1.8){e.strike=t;e.duration=t+1;stage.encounter=true;rest();}
       return;
     }
     const u=(t-e.strike)/.34;
@@ -337,7 +363,8 @@ function createHaunting(api){
     cam.rotation.set(e.pitch+(1.28-e.pitch)*move,e.from+Math.atan2(Math.sin(yaw-e.from),Math.cos(yaw-e.from))*move,
       .24*Math.sin(move*Math.PI)*intensity(),'YXZ');
     const q=e.p.clone().addScaledVector(e.dir,.22);q.y+=.61;
-    place(q,e.yaw+Math.PI,'sleep',unit(t*3),e);
+    // Keep the veil out of the camera until the fall has cleared the bed rail.
+    if(t>.69)place(q,e.yaw+Math.PI,'sleep',ease((t-.69)/.16),e);
     if(t>.06&&!e.said)e.said=api.kit.voice('sleep',base);
     document.body.classList.toggle('night-sleep',t>=1.38&&t<4.38);
     if(t>1.85)actor.root.visible=false;
@@ -438,7 +465,9 @@ function createHaunting(api){
     if(room.id==='dining'&&prior!=='table'&&Math.random()<.33){spawn('table',vec(-6.65,0,-7.1),5.6);return;}
     if(p&&prior!=='ceiling'&&Math.random()<.29){
       const escape=p.clone().sub(toward(0)).normalize();
-      if(Math.abs(p.x)>1.55&&clear(p.clone().addScaledVector(escape,.88))&&
+      if(room.id!=='foyer'&&Math.abs(p.x)>1.55&&getRoomAt(p.x,p.z,p.y).id===room.id&&
+        p.x>room.minX+.5&&p.x<room.maxX-.5&&p.z>room.minZ+.64&&p.z<room.maxZ-.64&&
+        clear(p.clone().addScaledVector(escape,.88))&&
         !w.glbProps.some(o=>/chandelier/i.test(o.userData.asset)&&Math.hypot(o.position.x-p.x,o.position.z-p.z)<1.54)){
         spawn('ceiling',p,6.25,{escape});return;
       }
@@ -462,7 +491,7 @@ function createHaunting(api){
     if(stage.bedDone||!actor||!stage.props)return false;
     const b=bedspots.find(b=>b.room===room.id);
     if(!bed&&stage.story==='bed'&&(room.id==='upper_hall'||b)){
-      bed=b||bedspots.slice().sort((a,b)=>dist(a)-dist(b))[0];stage.cry=0;
+      bed=b||bedspots.slice().sort((a,b)=>dist(a)-dist(b))[0];stage.cry=0;stage.listenUntil=time+14;
     }
     if(bed){
       // Follow the first bedroom the player actually explores. Never roll the
@@ -474,13 +503,13 @@ function createHaunting(api){
         bed=null;stage.bedDone=true;api.kit.cancelLine();
         return spawn('bed',vec(b.x,3.25,b.z),24,bedData(b));
       }
-      if(time>stage.cry&&room.id==='upper_hall'&&audio.ctx){
+      if(time>stage.cry&&room.id==='upper_hall'&&time<stage.listenUntil&&audio.ctx){
         const dest=audio.createSpatialEmitter(vec(bed.x,3.54,bed.z),{refDist:3,cleanupMs:4800,reverb:.7});
         stage.cryNode=audio.ctx.createGain();stage.cryNode.connect(dest);
         audio.playSample('childCry',{dest:stage.cryNode,vol:.44,sliceDur:3.8,pitch:.87});
         stage.cry=time+8;
       }
-      return room.id==='upper_hall';
+      return room.id==='upper_hall'&&time<stage.listenUntil;
     }
     if(stage.story==='sleep'&&b&&stage.usedBedroom!==b.room&&dist(b)<1.65&&dist(b)>.31&&
        (l.x-b.x)*b.dx+(l.z-b.z)*b.dz>.24&&sight(vec(b.x,3.25,b.z),.6)>.38&&api.kit.ready('sleep')){

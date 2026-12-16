@@ -77,8 +77,8 @@ function createRehearsal(api){
       door.pivot.rotation.y=door.angle*door.swing;door.collider.active=false;
       if(!doorPeek()){report('Проём не виден. Нажмите R для повтора.');return;}
     }else if(chosen===5){
-      move(-1.75,0,-1.68,0,.3);
-      spawn('ceiling',v(-1.75,0,-4.66),9,{escape:v(0,0,-1)});
+      move(-1.62,3.25,-2.04,0,.24);
+      spawn('ceiling',v(-1.62,3.25,-4.76),9,{escape:v(0,0,-1)});
     }else if(chosen===6){
       move(0,0,7.94,0,.34);
       if(!windowWatch()){report('Верхнее окно недоступно');return;}

@@ -15145,7 +15145,7 @@
       state.devices[i]=!d.open;
       broadcastWorldEvent({t:'caseSync',state});
     },
-    slab:makeExtrudedSlab,floor:getFloorBaseY,models:ModularArchLoader,tex:()=>TEX,ghostRig:GhostRigSystem};
+    slab:makeExtrudedSlab,floor:getFloorBaseY,models:ModularArchLoader,tex:()=>TEX,ghostRig:GhostRigSystem,smoke:spawnGhostSmoke};
   for(const id of ['scare-audio','scare-motion']){
     const input=$(id),key='mansion.'+id;
     input.value=localStorage.getItem(key)??input.defaultValue;
