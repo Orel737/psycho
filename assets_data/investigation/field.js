@@ -41,7 +41,7 @@ function createFieldOffice(api) {
   const level=()=>1+Math.floor(profile.xp/350);
   const rank=()=>ranks[Math.min(ranks.length-1,Math.floor((level()-1)/3))];
   function save(){
-    try { localStorage.setItem(storeKey, JSON.stringify(profile)); }
+    try { if(!api.rehearsal)localStorage.setItem(storeKey, JSON.stringify(profile)); }
     catch { showToast('Профиль доступен только до закрытия игры',true); }
     $('career-summary').textContent=rank()+'  ·  Ур. '+level()+'  /  $'+profile.cash;
   }

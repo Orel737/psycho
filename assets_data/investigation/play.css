@@ -124,3 +124,21 @@ body.night-sleep::after{background:#020304;z-index:150}
 body.field-injury::before{background:radial-gradient(ellipse,transparent 47%,#720c0c88 98%);animation:injury-pulse 2s ease-in-out infinite alternate}
 @keyframes injury-pulse{to{opacity:.54}}
 @media(prefers-reduced-motion:reduce){body.field-injury::before{animation:none}}
+#rehearsal{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#080e13eb;color:#e2e6e3;font:14px/1.4 Arial,sans-serif;text-align:center;pointer-events:auto;padding:14px;overflow:auto}
+#rehearsal small{letter-spacing:.2em;color:#96a8af}
+#rehearsal h2{font:300 clamp(28px,5vw,52px)/1.1 Arial,sans-serif;letter-spacing:.04em;margin:0}
+#rehearsal p{margin:0;color:#b6c4c9}
+#rehearsal nav{display:grid;grid-template-columns:repeat(2,1fr);width:min(460px,94vw);gap:5px}
+#rehearsal button{font:inherit;color:inherit;background:#192228cc;padding:10px 14px;border:1px solid #afcbd330;border-radius:2px;text-align:left;cursor:pointer}
+#rehearsal button:hover,#rehearsal [aria-pressed="true"]{background:#475956d9;border-color:#9eb9bc}
+#rehearsal a{color:#b5cccf}
+#rehearsal.live{inset:auto auto 2.8vh 1vw;max-width:24vw;padding:9px;gap:5px;font-size:12px;background:#090f13c9;align-items:stretch;text-align:left}
+#rehearsal.live :is(h2,p,small){display:none}
+#rehearsal.live nav{gap:2px;width:auto;grid-template-columns:1fr}
+#rehearsal.live button{padding:4px 8px}
+#rehearsal.live output{max-width:165px;color:#dfeae6}
+@media(max-height:575px),(max-width:630px){
+  #rehearsal{gap:6px;font-size:12px}
+  #rehearsal.live{top:48px;bottom:auto;max-width:150px;font-size:10px;padding:4px}
+  #rehearsal.live button{padding:2px 5px}
+}

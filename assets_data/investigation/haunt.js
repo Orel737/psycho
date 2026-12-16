@@ -61,7 +61,7 @@ function createHaunting(api){
     spots.length=prints.length=curtains.length=0;
     stage.steps=null;stage.cryNode=null;stage.startle=false;stage.nextPhrase=0;stage.warned=false;stage.visits=new Set();stage.previousRooms=new Map();stage.spread=45;stage.mirrorNext=0;stage.storm=range(15,29);stage.flash=0;stage.feed=0;stage.sawHouse=false;
     initWeather();initProps();
-    Object.assign(stage,{inside:0,rooms:new Set(),encounter:false,oddity:false,lastPeak:'',bedDone:false,story:pick(['bed','sleep','bed','sleep','none']),peakAt:range(120,180),
+    Object.assign(stage,{inside:0,rooms:new Set(),encounter:false,oddity:false,lastPeak:'',bedDone:false,story:'bed',usedBedroom:null,peakAt:range(120,180),
       stagger:0,breath:0,wounded:false,hit:false,nextGasp:0,teamTime:0,teamRooms:new Set(),nextDoor:0,props:null,doorPass:new Map(),nextSoft:range(10,19),softCount:0});
     PresenceMotion.bedside().then(g=>{if(token===sceneId){stage.props=g;scene.add(g.root);}}).catch(err=>console.warn('Bedside',err));
     const url=api.ghostRig.getDesiredVariantUrl();
@@ -170,6 +170,14 @@ function createHaunting(api){
     if(event?.mode==='bed'&&stage.props){
       stage.props.hand.visible=false;
       stage.props.root.visible=!!event.rolled;
+      if(!api.rehearsal){
+        // Interrupted before the ball comes out? Leave a later bedroom eligible.
+        stage.bedDone=false;
+        if(event.rolled){
+          stage.usedBedroom=event.room;stage.story='sleep';
+          if(!event.strike)rest();
+        }
+      }
     }
     event=null;if(actor)actor.root.visible=false;
     if(eye)eye.visible=false;
@@ -286,7 +294,8 @@ function createHaunting(api){
     if(e.gaze<(camera?.25:l.flashOn?.32:.43))return;
     e.react=t;
     const roll=Math.random();
-    if((mode==='stand'||mode==='peek')&&roll<.15&&major()&&stage.lastPeak!==mode&&dist(q)>1.55&&pathClear(mode==='peek'?e.entry:q)){
+    const charge=e.forceRush||(roll<.15&&major()&&stage.lastPeak!==mode);
+    if((mode==='stand'||mode==='peek')&&charge&&dist(q)>1.55&&pathClear(mode==='peek'?e.entry:q)){
       e.outcome='rush';p.copy(mode==='peek'?e.entry:q);e.duration=t+1.3;
       e.travel=clamp(.34+dist(p)*.084,.48,.89);
       e.run=actor.pose.rush?.(Math.max(.48,dist(p)-.78));
@@ -448,13 +457,18 @@ function createHaunting(api){
   }
   function bedroom(room){
     if(stage.bedDone||!actor||!stage.props)return false;
-    if(room.id==='upper_hall'&&!bed&&stage.story==='bed'){
-      bed=pick(bedspots);stage.cry=0;
+    const b=bedspots.find(b=>b.room===room.id);
+    if(!bed&&stage.story==='bed'&&(room.id==='upper_hall'||b)){
+      bed=b||bedspots.slice().sort((a,b)=>dist(a)-dist(b))[0];stage.cry=0;
     }
     if(bed){
-      if(room.id===bed.room){
+      // Follow the first bedroom the player actually explores. Never roll the
+      // ball while the bed is behind a wall or the player is facing away.
+      if(b){
         cancelCry();
-        const b=bed;bed=null;stage.bedDone=true;api.kit.cancelLine();
+        const edge=vec(b.x,3.25,b.z);
+        if(sight(edge,.38)<.54||!exposed(edge)||dist(edge)>4.8)return true;
+        bed=null;stage.bedDone=true;api.kit.cancelLine();
         return spawn('bed',vec(b.x,3.25,b.z),24,bedData(b));
       }
       if(time>stage.cry&&room.id==='upper_hall'&&audio.ctx){
@@ -465,14 +479,21 @@ function createHaunting(api){
       }
       return room.id==='upper_hall';
     }
-    const b=bedspots.find(b=>b.room===room.id);
-    if(stage.story==='sleep'&&b&&dist(b)<1.45&&dist(b)>.31&&
+    if(stage.story==='sleep'&&b&&stage.usedBedroom!==b.room&&dist(b)<1.65&&dist(b)>.31&&
        (l.x-b.x)*b.dx+(l.z-b.z)*b.dz>.24&&sight(vec(b.x,3.25,b.z),.6)>.38&&api.kit.ready('sleep')){
       stage.bedDone=true;dent(['master_bed','guest_bed','kids_room'].indexOf(room.id));
       rest();
       return spawn('sleep',vec(b.x,3.25,b.z),5.48,{...bedData(b),pitch:l.pitch,from:l.yaw,eye:cam.position.clone()});
     }
     return false;
+  }
+  function windowWatch(){
+    const front=w.glassPanes.filter(g=>g.pos.y>3&&g.pos.z>-2).sort((a,b)=>a.pos.x-b.pos.x);
+    const pane=front[1];if(!pane||pane.broken)return false;
+    stage.upperWindow=pane;windowSeen=true;
+    const p=pane.pos.clone().add(vec(-.16,-1.14,-.29));
+    stage.backlight.position.copy(pane.pos).add(vec(-.12,.2,-.78));
+    return spawn('window',p,7,{yaw:lookAt(p)});
   }
   function director(dt,moving,room){
     const group=[...m.players].filter(([id,p])=>id!==net.myId&&p.alive&&net.peersMeta.has(id));
@@ -496,14 +517,13 @@ function createHaunting(api){
     }
     hidden=0;
     if(!windowSeen&&!stage.sawHouse&&!room.inside&&l.z>5.4&&l.z<8.72&&actor&&Math.cos(l.yaw)>.38){
-      const front=w.glassPanes.filter(g=>g.pos.y>3&&g.pos.z>-2).sort((a,b)=>a.pos.x-b.pos.x);
-      const pane=front[1];if(!pane||pane.broken)return;
-      stage.upperWindow=pane;windowSeen=true;
-      const p=pane.pos.clone().add(vec(-.16,-1.2,-.29));
-      stage.backlight.position.copy(pane.pos).add(vec(-.12,.2,-.78));
-      spawn('window',p,7,{yaw:lookAt(p)});return;
+      windowWatch();return;
     }
-    if(!room.inside||time<quietEnd||glass||m.ghostVisible||!observers()||!actor)return;
+    if(!room.inside||time<quietEnd||glass||m.ghostVisible||!actor)return;
+    // A voluntary investigation under the bed is its own escalation. Do not
+    // require a random earlier sighting or a specific ghost type to unlock it.
+    if(stage.inside>=35&&stage.story==='bed'&&bedroom(room))return;
+    if(!observers())return;
     if(major()){
       if(room.id==='kitchen'&&!stage.hit&&time-arrival>1.25&&time-arrival<2&&!stage.visits.has('incident')){
         stage.visits.add('incident');
@@ -512,7 +532,7 @@ function createHaunting(api){
           hurt(true);rest();stage.lastPeak='injury';return;
         }
       }
-      if(bedroom(room))return;
+      if(stage.story==='sleep'&&bedroom(room))return;
       if(stage.startle&&time-arrival>.38&&time-arrival<1.9){
         stage.startle=false;
         if(!l.flashOn&&!w.roomLights.get(room.id)?.on&&stage.lastPeak!=='face'){
@@ -1007,6 +1027,11 @@ function createHaunting(api){
   function tick(dt,now,len){
     if(!active||m.ended)return;
     time+=dt;const room=getRoomAt(l.x,l.z);
+    if(api.rehearsal&&net.isSolo){
+      api.rehearsal.run({actor,stage,bedspots,bedData,spawn,interrupt,doorPeek,windowWatch,pathClear});
+      if(!api.paused()&&!document.hidden&&event)play(dt,len>.04);
+      return;
+    }
     if(!net.micEnabled||!$('voice-repeat').checked)echo='';
     if(l.alive&&!l.cctvOpen&&!api.paused()){
       if(room.inside){stage.sawHouse=true;stage.inside+=dt;stage.rooms.add(room.id);}

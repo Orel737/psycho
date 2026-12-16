@@ -776,6 +776,7 @@
 <script src="assets_data/investigation/camp.js"></script>
 <script src="assets_data/investigation/room.js"></script>
 <script src="assets_data/investigation/motion.js"></script>
+<script src="assets_data/investigation/rehearsal.js"></script>
 <script src="assets_data/investigation/haunt.js"></script>
 <script>
 (() => {
@@ -11682,6 +11683,7 @@
 
   function stepHostAI(dt) {
     if (!match.started || match.ended) return;
+    if(services.rehearsal && net.isSolo && field.active)return;
     if (field.active && !match.banished && match.entryDelay>0 && !match.huntActive) {
       if ([...match.players.values()].some(p=>p.alive && getRoomAt(p.x,p.z,p.y).inside)) match.entryDelay-=dt;
       return;
@@ -15142,6 +15144,9 @@
     $('reset-settings').addEventListener('click',()=>{input.value=input.defaultValue;localStorage.removeItem(key);});
   }
   const kit=services.kit=createMansionDetails(services);
+  if(['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&new URLSearchParams(location.search).get('rehearsal')==='1'){
+    services.rehearsal=createRehearsal(services);
+  }
   const hud=installMansionHUD(services);
   const field=createFieldOffice(services);
   const haunt=createHaunting(services);
