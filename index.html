@@ -4785,9 +4785,9 @@
     _clonePoseSpec(s) {
       return {
         rPos: [...s.rPos], rRot: [...s.rRot],
-        rCurls: { t1: s.rCurls.t1, t2: s.rCurls.t2, f: [...s.rCurls.f] },
+        rCurls: { ...s.rCurls, f: [...s.rCurls.f] },
         lPos: [...s.lPos], lRot: [...s.lRot],
-        lCurls: { t1: s.lCurls.t1, t2: s.lCurls.t2, f: [...s.lCurls.f] },
+        lCurls: { ...s.lCurls, f: [...s.lCurls.f] },
         breatheY: s.breatheY != null ? s.breatheY : 0.004
       };
     },
@@ -5478,13 +5478,17 @@
         forearm: ik.lowerQuat,
         wrist: wristLocalQ,
         thumb: [
-          new THREE.Quaternion().setFromEuler(new THREE.Euler(curls.t1, side * 0.20, -side * 0.26)),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(curls.t1, side * (curls.opposition ?? 0.20), side * (curls.spread ?? -0.26))),
           qX(curls.t2 * 1.05)
         ],
         index: qFinger(curls.f[0], curls.f[0] * 1.15, curls.f[0] * 0.85, -side * 0.04),
         middle: qFinger(curls.f[1], curls.f[1] * 1.15, curls.f[1] * 0.85, 0),
         ring: qFinger(curls.f[2], curls.f[2] * 1.15, curls.f[2] * 0.85, side * 0.03),
-        pinky: qFinger(curls.f[3], curls.f[3] * 1.15, curls.f[3] * 0.85, side * 0.06)
+        // The imported pinky is already bent. Rotate at the base to avoid folding its short distal links twice.
+        pinky: curls.little ? [
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(curls.little[0],side*curls.little[1],side*curls.little[2])),
+          qX(-.018),qX(-.012)
+        ] : qFinger(curls.f[3], curls.f[3] * 1.15, curls.f[3] * 0.85, side * 0.06)
       };
     },
 
@@ -5699,11 +5703,11 @@
     setMapGrips(map){
       if(this.gripMap===map)return;
       this.gripMap=map;
-      FieldGloves.fit(this);
+      FieldHands.fit(this);
       const house=map==='mansion',copy=data=>JSON.parse(JSON.stringify(data));
       const mounts=this.defaultToolMounts=copy(this.originalGrips.mounts);
       const poses=this.defaultPoseSpecs=copy(this.originalGrips.poses);
-      if(house)kit.fitHands(mounts,poses);
+      if(house){kit.fitHands(mounts,poses);FieldHands.calibrate(mounts,poses);}
       this.poseSpecs=copy(poses);this.toolMounts=copy(mounts);
       for(const [id,m] of Object.entries(mounts)){
         const obj=this.toolObjects[id];if(!obj)continue;
@@ -5753,7 +5757,7 @@
             if (!armSide || !skData) return;
             let topObj = skData.mesh;
             while (topObj.parent && topObj.parent !== sceneObj) topObj = topObj.parent;
-            if(sfx==='R')this.fieldArm=topObj;
+            armSide.model=topObj;
             armSide.wrapper.add(topObj);
             armSide.wrapper.updateMatrixWorld(true);
             armSide.wrapper.getWorldQuaternion(wrapInvQ).invert();
@@ -5789,7 +5793,7 @@
             });
           });
           this.glbSyncPairs = syncPairs;
-          FieldGloves.fit(this);
+          FieldHands.fit(this);
           this.syncGlbHands();
         },
         undefined,
@@ -5860,7 +5864,7 @@
       const changed = (toolId !== this._lastEquippedToolId);
       this._lastEquippedToolId = toolId;
       this.activeToolId = toolId;
-      FieldGloves.fit(this);
+      FieldHands.fit(this);
       this.reloading = false;
       if (this.reloadShellsGroup) this.reloadShellsGroup.visible = false;
       Object.entries(this.toolObjects).forEach(([k, m]) => { m.visible = (k === toolId); });
@@ -6395,6 +6399,11 @@
       ModularArchLoader.attach(g, 'cameraTripod', {
         scale: isViewmodel ? 0.135 : 0.15,
         pos: isViewmodel ? [0, -0.125, 0.004] : [0, -0.145, 0.01],
+        onAttach: mesh => {
+          if(!isViewmodel)return;
+          g.userData.tripod=mesh;
+          if(currentMapId==='mansion')mesh.position.set(.042,-.146,-.006);
+        },
         castShadow: !isViewmodel,
         receiveShadow: !isViewmodel,
         persistAcrossReset: isViewmodel
