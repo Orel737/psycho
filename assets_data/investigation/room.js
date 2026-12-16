@@ -3,7 +3,7 @@ function createMansionDetails(api) {
   const {scene,worldState:w,local:l,audio,makeCanvasTex,models,$,randPick:pick,randRange:range}=api;
   const v=(...args)=>new THREE.Vector3(...args);
   const voiceSets={}, last={}, playing=new Set();
-  let voice,lineOut,water, voiceUntil=0, nextLine=0, nextSigh=0;
+  let voice,lineOut,voiceUntil=0,nextLine=0,nextSigh=0;
   async function loadVoices(){
     if(!audio.ctx)return;
     try{
@@ -36,7 +36,7 @@ function createMansionDetails(api) {
   function stopVoice(){
     cancelLine();
     for(const src of playing)src.stop();
-    playing.clear();voice=water=null;voiceUntil=nextLine=nextSigh=0;
+    playing.clear();voice=null;voiceUntil=nextLine=nextSigh=0;
   }
   let impulse=null;
   function frost(src,dest,far){
@@ -111,16 +111,16 @@ function createMansionDetails(api) {
     src.connect(filter);filter.connect(out);filter.connect(delay);delay.connect(wet);wet.connect(out);src.start();
     return true;
   }
-  function hiss(pos,seconds,volume,freq){
+  function hiss(pos,seconds,volume,freq,delay=0){
     const ctx=audio.ctx;if(!ctx||!audio.noiseBuf)return;
-    const src=track(ctx.createBufferSource()),f=ctx.createBiquadFilter(),amp=ctx.createGain(),t=ctx.currentTime;
+    const src=track(ctx.createBufferSource()),f=ctx.createBiquadFilter(),amp=ctx.createGain(),t=ctx.currentTime+delay;
     src.buffer=audio.noiseBuf;src.loop=true;
     f.type='bandpass';f.frequency.value=freq;f.Q.value=.91;
     amp.gain.setValueAtTime(0,t);amp.gain.linearRampToValueAtTime(volume,t+.14);
     amp.gain.setValueAtTime(volume,t+seconds-.28);amp.gain.linearRampToValueAtTime(0,t+seconds);
     src.connect(f);f.connect(amp);
-    amp.connect(audio.createSpatialEmitter(pos,{refDist:1.24,cleanupMs:seconds*1000+300,reverb:.52}));
-    src.start();src.stop(t+seconds);return src;
+    amp.connect(audio.createSpatialEmitter(pos,{refDist:1.24,cleanupMs:(seconds+delay)*1000+300,reverb:.52}));
+    src.start(t);src.stop(t+seconds);return src;
   }
   function radio(story,line,pos=v(-3.65,.68,-5.61)){
     hiss(pos,2.85,.113,2810);
@@ -130,8 +130,8 @@ function createMansionDetails(api) {
     }
   }
   function stream(pos,len){
-    if(water)water.stop();
-    water=hiss(pos,len,.092,1430);
+    hiss(pos,len,.085,1750,1.53);
+    hiss(pos,len-.7,.068,545,2.12);
   }
 
   function line(group,pos){

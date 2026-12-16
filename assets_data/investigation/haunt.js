@@ -687,10 +687,58 @@ function createHaunting(api){
     stage.tv=plane(.404,.297,new THREE.MeshBasicMaterial({map:screen,color:0xadc6d6}));
     stage.tv.position.set(-3.89,.855,-4.352);stage.tv.rotation.y=-.28;stage.tv.visible=false;
     stage.glow=new THREE.PointLight(0xadccff,0,3.3,1.5);stage.glow.position.set(-3.91,.88,-4.16);scene.add(stage.glow);
-    stage.flow=mesh(new THREE.CylinderGeometry(.009,.014,.21,9),basic(0x291112,.85));stage.flow.position.set(6.65,.843,-8.53);
-    stage.pool=mesh(new THREE.CircleGeometry(.19,28),basic(0x2b1012,.9));stage.pool.rotation.x=-Math.PI/2;stage.pool.position.set(6.65,.773,-8.47);
-    stage.flow.visible=stage.pool.visible=false;
-    stage.swing=stage.signal=stage.tap=stage.puppet=0;
+    stage.taps={
+      bathroom:basin(6.65,.757,-8.56,0,1),
+      master_bath:basin(-8.43,3.978,-8.88,Math.PI/2,.98)
+    };
+    stage.swing=stage.signal=stage.puppet=0;
+  }
+  function basin(x,y,z,yaw,scale){
+    // Local origin on the ceramic floor. The scanned spout is behind the drain.
+    const group=new THREE.Group();scene.add(group);
+    group.position.set(x,y,z);group.rotation.y=yaw;group.scale.setScalar(scale);group.visible=false;
+    const wet=new THREE.MeshStandardMaterial({color:0x240e11,roughness:.16,metalness:.11,emissive:0x0b0406});
+    const flow=mesh(new THREE.CylinderGeometry(.008,.005,1,12),wet,group);
+    const pool=mesh(new THREE.CircleGeometry(1,48),wet,group);
+    pool.rotation.x=-Math.PI/2;
+    const rings=[0,1,2].map(()=>{
+      const ring=mesh(new THREE.RingGeometry(.92,1,36),basic(0xc5b7a2,.31),group);
+      ring.rotation.x=-Math.PI/2;return ring;
+    });
+    const drop=mesh(new THREE.SphereGeometry(.006,10,10),wet,group);
+    const source=group.localToWorld(vec(0,.23,-.146));
+    return {group,flow,pool,rings,drop,source,t:Infinity,drip:-1};
+  }
+  function runTap(tap,dt){
+    if(!tap.group.visible)return;
+    const t=tap.t+=dt,level=ease((t-1.65)/5.25)*(1-ease((t-15)/3.1));
+    const stream=ease((t-1.54)/.52)*(1-ease((t-14)/1.3));
+    const surface=.006+level*.074;
+    if(t>24){tap.group.visible=false;return;}
+    const pulse=1+.09*Math.sin(33*t)+.06*Math.sin(17*t);
+    const head=.237,base=surface-.007,dz=stream*.054;
+    const {flow,drop,pool}=tap;
+    flow.visible=stream>.003;
+    flow.position.set(0,(base+head)*.5,-.146+dz*.5);
+    flow.scale.set(stream*pulse,Math.hypot(head-base,dz),stream/pulse);
+    flow.rotation.x=-Math.atan2(dz,head-base);
+    pool.visible=t>.51;
+    pool.position.set(0,surface,-.061);
+    pool.scale.set(.06+.179*Math.sqrt(level),.045+.132*Math.sqrt(level),1);
+    const cycle=(t%.645)/.645,d=unit((cycle-.26)/.37);
+    drop.visible=(t<1.64||t>15.16&&t<17.81)&&cycle<.63;
+    drop.scale.set(1,1.1+d*.93,1);
+    drop.position.set(0,head-(head-surface)*d*d,-.146+.035*d*d);
+    if(stage.taps&&t<17.81&&stream<.03&&cycle>.61&&tap.drip!==Math.floor(t/.645)){
+      tap.drip=Math.floor(t/.645);noise('frostIce',tap.source,.11,1.59,.105);
+    }
+    tap.rings.forEach((ring,i)=>{
+      const f=(t*1.18+i/3)%1;
+      ring.visible=pool.visible&&t<18;
+      ring.position.set(0,surface+.0015,-.096);
+      ring.material.opacity=.39*(1-f)*unit(level*6);
+      ring.scale.setScalar(.009+f*.104);
+    });
   }
   function addSheet(x,y,z,rot,side){
     const w=.25,h=1.83;
@@ -826,12 +874,11 @@ function createHaunting(api){
     if(['tilt','print','swing','scratch','tv','stair','drag'].includes(e.kind)&&getRoomAt(l.x,l.z).inside)stage.oddity=true;
     const p=vec(e.x,e.y,e.z);
     if(e.kind==='tv'){stage.signal=11;noise('nailScrape',stage.tv.position,.5,.69,1.4);}
-    if(e.kind==='water'){
-      stage.tap=16;stage.flow.visible=stage.pool.visible=true;
-      const up=e.room==='master_bath';
-      stage.flow.position.set(up?-8.46:6.65,up?4.108:.843,up?-8.88:-8.53);
-      stage.pool.position.set(up?-8.37:6.65,up?4.038:.773,up?-8.88:-8.47);
-      api.kit.stream(stage.flow.position,16);
+    if(e.kind==='water'&&stage.taps[e.room]){
+      const tap=stage.taps[e.room];
+      if(tap.group.visible)return;
+      tap.t=0;tap.drip=-1;tap.group.visible=true;runTap(tap,0);
+      api.kit.stream(tap.source,14);
     }
     if(e.kind==='radio')api.kit.radio();
     if(e.kind==='swing')stage.swing=9;
@@ -952,14 +999,10 @@ function createHaunting(api){
       }
       if(rl.burnt){rl.light.intensity=0;rl.on=false;rl.bulbMat.color.setHex(0x131316);}
     }
-    for(const k of ['signal','swing','tap','puppet'])stage[k]=Math.max(0,stage[k]-dt);
+    for(const k of ['signal','swing','puppet'])stage[k]=Math.max(0,stage[k]-dt);
     stage.tv.visible=stage.signal>0;stage.tv.material.map.offset.y=time*6.9;
     stage.glow.intensity=stage.signal>0?.52+.47*Math.random():0;
-    stage.flow.visible=stage.pool.visible=stage.tap>0;
-    if(stage.tap){
-      stage.pool.scale.setScalar(unit((16-stage.tap)*.45)*(.96+.04*Math.sin(time*12)));
-      stage.flow.scale.x=1+.25*Math.sin(time*24);stage.flow.scale.z=1+.17*Math.cos(time*38);
-    }
+    for(const tap of Object.values(stage.taps))runTap(tap,dt);
     if(stage.swing)for(const c of w.chandeliers)c.group.rotation.z+=.19*Math.sin(time*3.2)*unit(stage.swing*.37);
     if(stage.puppet)stage.dollHead.rotation.y=Math.sin(time*1.5)*1.3;
   }
@@ -1032,7 +1075,7 @@ function createHaunting(api){
     if(id==='oni'&&here.length>1)options.push('swing','door','fall');
     if(id==='mourner')options.push('cry','cry','cry');
     if(room.id==='living')options.push('tv','tv','tilt');
-    if(room.id==='bathroom')options.push('water','water','water');
+    if(stage.taps[room.id])options.push('water','water','water');
     if(room.id==='dining')options.push('chair','chair','radio','radio');
     if(bedspots.some(b=>b.room===room.id))options.push('bed','bed','bed');
     if(p.sanity<58)options.push('burn','fall');
