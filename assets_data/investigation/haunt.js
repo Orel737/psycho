@@ -247,7 +247,7 @@ function createHaunting(api){
     actor.root.position.add(goal.sub(focus));
     if(api.hands())api.hands().visible=false;
     if(u>.69&&!e.cried){
-      api.kit.sting();e.cried=true;
+      api.kit.sting(null,e.mode==='bed'?'bed':e.outcome==='rush'?'rush':'shock');e.cried=true;
       l.camShake=Math.max(l.camShake,.42*intensity());rest();stage.lastPeak=e.mode;
     }
     if(u>=1.25){

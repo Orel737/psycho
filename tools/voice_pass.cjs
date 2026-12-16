@@ -77,3 +77,34 @@ for(const [kind,files] of Object.entries(list))for(const file of files){
   const echo=rms(voice,start+dry.length+sec(.14),start+dry.length+sec(.43));
   console.log(path.basename(name),(dry.length/rate).toFixed(2),'s, tail',Math.round(20*Math.log10(echo||1e-8)),'dBFS');
 }
+
+// Short attack, uncontrolled formant slide and a room tail. No remote samples.
+const sfx=path.join(base,'../sfx');
+const source=name=>read(path.join(sfx,name+'.mp3'),'highpass=f=34,lowpass=f=11000');
+const cry=source('woman_cry'),sub=source('scare_hit'),snap=source('breaker_boom');
+fs.mkdirSync(path.join(base,'hits'),{recursive:true});
+for(const [id,up,down,release] of [['rush',1.53,.91,.83],['bed',1.14,.65,1.04],['shock',1.92,1.17,.49]]){
+  const mix=new Float32Array(sec(2.75));
+  function layer(src,offset,start,length,from,to,level){
+    let cursor=sec(start);
+    for(let i=0;i<sec(length);i++){
+      const f=i/sec(length),index=Math.floor(cursor);
+      if(index>=src.length-1)break;
+      const wave=src[index]+(src[index+1]-src[index])*(cursor-index);
+      const env=Math.min(1,i/sec(.006),Math.pow((1-f)*1.35,2));
+      mix[sec(offset)+i]+=wave*env*level;
+      cursor+=from+(to-from)*f;
+    }
+  }
+  layer(cry,0,.115,release,up,up*(id==='bed'?.53:.81),.8);
+  layer(cry,.017,.158,release*1.34,down,down*.65,.58);
+  layer(cry,.043,.23,release*.7,up*1.41,up*.84,.21);
+  layer(snap,0,.04,.31,1.48,.42,.33);
+  layer(sub,0,.012,1.64,1.1,.74,.65);
+  if(id==='bed')layer(cry,.27,.086,.36,1.85,.86,.31);
+  if(id==='rush')layer(cry,.125,.09,.44,1.9,1.27,.34);
+  const air=room(mix,id==='shock'?1.56:2.41);
+  const scale=.17/Math.max(.04,rms(mix,0,sec(.6)));
+  for(let i=0;i<mix.length;i++)mix[i]=.79*Math.tanh((mix[i]+air[i]*.52)*scale/.79);
+  write(mix,path.join(base,'hits',id+'.mp3'));
+}

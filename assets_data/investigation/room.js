@@ -8,6 +8,7 @@ function createMansionDetails(api) {
     if(!audio.ctx)return;
     try{
       const folder='assets_data/investigation/';
+      const attacks=['rush','bed','shock'].map(id=>audio.loadSample('impact/'+id,folder+'hits/'+id+'.mp3'));
       const config=await (await fetch(folder+'voices.json',{cache:'no-cache'})).json();
       await Promise.all(Object.entries(config).map(async ([group,files])=>{
         const keys=await Promise.all(files.map(async file=>{
@@ -20,6 +21,7 @@ function createMansionDetails(api) {
         }));
         voiceSets[group]=keys.filter(Boolean);
       }));
+      await Promise.all(attacks);
     }catch(err){console.warn('Не удалось прочитать список реплик',err);}
   }
   function track(src){
@@ -74,10 +76,11 @@ function createMansionDetails(api) {
     g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);
     g.linearRampToValueAtTime(steady*.24,t+.065);g.linearRampToValueAtTime(steady,t+duration);
   }
-  function sting(pos=null){
+  function sting(pos=null,kind='shock'){
     if(!audio.ctx)return;
     const dest=audio.createSpatialEmitter(pos,{refDist:1.2,reverb:.72,cleanupMs:3900});
     dest.gain.value=Number($('scare-audio').value);
+    if(audio.playSample('impact/'+kind,{useStart:true,vol:.91,pitch:1,pitchJitter:.033,fadeIn:.003,fadeOut:.19,dest}))return;
     audio.playSample('scareHit',{useStart:true,sliceDur:1.16,vol:.87,pitch:range(.82,1.06),dest});
     if(!audio.playSample('ghostScream',{sliceDur:1.1,vol:.62,pitch:range(.78,.94),dest}))
       audio.playSample('womanCry',{sliceDur:1.28,vol:.74,pitch:.82,dest});
