@@ -128,7 +128,10 @@ function createHaunting(api){
       pose('CeilingCrawl',t*.92,true);body.position.z=-.53;
       if(mode==='ceiling'){root.rotation.z=Math.PI;root.position.y+=p.y>2?2.75:3.04;}
     }else if(mode==='peek')pose(e.clip,t);
-    else if(mode==='rush')pose('HuntRun',t*1.68,true);
+    else if(mode==='rush'){
+      if(e.stride)pose('RushStart',e.stride.t);
+      else pose('HuntRun',(t-e.react)*1.68,true);
+    }
     else if(mode==='burst')pose('UnderBed',t-e.strike);
     else if(mode==='face')pose('ScreamAttack',.18+Math.max(0,t-e.strike));
     else if(mode==='sleep')pose('Overhead',t);
@@ -252,7 +255,9 @@ function createHaunting(api){
       if(!pathClear(p)){stop();return;}
       const u=unit(elapsed/e.travel);
       if(u<.83){
-        const q=p.clone().lerp(toward(.58),Math.pow(u/.83,1.57));
+        e.stride=e.run?.(u/.83);
+        const q=p.clone().lerp(toward(.78),e.stride?.fraction??Math.pow(u/.83,1.57));
+        if(!pathClear(q)){stop();return;}
         place(q,lookAt(q),'rush');return;
       }
       e.strike=e.react+.83*e.travel;
@@ -282,7 +287,9 @@ function createHaunting(api){
     e.react=t;
     const roll=Math.random();
     if((mode==='stand'||mode==='peek')&&roll<.15&&major()&&stage.lastPeak!==mode&&dist(q)>1.55&&pathClear(mode==='peek'?e.entry:q)){
-      e.outcome='rush';e.travel=clamp(dist(q)*.116,.42,.78);p.copy(mode==='peek'?e.entry:q);e.duration=t+1.3;
+      e.outcome='rush';p.copy(mode==='peek'?e.entry:q);e.duration=t+1.3;
+      e.travel=clamp(.34+dist(p)*.084,.48,.89);
+      e.run=actor.pose.rush?.(Math.max(.48,dist(p)-.78));
       api.kit.duck(.15);return;
     }
     const hold=mode==='seated'?1.64:mode==='ceiling'?.68:mode==='window'?.37:roll<.45&&roll>=.15?.63:0;

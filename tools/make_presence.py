@@ -250,6 +250,10 @@ def retarget(file):
             absolute['VeilBack']=absolute['Hips']@rest['VeilBack']
             delta=V(path[i])-V(path[start]).lerp(V(path[stop]),f)
             hip=V((delta.x*.75,path[i][1]*.885,delta.z*.76))
+            # Keep the measured distance on the root. The encounter sampler splits
+            # it out so the same footwork covers a short doorway or a long hall.
+            if alias=='RushStart':
+                hip.z=path[i][2]-path[start][2]
             if alias=='CeilingCrawl':
                 hip.x=max(-.11,min(.11,hip.x))
                 hip.z=max(-.086,min(.086,hip.z))
@@ -264,7 +268,7 @@ def retarget(file):
             # Keep planted feet at floor height, retaining the airborne run phase.
             points={'Hips':V()}
             for k in reversed(keys[:-1]):points[k]=points[parent[k]]+absolute[parent[k]]@loc[k]
-            if alias in ('Walk','HuntRun','Limp','Stalk','ScreamAttack'):
+            if alias in ('Walk','HuntRun','Limp','Stalk','ScreamAttack','RushStart'):
                 base=max(-points[s+'Foot'].y+.083 for s in ('Left','Right'))
                 hip.y=base+min(.09,max(0,hip.y-base))*(1 if alias=='HuntRun' else .18)
             if alias=='CeilingCrawl':
@@ -286,6 +290,7 @@ def retarget(file):
         return alias,ts,frames
     return [
         sample('Running','HuntRun'),
+        sample('_______2','RushStart',71,161,False),
         sample('Limping_Walk_3_inplace','Walk'),
         sample('Limping_Walk_2','Limp'),
         sample('Slow_Orc_Walk','Stalk'),
@@ -293,7 +298,7 @@ def retarget(file):
         sample('Zombie_Scream','ScreamAttack',16,59,False,1.68),
         sample('Sit_to_standTransition_Female_2','SeatTurn',0,15,False,.323)
     ]
-source=root/'new assets/Meshy_AI_The_Wretched_Bride_20261216_animate (6).glb'
+source=root/'new assets/Meshy_AI_The_Wretched_Bride_20261216_animate (7).glb'
 if source.is_file():
     recorded=retarget(source)
     clips=[c for c in clips if c[0] not in {r[0] for r in recorded}]+recorded

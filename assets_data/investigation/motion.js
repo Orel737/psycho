@@ -17,14 +17,44 @@ const PresenceMotion=(()=>{
   }
   function sampler(gltf){
     const mixer=new THREE.AnimationMixer(gltf.scene),actions={};
-    for(const c of gltf.animations)actions[c.name]=mixer.clipAction(c);
+    let curve;
+    for(const source of gltf.animations){
+      let c=source;
+      if(c.name==='RushStart'){
+        c=source.clone();
+        const hips=c.tracks.find(track=>track.name.endsWith('.position'));
+        if(hips){
+          const metres=new Float32Array(hips.times.length);
+          for(let i=0;i<metres.length;i++){
+            metres[i]=Math.max(metres[i-1]||0,hips.values[3*i+2]);
+            hips.values[3*i+2]=0;
+          }
+          curve={times:hips.times,metres};
+        }
+      }
+      actions[c.name]=mixer.clipAction(c);
+    }
     let last;
-    return function(name,t,loop=false){
+    function pose(name,t,loop=false){
       const a=actions[name]||actions.Idle;if(!a)return;
       if(a!==last){last?.stop();a.reset().play();a.paused=true;last=a;}
       const d=a.getClip().duration;
       a.time=loop?t%d:Math.min(d-.0001,Math.max(0,t));mixer.update(0);
     };
+    // Cut the original sprint at the correct stride for this encounter.
+    if(curve)pose.rush=distance=>{
+      const {metres,times}=curve;
+      let end=1;
+      while(end<metres.length-1&&metres[end]<distance)end++;
+      const length=metres[end];
+      return u=>{
+        const frame=Math.min(end,Math.max(0,u)*end);
+        const i=Math.min(end-1,Math.floor(frame)),f=frame-i;
+        return {t:times[i]+(times[i+1]-times[i])*f,
+          fraction:(metres[i]+(metres[i+1]-metres[i])*f)/length};
+      };
+    };
+    return pose;
   }
   async function bedside(){
     const g=await new THREE.GLTFLoader().loadAsync('./assets_data/investigation/bedside.glb');
