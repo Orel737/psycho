@@ -130,9 +130,7 @@ function buildFieldCamp(api,root,box,sign){
   rod(v(2.44,1.05,11.59),v(2.44,1.38,11.59),.009);
   box(0xbeb698,2.505,.893,12.592,.306,.014,.24);
   box(ink,2.636,.905,12.592,.013,.009,.081);
-  box(0x752f28,2.79,1.25,10.04,.23,.451,.55);
-  box(0xebe4d4,2.666,1.25,10.04,.018,.245,.077);
-  box(0xebe4d4,2.666,1.25,10.04,.018,.077,.245);
+  box(ink,2.796,1.018,10.04,.34,.034,.61);
   sign('МЕДПОМОЩЬ',2.658,1.583,10.04,-pi/2,.576,.094);
   // Parked survey vehicle. Wheel centres sit one tyre radius above the wet ground.
   const x=-5.32,z=10.41,body=0x525b57;
@@ -163,13 +161,7 @@ function buildFieldCamp(api,root,box,sign){
   sign('СЛУЖБА   /   07',x+1.16,1.657,z+.079,pi/2,1.534,.203);
   // Generator beside the flap, with the cable routed under the left sleeve.
   solid(-2.25,6.69,1.09,.655);
-  box(ink,-2.24,.358,6.69,.896,.481,.511);
-  box(0x967043,-2.24,.565,6.69,.88,.159,.532);
-  for(const x of [-2.73,-1.75]){
-    for(const z of [6.39,6.99])rod(v(x,.061,z),v(x,.725,z),.027);
-    rod(v(x,.725,6.39),v(x,.725,6.99),.027);
-  }
-  for(const z of [6.39,6.99])rod(v(-2.73,.725,z),v(-1.75,.725,z),.027);
+  api.models.attach(root,'ex_generator',{pos:[-2.25,.01,6.69],rotY:Math.PI});
   flex([[-1.82,.39,6.68],[-1.36,.038,6.62],[-.97,.033,7.11],[-1.49,.02,7.49],[-2.38,.012,8.74]],.018);
   // Archive board. Use the six local case photographs, with hardware and paper edges.
   function card(material,x,y,z,width,height,yaw,roll=0){

@@ -28,7 +28,7 @@ function createHaunting(api){
   };
   const behind=()=>{const p=toward(-.16,.19);p.y=l.y;noise('breathHuman',p,.46,.7,1.9);};
   const step=(p,i)=>noise('ghostSteps',p,.4+i*.06,.67+i*.04,.45);
-  const asset=k=>w.glbProps.filter(o=>o.userData.asset===k);
+  const asset=k=>w.glbProps.filter(o=>o.userData.asset===k||k==='fadedFrontierPainting'&&o.userData.asset==='ex_portrait');
   const stage={};
   let active=false,time=0,pause=0,quietEnd=0,echo='',echoAt=0,sceneId=0,grabbing=null,leaning=0;
   let event=null,actor=null,windowSeen=false,eye=null,bed=null,glass=null,house={},mirrorTime=0,lastGlass=null;
@@ -1142,7 +1142,7 @@ function createHaunting(api){
       if(scares.active||!m.huntActive)return;
     }
     if(api.paused()||document.hidden){if(event)stop();return;}
-    if(stage.wounded&&room.id==='van'&&dist({x:2.69,z:10.04})<1.35)treatment();
+
     if(room.inside&&!quiet()&&!event&&!bed&&!m.huntActive&&!l.cctvOpen&&time-arrival>4){
       const source=toward(-1.75,.45).setY(l.y);
       if(room.id==='kids_room'&&!stage.visits.has('song')){
@@ -1200,6 +1200,6 @@ function createHaunting(api){
     const p=toward(0,.32*leaning);
     cam.position.x=p.x;cam.position.z=p.z;cam.rotation.z-=leaning*.135;
   }
-  return {begin,end,tick,interrupt,contact,treatment,locked:()=>active&&event?.mode==='sleep',teamReady:()=>stage.teamTime>=120&&stage.teamRooms.size>=2&&time>=quietEnd&&(!net.isSolo||stage.encounter&&stage.inside>=stage.peakAt),teamQuiet:()=>stage.teamTime<60,claimed,realFeed:()=>!stage.temp,headTurn,glassVisitor,mirror,quiet,rest,pack,sync,apply,cameraFeed,finishFeed,
+  return {begin,end,tick,interrupt,contact,treatment,wounded:()=>!!stage.wounded,locked:()=>active&&event?.mode==='sleep',teamReady:()=>stage.teamTime>=120&&stage.teamRooms.size>=2&&time>=quietEnd&&(!net.isSolo||stage.encounter&&stage.inside>=stage.peakAt),teamQuiet:()=>stage.teamTime<60,claimed,realFeed:()=>!stage.temp,headTurn,glassVisitor,mirror,quiet,rest,pack,sync,apply,cameraFeed,finishFeed,
     remember,lean,grip,moveDoor,pull,touchPull,release};
 }

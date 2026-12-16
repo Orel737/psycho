@@ -413,6 +413,7 @@
   }
 </style>
 <link rel="stylesheet" href="assets_data/investigation/field.css">
+<link rel="stylesheet" href="assets_data/investigation/expedition.css">
 <link rel="stylesheet" href="assets_data/investigation/play.css">
 </head>
 <body>
@@ -438,6 +439,16 @@
       </span>
     </label>
 
+    <aside id="expedition" aria-label="Выезд в особняк">
+      <div role="group" aria-label="Персонаж"><span class="pick-title">Персонаж</span><div class="pick-row">
+        <button data-avatar="man"><img src="assets_data/investigation/expedition/man.webp" alt="">Мужчина</button>
+        <button data-avatar="woman"><img src="assets_data/investigation/expedition/woman.webp" alt="">Женщина</button>
+      </div></div>
+      <div role="group" aria-label="Транспорт"><span class="pick-title">Транспорт</span><div class="pick-row">
+        <button data-ride="car"><img src="assets_data/investigation/expedition/car.webp" alt="">Маслкар</button>
+        <button data-ride="bike"><img src="assets_data/investigation/expedition/bike.webp" alt="">Мотоцикл</button>
+      </div></div>
+    </aside>
     <nav id="main-menu" aria-label="Главное меню">
       <header>
         <h1>Призрак</h1>
@@ -770,6 +781,7 @@
   </div>
 </div>
 
+<script src="assets_data/investigation/expedition.js"></script>
 <script src="assets_data/investigation/field.js"></script>
 <script src="assets_data/investigation/hud.js"></script>
 <script src="assets_data/investigation/grip.js"></script>
@@ -888,6 +900,7 @@
   ];
 
   const TOOLS = {
+    detector:{id:'detector',name:'Поиск',fullName:'Металлоискатель',icon:'◎',maxStock:1,desc:'Ячейка из мастерской · ЛКМ для включения. Ищите сигнал за домом.'},
     emf: { id: 'emf', name: 'ЭМП', fullName: 'Датчик ЭМП 1–5', icon: '📡', maxStock: 2, desc: 'Реагирует на паранормальную активность (ЭМП 5 — улика)' },
     spiritBox: { id: 'spiritBox', name: 'Радио', fullName: 'Радиоприёмник (Spirit Box)', icon: '📻', maxStock: 2, desc: 'Включи (ЛКМ) и задай вопрос призраку в темноте [T]' },
     uv: { id: 'uv', name: 'УФ-луч', fullName: 'УФ-Фонарик', icon: '🟣', maxStock: 2, desc: 'Проявляет зелёные отпечатки рук и следы ног на соли' },
@@ -4756,7 +4769,7 @@
       emf: 'pose_emf',
       spiritBox: 'pose_radio',
       uv: 'pose_uv',
-      thermometer: 'pose_thermo',
+      thermometer: 'pose_thermo', detector:'pose_thermo',
       camera: 'pose_camera',
       cctv: 'pose_cctv',
       salt: 'pose_salt',
@@ -5707,7 +5720,7 @@
       const house=map==='mansion',copy=data=>JSON.parse(JSON.stringify(data));
       const mounts=this.defaultToolMounts=copy(this.originalGrips.mounts);
       const poses=this.defaultPoseSpecs=copy(this.originalGrips.poses);
-      if(house){kit.fitHands(mounts,poses);FieldHands.calibrate(mounts,poses);}
+      if(house){kit.fitHands(mounts,poses);FieldHands.calibrate(mounts,poses);mounts.detector=copy(mounts.thermometer);}
       this.poseSpecs=copy(poses);this.toolMounts=copy(mounts);
       for(const [id,m] of Object.entries(mounts)){
         const obj=this.toolObjects[id];if(!obj)continue;
@@ -6090,6 +6103,7 @@
 
   // --- DETAILED 3D MODELS FOR ALL 9 TOOLS ---
   function createToolMesh(toolId, isViewmodel = false) {
+    if(toolId==='detector')return expedition.detector(isViewmodel);
     if (toolId === 'crucifix') return FirstPersonRigSystem.buildCrucifixMesh(isViewmodel);
     if (toolId === 'shotgun') return FirstPersonRigSystem.buildShotgunMesh(isViewmodel);
     const g = new THREE.Group();
@@ -6514,7 +6528,7 @@
     group.add(pole);
     procStandMeshes.push(pole);
 
-    ModularArchLoader.attach(group, 'cameraTripod', {
+    if(currentMapId!=='mansion')ModularArchLoader.attach(group, 'cameraTripod', {
       scale: 1.32,
       interactData: { interactType: 'placedCam', camId: id },
       hideMeshes: procStandMeshes
@@ -6536,7 +6550,7 @@
     lens.userData = { interactType: 'placedCam', camId: id };
     headPivot.add(lens);
 
-    ModularArchLoader.attach(headPivot, 'camcorder', {
+    if(currentMapId!=='mansion')ModularArchLoader.attach(headPivot, 'camcorder', {
       scale: 0.30,
       rotY: Math.PI,
       pos: [0, 0.05, 0.0],
@@ -6558,6 +6572,7 @@
 
     group.add(headPivot);
     scene.add(group);
+    if(currentMapId==='mansion')expedition.tripod(group,headPivot,led);
     const rec = { id, group, headPivot, ledMat, x, y, z, baseYaw, panOffset, roomName, ownerId, broken: false, staticNoise: 0 };
     worldState.placedCameras.push(rec);
     return rec;
@@ -6700,15 +6715,20 @@
       this.headlampMat = headlamp.material;
       this.body.traverse(ch => { if (ch.isMesh && ch !== this.cone) { ch.castShadow = true; ch.receiveShadow = true; } });
       scene.add(this.root);
-      if(currentMapId==='mansion')ModularArchLoader.loadAsset('hunterBlackTpose').then(proto=>{
-        if(!proto||!this.root.parent)return;
-        this.rig=makeReflectedHunter(proto);
+      this.loadHunter=female=>{
+        if(this.female===female||currentMapId!=='mansion')return;
+        this.female=female;
+        ModularArchLoader.loadAsset(female?'ex_woman':'hunterBlackTpose').then(proto=>{
+        if(!proto||!this.root.parent||this.female!==female)return;
+        this.rig?.avatar.removeFromParent();
+        this.rig=makeReflectedHunter(proto,female);
         const {avatar}=this.rig;
         avatar.visible=true;
         avatar.rotation.y=Math.PI;
         for(const o of [this.torso,this.legL,this.legR,armMesh,head,visor,headlamp])o.visible=false;
         this.body.add(avatar);
-      });
+        });
+      };
     }
 
     setTool(toolId) {
@@ -6723,6 +6743,7 @@
     }
 
     updateFromState(st, dt, voiceLevel) {
+      this.loadHunter(st.avatar==='woman');
       this.targetPos.set(st.x, st.y || 0, st.z);
       const moveDist = this.root.position.distanceTo(this.targetPos);
       this.root.position.lerp(this.targetPos, Math.min(1, dt * 14));
@@ -6759,12 +6780,13 @@
         bones[4].rotation.set(-.12-swing,0,-1.40);
         bones[3].rotation.y=st.toolId?1.66:.28;
         bones[5].rotation.y=-.26;
+        expedition.pose(this.rig,st.toolId,swing);
         bones[6].rotation.x=this.legR.rotation.x;
         bones[7].rotation.x=this.legL.rotation.x;
         bones[8].rotation.x=Math.max(0,-.8*this.legL.rotation.x);
         bones[9].rotation.x=Math.max(0,.8*this.legL.rotation.x);
         if(st.toolId){
-          const grip=this.handMount.position.set(-.167,0,0);
+          const grip=expedition.grip(this.rig,this.handMount.position);
           this.armR.worldToLocal(bones[3].localToWorld(grip));
         }
       }
@@ -7894,7 +7916,7 @@
   };
 
   // The hunter GLB has no skeleton. Bind the arms and neck in the model's native T-pose.
-  function makeReflectedHunter(proto) {
+  function makeReflectedHunter(proto, female=false) {
     const avatar = proto.clone();
     const source = avatar.getObjectByProperty('isMesh', true);
     const geometry = source.geometry.clone();
@@ -7907,19 +7929,39 @@
       bones.push(bone);
       return bone;
     }
-    const neck = joint(root, 0, 0.344);
+    const neck = joint(root, 0, female?.692:.344);
     for (const sign of [-1, 1]) {
+      if(female){
+        const shoulder=joint(root,sign*.182,.619);
+        joint(shoulder,sign*.041,-.322);
+        continue;
+      }
       const shoulder = joint(root, sign * 0.101, 0.301);
       joint(shoulder, sign * 0.174, -0.009);
     }
-    for(const sign of [-1,1])joint(root,sign*.055,0);
-    for(const hip of [6,7])joint(bones[hip],0,-.245);
+    for(const sign of [-1,1])joint(root,sign*(female?.098:.055),0);
+    for(const hip of [6,7])joint(bones[hip],0,female?-.5:-.245);
     const indices = new Uint16Array(position.count * 4);
     const weights = new Float32Array(indices.length);
     for (let i = 0; i < position.count; i++) {
       const x = position.getX(i), y = position.getY(i), ax = Math.abs(x);
       let first = 0, second = 1, blend = smoothstepJS(0.332, 0.38, y);
-      if(y<.02){
+      if(female){
+        // The investigator's arms rest at her sides. Isolate wrists from the hips.
+        const arm=x<0?2:4;
+        blend=smoothstepJS(.66,.75,y);
+        if(y>-.16&&y<.72&&ax>.14){
+          const edge=y<.2?.181:y<.49?.16:.142;
+          if(ax>edge){
+            first=y<.39?arm:0;
+            second=first?arm+1:arm;
+            blend=first?1-smoothstepJS(.225,.39,y):smoothstepJS(edge,edge+.043,ax)*(1-smoothstepJS(.58,.708,y));
+          }
+        }else if(y<.04){
+          second=x<0?6:7;blend=1-smoothstepJS(-.2,.04,y);
+          if(y<-.39){first=second;second+=2;blend=1-smoothstepJS(-.58,-.39,y);}
+        }
+      }else if(y<.02){
         second=x<0?6:7;
         blend=1-smoothstepJS(-.1,.02,y);
         if(y<-.2){first=second;second+=2;blend=1-smoothstepJS(-.29,-.2,y);}
@@ -7945,12 +7987,55 @@
     source.parent.add(body);
     source.removeFromParent();
     avatar.visible = false;
-    return { avatar, neck, bones };
+    return { avatar, neck, bones, female };
   }
 
   // Off-axis projection through the actual frame. Only the nearest visible mirror
   // is rendered, and the first-person arms never enter the reflection.
   const MansionMirrors = {
+    poseHunter(active){
+      if (this.hunter) {
+        const { avatar, neck, bones } = this.hunter;
+        avatar.visible = local.alive&&(!active||!haunt.mirror('empty',active));
+        neck.rotation.y=active?haunt.headTurn(active):0;
+        const squat=clamp((local.floorY+1.65-local.y)/.6,0,1);
+        const stride=Math.sin(local.walkBob)*.43*(local.gait||0);
+        const sideStride=(local.strafe||0)*stride*.48;
+        const base=local.floorY+.022;
+        avatar.position.set(local.x,base-.39*squat+.024*Math.abs(stride),local.z);
+        bones[6].rotation.set(-stride-.72*squat,0,sideStride);
+        bones[7].rotation.set(stride-.72*squat,0,-sideStride);
+        bones[8].rotation.x=Math.max(0,stride*.87)+1.42*squat;
+        bones[9].rotation.x=Math.max(0,-stride*.87)+1.42*squat;
+        bones[0].rotation.x=.28*squat;
+        bones[0].rotation.y=stride*.12;
+        avatar.rotation.y = local.yaw + Math.PI;
+        neck.rotation.x = -local.pitch * 0.65;
+        const swing = stride*.57;
+        const itemId = getActiveSlot()?.toolId;
+        if (itemId !== this.heldId) {
+          if (this.held) this.held.removeFromParent();
+          this.heldId = itemId;
+          const rack = worldState.vanRackItems.find(item => item.toolId === itemId);
+          this.held = rack ? rack.mesh.clone() : null;
+          if (this.held) {
+            this.held.visible=true;this.held.scale.setScalar(1);
+            this.held.traverse(part => { if (part.isLight) part.visible = false; });
+            avatar.add(this.held);
+          }
+        }
+        bones[2].rotation.set(this.held ? -0.36 : -0.18 + swing, 0, 1.40);
+        bones[4].rotation.set(-0.12 - swing, 0, -1.40);
+        bones[3].rotation.y = this.held ? 1.66 : 0.28;
+        bones[5].rotation.y = -0.26;
+        expedition.pose(this.hunter,this.held,swing);
+        if (this.held) {
+          expedition.grip(this.hunter,this.held.position);
+          avatar.worldToLocal(bones[3].localToWorld(this.held.position));
+          this.held.rotation.set(local.pitch * 0.45, Math.PI, 0);
+        }
+      }
+    },
     frames: [], hunter: null, target: null, last: null, lastTime: 0,
     cam: new THREE.PerspectiveCamera(),
     view: new THREE.Frustum(), vp: new THREE.Matrix4(), eye: new THREE.Vector3(),
@@ -7969,9 +8054,10 @@
     },
     init() {
       const gen = worldBuildGen;
-      ModularArchLoader.loadAsset('hunterBlackTpose').then(proto => {
+      const female=expedition.avatar==='woman';
+      ModularArchLoader.loadAsset(female?'ex_woman':'hunterBlackTpose').then(proto => {
         if (!proto || gen !== worldBuildGen) return;
-        if (!this.hunter) this.hunter = makeReflectedHunter(proto);
+        if (this.hunter?.female!==female) this.hunter = makeReflectedHunter(proto,female);
         scene.add(this.hunter.avatar);
       });
     },
@@ -8039,46 +8125,7 @@
       cam.projectionMatrix.makePerspective(eye.x - w / 2, eye.x + w / 2,
         -eye.y + height / 2, -eye.y - height / 2, cam.near, cam.far);
       cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
-      if (this.hunter) {
-        const { avatar, neck, bones } = this.hunter;
-        avatar.visible = local.alive&&!haunt.mirror('empty',active);
-        neck.rotation.y=haunt.headTurn(active);
-        const squat=clamp((local.floorY+1.65-local.y)/.6,0,1);
-        const stride=Math.sin(local.walkBob)*.43*(local.gait||0);
-        const sideStride=(local.strafe||0)*stride*.48;
-        const base=local.floorY+.022;
-        avatar.position.set(local.x,base-.39*squat+.024*Math.abs(stride),local.z);
-        bones[6].rotation.set(-stride-.72*squat,0,sideStride);
-        bones[7].rotation.set(stride-.72*squat,0,-sideStride);
-        bones[8].rotation.x=Math.max(0,stride*.87)+1.42*squat;
-        bones[9].rotation.x=Math.max(0,-stride*.87)+1.42*squat;
-        bones[0].rotation.x=.28*squat;
-        bones[0].rotation.y=stride*.12;
-        avatar.rotation.y = local.yaw + Math.PI;
-        neck.rotation.x = -local.pitch * 0.65;
-        const swing = stride*.57;
-        const itemId = getActiveSlot()?.toolId;
-        if (itemId !== this.heldId) {
-          if (this.held) this.held.removeFromParent();
-          this.heldId = itemId;
-          const rack = worldState.vanRackItems.find(item => item.toolId === itemId);
-          this.held = rack ? rack.mesh.clone() : null;
-          if (this.held) {
-            this.held.scale.setScalar(1);
-            this.held.traverse(part => { if (part.isLight) part.visible = false; });
-            avatar.add(this.held);
-          }
-        }
-        bones[2].rotation.set(this.held ? -0.36 : -0.18 + swing, 0, 1.40);
-        bones[4].rotation.set(-0.12 - swing, 0, -1.40);
-        bones[3].rotation.y = this.held ? 1.66 : 0.28;
-        bones[5].rotation.y = -0.26;
-        if (this.held) {
-          this.held.position.set(-0.167, 0, 0);
-          avatar.worldToLocal(bones[3].localToWorld(this.held.position));
-          this.held.rotation.set(local.pitch * 0.45, Math.PI, 0);
-        }
-      }
+      this.poseHunter(active);
       const previous = renderer.getRenderTarget(), hands = viewmodelPivot.visible;
       const shadowUpdate = renderer.shadowMap.autoUpdate;
       // The apparition is behind the hunter only in the glass, before it lunges.
@@ -8496,7 +8543,7 @@
     ModularArchLoader.placeGLB('forgottenSignalsTV', -3.82, 0.55, -4.54, -0.28);
     ModularArchLoader.placeGLB('forgottenArmchair', -8.15, 0.03, -2.88, 1.74, true);
     ModularArchLoader.placeGLB('vintageFloorLamp', -3.23, 0.03, -0.58, 0, true,null,{onAttach:kit.lamp});
-    ModularArchLoader.placeGLB('fadedFrontierPainting', -4, 1.66, -4.96, 0);
+    ModularArchLoader.placeGLB('ex_portrait', -4, 1.66, -4.94, 0);
 
     // Dining room: keep the east aisle clear from the hall to the kitchen.
     createSculptedTable(1.08, 0.77, 1.94, -6.65, -7.1, woodDark);
@@ -8834,7 +8881,8 @@
     // Van Equipment Workbench (left wall inside van)
     addSculptedBlock(1.0, 0.9, 4.9, -2.4, 0.45, 11.4, new THREE.MeshStandardMaterial({ color: 0x2b303a, roughness: 0.5 }), true, 0.02, 'van');
     }
-    const rackTools = Object.keys(TOOLS);
+    const rackTools = Object.keys(TOOLS).filter(t=>t!=='detector');
+    if(currentMapId==='mansion')rackTools.push('detector');
     rackTools.forEach((tid, idx) => {
       const m = createToolMesh(tid, false);
       const tz = 9.25 + idx * 0.41;
@@ -9059,6 +9107,7 @@
     setActiveMapConfig(mapId);
     hud.reset(currentMapId==="mansion");
     FirstPersonRigSystem.setMapGrips(currentMapId);
+    expedition.reset();
     resetSceneForMap();
     const gen = worldBuildGen;
     buildExteriorYard(currentMapId);
@@ -9593,6 +9642,7 @@
     const grid = $('van-rack-grid');
     grid.innerHTML = '';
     Object.values(TOOLS).forEach(t => {
+      if(!field.active&&t.id==='detector')return;
       const stock = worldState.vanSupply[t.id] ?? (t.maxStock || 2);
       const card = document.createElement('div');
       card.className = 'rack-item' + (stock <= 0 ? ' empty-stock' : '');
@@ -9612,6 +9662,7 @@
 
   function equipToolFromVan(toolId) {
     const def = TOOLS[toolId];
+    if(toolId==='detector'&&!field.active)return;
     const stock = worldState.vanSupply[toolId] ?? 1;
     if (stock <= 0) { showToast(`В фургоне больше нет: ${def.name}`, true); return; }
 
@@ -9634,6 +9685,7 @@
 
     slot.toolId = toolId;
     slot.active = (toolId === 'emf' || toolId === 'thermometer');
+    if(toolId==='detector')expedition.equip(slot);
     slot.charges = (def.defaultCharges || 1)+(toolId==='cctv'?field.gear('cctv'):0);
     slot.written = false;
     if (toolId === 'shotgun') slot.reserve = 4;
@@ -9982,6 +10034,7 @@
     if (!sl || !sl.toolId) return;
     audio.init();
     const tId = sl.toolId;
+    if(tId==='detector'&&field.active){expedition.power(sl);return;}
 
     if (tId === 'uv' || tId === 'spiritBox' || tId === 'camera') {
       sl.active = !sl.active;
@@ -10126,7 +10179,7 @@
     raycaster.setFromCamera({ x: 0, y: 0 }, camera);
     raycaster.far = 2.95;
     const targets = [];
-    if(field.active)targets.push(...field.examine);
+    if(field.active)targets.push(...field.examine,...expedition.targets());
     worldState.doors.forEach(d => targets.push(d.pivot));
     worldState.switches.forEach(s => targets.push(s.mesh));
     if (worldState.breaker.mesh && (!field.active || (local.x>worldState.breaker.pos.x && local.floorY<.5 &&
@@ -10202,6 +10255,7 @@
           label = '🪞 [E] Заглянуть в проклятое зеркало (-18% рассудка)';
         }
         if(u.interactType==='radio')label='[E] Настроить приёмник';
+        if(u.interactType==='survey')label='[E] '+expedition.label(u.action);
         if(field.active)hud.prompt(u,plainLabel(label));
         else $('interact-prompt').textContent = plainLabel(label);
         $('interact-prompt').style.display = 'block';
@@ -10240,6 +10294,7 @@
   function triggerInteract() {
     if (!lastInteractTarget||!local.alive||match.ended||field.viewing) return;
     const u = lastInteractTarget;
+    if(field.active&&u.interactType==='survey'){expedition.interact(u.action);return;}
     if(field.interact(u))return;
     field.reach();
     if (u.interactType === 'door') {
@@ -11120,7 +11175,7 @@
       match.players.set(senderId, pkt);
       return;
     }
-    if(['capture','cabinet','spiritCall','returnHunter','archive'].includes(pkt.t)){field.host(senderId,pkt);return;}
+    if(['capture','cabinet','spiritCall','returnHunter','archive','survey'].includes(pkt.t)){field.host(senderId,pkt);return;}
     if(pkt.t==='moveDoor'){haunt.moveDoor(senderId,pkt);return;}
     if (pkt.t === 'toggleDoor') {
       const d = worldState.doors.find(x => x.id === pkt.doorId);
@@ -12018,7 +12073,7 @@
     $('voice-repeat').checked=false;
     $('toast-container').replaceChildren();
     haunt.end();
-    if(field.active){field.payout(res);return;}
+    if(field.active){expedition.finish();field.payout(res);return;}
 
     if (res.correct && res.banished) {
       $('debrief-title').textContent = '🏆 ПОЛНАЯ ПОБЕДА: ОПОЗНАН И ИЗГНАН!';
@@ -12051,7 +12106,7 @@
     const pids = Array.from(net.peersMeta.keys());
     const bansheeTarget = gType.id === 'banshee' && pids.length ? randPick(pids) : null;
     const startPkt = {
-      t: 'matchStart', caseFile,
+      t: 'matchStart', caseFile, ride:caseFile?expedition.ride:undefined,
       mapId: currentMapId,
       difficulty: diff,
       ghostTypeId: gType.id,
@@ -12155,7 +12210,7 @@
     $('cctv-hud').classList.add('hidden');
     $('btn-hud-finish').classList.add('hidden');
     $('hud').classList.remove('hidden');
-    match.entryDelay=3;field.begin(cfg);haunt.begin();
+    match.entryDelay=3;field.begin(cfg);haunt.begin();if(field.active)expedition.begin(cfg);
     $('hud-ghost-info').textContent = field.identity();
     $('touch-controls').classList.toggle('active', local.touchMode);
     if (local.touchMode) $('lock-hint').style.display = 'none';
@@ -13054,6 +13109,9 @@
         row.innerHTML = `<span class="dot ${talking ? 'dot-talking' : ''}" style="background:${alive ? '#7ae2b8' : '#ff4757'}"></span>
           <img class="hunter-portrait" src="assets_data/investigation/portrait.webp" alt=""><span class="squad-name"></span>
           <span style="margin-left:auto; color:var(--muted);">${alive ? (pSt ? Math.round(pSt.sanity) + '%' : '100%') : 'Погиб'}</span>`;
+        if(field.active&&pSt?.avatar==='woman'){
+          const photo=row.querySelector('img');photo.src='assets_data/investigation/expedition/woman.webp';photo.classList.add('expedition-photo');
+        }
         row.querySelector('.squad-name').textContent=meta.name+(isMe?' (Вы)':'');
         squadBox.appendChild(row);
       }
@@ -13119,7 +13177,9 @@
     renderer.toneMappingExposure = 1.65;
     renderer.setRenderTarget(worldState.cctvRT);
     renderer.clear();
-    renderer.render(scene, worldState.cctvCam);
+    if(field.active)MansionMirrors.poseHunter();
+    try{renderer.render(scene, worldState.cctvCam);}
+    finally{if(field.active&&MansionMirrors.hunter)MansionMirrors.hunter.avatar.visible=false;}
 
     c.group.visible = true;
     if (viewmodelPivot) viewmodelPivot.visible = prevVM;
@@ -14339,6 +14399,7 @@
       sanity: local.sanity,
       flashOn: local.flashOn && !local.cctvOpen,
       toolId: sl ? sl.toolId : null,
+      avatar:field.active?expedition.avatar:undefined,
       uvOn: !!(sl && sl.toolId === 'uv' && sl.active && !local.cctvOpen),
       crucifixCharges: (sl && sl.toolId === 'crucifix') ? sl.charges : 0,
       coldBreath: local.currentTemp <= 1.8,
@@ -14390,7 +14451,7 @@
     updatePlacementPreview();
     updateLocalSensorsAndEffects(dt, now);
     animateWorldObjects(dt, now);
-    field.tick(dt);haunt.tick(dt,now,len);if(field.active)kit.tick(dt);
+    field.tick(dt);haunt.tick(dt,now,len);if(field.active){kit.tick(dt);expedition.tick(dt);}
 
     if (local.cctvOpen && worldState.placedCameras.length && worldState.cctvCam) {
       const c = worldState.placedCameras[clamp(local.activeCctvIdx, 0, worldState.placedCameras.length - 1)];
@@ -14428,7 +14489,9 @@
       }
       haunt.cameraFeed(c,dt);
       field.checkFeed(c,dt);
-      ultraPipeline.render(dt, now, worldState.cctvCam);
+      if(field.active)MansionMirrors.poseHunter();
+      try{ultraPipeline.render(dt, now, worldState.cctvCam);}
+      finally{if(field.active&&MansionMirrors.hunter)MansionMirrors.hunter.avatar.visible=false;}
       haunt.finishFeed();
       c.group.visible = true;
       if (worldState.cctvIRLight) worldState.cctvIRLight.intensity = 0;
@@ -15026,6 +15089,7 @@
     $('join-code-input').addEventListener('keydown', e => {
       if (e.key === 'Enter') triggerJoinRoom();
     });
+    expedition.menu();
     field.init();
     $('btn-start-match').onclick = () => {field.closeOffice();hostStartMatch();};
     $('btn-leave-room').onclick = () => {
@@ -15134,7 +15198,7 @@
   }
   const services={$,preferences,defaultUser,scene,renderer,camera,worldState,local,match,net,audio,ghostTypes:GHOST_TYPES,tools:TOOLS,
     showToast,emitAction,broadcastWorldEvent,getRoomAt,getActiveSlot,isSegmentBlocked,renderJournal,hostStartMatch,
-    buildQuickPhraseButtons,makeCanvasTex,rebuildViewmodel,speak,mansion:()=>currentMapId==='mansion',hands:()=>viewmodelPivot,
+    buildQuickPhraseButtons,makeCanvasTex,rebuildViewmodel,speak,depart:attemptDepart,mansion:()=>currentMapId==='mansion',hands:()=>viewmodelPivot,
     mirrors:MansionMirrors,scares:ScareDirector,canStandAt,triggerInteract,target:()=>lastInteractTarget,randPick,randRange,clamp,
     isPlayerHidden,TeammateAvatar,volume:()=>gameVolume,renderCctvHud,reach:()=>field.reach(),
     paused:()=>field.viewing||!$('journal-modal').classList.contains('hidden')||!$('van-modal').classList.contains('hidden'),
@@ -15152,13 +15216,14 @@
     input.oninput=()=>localStorage.setItem(key,input.value);
     $('reset-settings').addEventListener('click',()=>{input.value=input.defaultValue;localStorage.removeItem(key);});
   }
+  const expedition=services.expedition=createExpedition(services);
   const kit=services.kit=createMansionDetails(services);
   if(['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&new URLSearchParams(location.search).get('rehearsal')==='1'){
     services.rehearsal=createRehearsal(services);
   }
   const hud=installMansionHUD(services);
-  const field=createFieldOffice(services);
-  const haunt=createHaunting(services);
+  const field=services.field=createFieldOffice(services);
+  const haunt=services.haunt=createHaunting(services);
   setupPlayerLightsAndHands();
   rebuildMapWorld(currentMapId);
   bindInputs();

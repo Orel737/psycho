@@ -1,0 +1,36 @@
+#lobby-screen #expedition {
+ position:absolute;right:var(--right);top:calc(var(--top) + max(64px,4.2vw));width:clamp(210px,17.15vw,32vw);
+ display:grid;gap:clamp(8px,1.6vh,22px);text-align:right;
+}
+#lobby-screen:not([data-view=home]) #expedition,body:not(.mansion) #expedition,#lobby-screen #expedition[hidden]{display:none}
+#expedition .pick-title{display:block;text-transform:uppercase;font-size:max(11px,.82vw);color:#d9e1e199;margin-bottom:.45em}
+#expedition .pick-row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#lobby-screen #expedition button{
+ display:grid;justify-items:center;align-items:end;background:#0a1014b8;backdrop-filter:blur(6px);
+ border:1px solid #c9dade30;border-radius:3px;color:#b6c1c4;padding:3px 0 6px;
+ font-size:clamp(11px,.86vw,19px);line-height:1.3;text-transform:none;position:relative;transition:background .18s;
+}
+#lobby-screen #expedition button:hover,#lobby-screen #expedition button:focus-visible{background:#323e43b8;color:#fff}
+#lobby-screen #expedition [aria-pressed=true]{border-color:#e3ebeb9c;background:#283237c9;color:white}
+#expedition [aria-pressed=true]::before{content:'';position:absolute;left:7px;top:7px;width:5px;height:5px;background:ivory;border-radius:50%;box-shadow:0 0 9px white}
+#expedition img{height:clamp(43px,8vh,5.3vw);width:100%;object-fit:contain;margin-bottom:4px;filter:saturate(.55) brightness(.87);pointer-events:none}
+#expedition [aria-pressed=false] img{opacity:.64}
+@media(max-height:570px),(max-aspect-ratio:6/5){
+ #lobby-screen #expedition{top:calc(var(--top) + 63px);width:min(63vw,235px);gap:7px}
+ #expedition img,#expedition .pick-title{display:none}
+ #lobby-screen #expedition button{min-height:35px;padding:5px;font-size:12px}
+ #expedition [aria-pressed=true]::before{left:4px;top:5px;width:3px;height:3px}
+}
+@media(max-width:560px) and (max-height:700px){
+ #lobby-screen #expedition{top:calc(var(--top) + 66px);width:86vw;grid-template-columns:1fr 1fr}
+ #lobby-screen #expedition button{font-size:10px}
+}
+@media(max-width:560px) and (max-height:480px){
+ #lobby-screen #expedition{top:calc(var(--top) + 39px);width:47vw;grid-template-columns:1fr}
+ #lobby-screen #expedition button{min-height:25px}
+}
+#survey-reading{position:absolute;pointer-events:none;text-align:center;bottom:23%;left:50%;transform:translateX(-50%);font:12px/1.6 system-ui;letter-spacing:.08em;color:#dfebe6;background:#081015c9;padding:6px 14px;border-bottom:1px solid #909d98;max-width:80vw}
+#survey-reading i{display:block;height:3px;margin-top:4px;background:#344342}
+#survey-reading b{height:100%;display:block;background:#b4d8c3;box-shadow:0 0 6px #aeefdb66;transition:width .1s}
+#interact-prompt .survey-label{font-size:12px;max-width:47vw;line-height:1.25}
+.hunter-portrait.expedition-photo{object-fit:cover;background:#273032}

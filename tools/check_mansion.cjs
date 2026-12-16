@@ -1,7 +1,7 @@
 // Run from the repo root with Chrome, playwright-core and three@0.143.0.
 // Route only local files. Instrument the in-memory page, keeping playtest controls out of normal matches.
 const fs=require('fs'),P=require('path'),{chromium}=require('playwright-core'),assert=require('assert')
-const T=P.resolve(P.dirname(require.resolve('three')),'..')+'/', html=fs.readFileSync('index.html','utf8').replace("  setupTitleMenu();","  setupTitleMenu();window.debug={rig:FirstPersonRigSystem,kit,mainLoop,worldState,canStandAt,rebuildViewmodel,services,getRoomAt,scene,renderer,camera,net,match,local,ScareDirector,audio,field,haunt};").replaceAll("requestAnimationFrame(mainLoop);","")
+const T=P.resolve(P.dirname(require.resolve('three')),'..')+'/', html=fs.readFileSync('index.html','utf8').replace("  setupTitleMenu();","  setupTitleMenu();window.debug={rig:FirstPersonRigSystem,kit,spawnPlacedCameraMesh,equipToolFromVan,checkLookInteract,mainLoop,worldState,canStandAt,rebuildViewmodel,services,getRoomAt,scene,renderer,camera,net,match,local,ScareDirector,audio,field,haunt};").replaceAll("requestAnimationFrame(mainLoop);","")
 ;(async()=>{
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-background-timer-throttling']})
 try{
@@ -27,6 +27,8 @@ await page.evaluate(()=>Promise.all(Array.from(__MOD.cache.values())))
 page.on('console',m=>{if(!m.text().includes('Failed to load')&&(m.type()==='error'||m.type()==='log'||m.text().includes('THREE.PropertyBinding')))console.log(m.type(),m.text().slice(0,220))})
 await page.evaluate(()=>{
  document.getElementById('graphics-select').value='fast';document.getElementById('graphics-select').onchange({target:{value:'fast'}})
+ document.querySelector('[data-avatar="woman"]').click()
+ document.querySelector('[data-ride="bike"]').click()
  document.getElementById('btn-solo').click()
  debug.field.offer.story=0
  document.getElementById('case-accept').click()
@@ -112,6 +114,9 @@ m.huntActive=true;h.tick(.03,0,0)
 ok(!h.locked()&&!document.body.classList.contains('night-sleep')&&!actor.root.visible,'hunt preemption')
 m.huntActive=false;reset()
 h.hurt(true);ok(st.wounded,'injury');go(2.17,0,10);h.tick(.04,0,0)
+ok(st.wounded,'heal requires interaction')
+a.expedition.interact('heal')
+for(let i=0;i<50;i++)a.expedition.tick(.05)
 ok(!st.wounded,'medkit')
 reset();go(0,0,-1);h.spawn('stand',v(0,0,-2),5);m.ghostVisible=true;h.tick(.05,0,0)
 ok(!h.getEvent()&&!actor.root.visible,'one ghost')
@@ -133,7 +138,7 @@ for(const [i,bed] of h.bedspots.entries()){
   ok(st.props.root.visible&&!st.props.hand.visible,'ball left behind '+i)
 }
 const {rig}=debug
-for(const id of ['emf','spiritBox','thermometer','uv','camera','book','cctv','crucifix','smudge','salt']){
+for(const id of ['emf','spiritBox','thermometer','uv','camera','book','cctv','crucifix','smudge','salt','detector']){
   l.belt[0]={toolId:id,active:true};l.slotIdx=0;debug.rebuildViewmodel()
   rig.mixer.update(.57);rig.syncGlbHands();rig.rigRoot.updateMatrixWorld(true)
   for(const arm of Object.values(rig.armSides)){
@@ -142,7 +147,51 @@ for(const id of ['emf','spiritBox','thermometer','uv','camera','book','cctv','cr
     assert(mesh.skeleton.bones.every(b=>b.matrixWorld.elements.every(Number.isFinite)),'bad pose '+id)
   }
 }
-ok(true,'10 equipment grips')
+ok(true,'11 equipment grips')
+
+const exp=a.expedition
+ok(exp.avatar==='woman'&&exp.ride==='bike'&&a.mirrors.hunter.female,'selection and rig')
+ok(!!scene.getObjectByName('expedition_bike')&&!__MOD.cache.has('ex_car'),'only chosen transport')
+const remote=new a.TeammateAvatar('test','Co-op')
+const snapshot={x:1,z:0,y:0,alive:true,yaw:0,pitch:0,avatar:'woman',toolId:'emf'}
+remote.updateFromState(snapshot,.05,0)
+await Promise.resolve();remote.updateFromState(snapshot,.05,0)
+ok(remote.rig?.female&&remote.rig.bones.every(b=>b.matrixWorld.elements.every(Number.isFinite)),'remote rig')
+remote.dispose()
+const placed=debug.spawnPlacedCameraMesh('test',0,0,-1,.4,.1)
+await Promise.all([...__MOD.cache.values()])
+ok(placed.headPivot.children.some(o=>o.visible&&o.geometry?.attributes.position.count>2000),'cinema head on pivot')
+const aim=(x,z,tx,ty,tz)=>{
+ go(x,0,z,Math.atan2(x-tx,z-tz),Math.atan2(ty-1.62,Math.hypot(tx-x,tz-z)))
+ scene.updateMatrixWorld(true);debug.checkLookInteract()
+ return a.target()?.action
+}
+go(0,0,10)
+exp.interact('box');ok(!exp.pack().box,'no remote loot')
+ok(aim(-4,-3.4,-4,1.66,-4.94)==='portrait','portrait ray')
+a.triggerInteract()
+ok(exp.pack().portrait,'portrait clue')
+go(0,0,10);l.belt[0]={toolId:'emf',active:true};debug.equipToolFromVan('detector')
+const slot=a.getActiveSlot()
+m.players.get(net.myId).toolId=slot.toolId
+exp.power(slot)
+ok(!slot.active&&slot.toolId==='detector','no power without cell')
+ok(aim(5.82,-11.7,5.82,.14,-13.05)==='box','workshop ray')
+a.triggerInteract()
+ok(exp.pack().box,'box opened')
+ok(aim(5.82,-11.7,5.98,.31,-12.92)==='cell','cell ray')
+a.triggerInteract();exp.power(slot)
+ok(exp.pack().powered&&slot.active,'detector running')
+const point=[[-5.12,-18.35],[-7.76,-18.79],[-6.18,-20.95]][Number(f.offer.num)%3]
+const [sx,sz]=point
+go(sx,0,sz+1.12);exp.tick(.05)
+ok(debug.canStandAt(sx,sz+1.12,0)&&aim(sx,sz+1.12,sx,.012,sz)==='dig','detector identifies the ground')
+a.triggerInteract()
+ok(exp.pack().dug&&aim(sx,sz+1.12,sx,.042,sz)==='locket','pendant ray')
+a.triggerInteract()
+ok(f.checks.relic&&f.checks.name&&f.identity()===m.ghostName&&exp.pack().locket,'shared identity and reward')
+ok(!exp.advance('locket',m.players.get(net.myId),f.pack()),'no duplicate reward')
+
 return result
 })
 if(errors.length||missing.length)throw Error(JSON.stringify({errors,missing}))

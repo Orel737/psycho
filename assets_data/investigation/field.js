@@ -52,7 +52,7 @@ function createFieldOffice(api) {
   let active=false, offer=null, data=null, story=null, page='case', captured='', pendingPhoto=false;
   const checks={}, found=new Set(), objects=new Map(), examine=[], devices=[];
   let showed=false, wasHunted=false, timer=0, ice=false;
-  const pack=()=>({returned:!!match.returned,deaths:match.deaths||0,found:[...found],checks:{name:!!checks.name,relic:!!checks.relic,cctv:!!checks.cctv,photo:!!checks.photo},devices:devices.map(d=>!!d.open)});
+  const pack=()=>({survey:api.expedition.pack(),returned:!!match.returned,deaths:match.deaths||0,found:[...found],checks:{name:!!checks.name,relic:!!checks.relic,cctv:!!checks.cctv,photo:!!checks.photo},devices:devices.map(d=>!!d.open)});
   function setOffer(o){
     offer=o;
     $('brief-teaser').textContent=o?'Дело № '+o.num+'   /   '+stories[o.story][0]:'';
@@ -61,8 +61,8 @@ function createFieldOffice(api) {
   function prepare(multi=false){
     if(!api.mansion()){setOffer(null);return null;}
     if(offer && offer.multi===multi)return offer;
-    const pool=['photo','name','cctv','relic','hunt'];
-    const jobs=['identify','banish'];
+    const pool=['photo','name','cctv','hunt'];
+    const jobs=['identify','banish','relic'];
     if(multi)jobs.push('team');
     while(jobs.length<(multi?6:5))jobs.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
     setOffer({multi,uid:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10),
@@ -153,8 +153,8 @@ function createFieldOffice(api) {
     document.querySelectorAll('[data-leaf]').forEach(b=>b.classList.toggle('active',b.dataset.leaf===page));
     if(!active)return;
     $('case-history').innerHTML=briefing(data)+(captured?'<figure class="case-shot"><img src="'+captured+'" alt="Снимок проявления"><figcaption>Снимок с полевой камеры</figcaption></figure>':shot(data.story))+
-       '<h3>Находки</h3>'+[...objects.entries()].map(([id,o])=>'<p class="journal-find '+(found.has(id)?'ink':'')+'">'+(found.has(id)?o.title+' — '+o.text:o.hint)+'</p>').join('');
-    $('case-tasks').innerHTML=objectives(data,checks)+'<p class="ink">'+(checks.name?html(identity())+' · имя подтверждено':'На пропуске нет фамилии. Сверить его с дневником в кабинете.')+'</p>';
+       api.expedition.journal()+'<h3>Находки</h3>'+[...objects.entries()].map(([id,o])=>'<p class="journal-find '+(found.has(id)?'ink':'')+'">'+(found.has(id)?o.title+' — '+o.text:o.hint)+'</p>').join('');
+    $('case-tasks').innerHTML=objectives(data,checks)+'<p class="ink">'+(checks.name?html(identity())+' · имя подтверждено':'Сверить пропуск с дневником в кабинете или найти медальон за домом.')+'</p>';
     let note=[];try{note=JSON.parse(api.preferences.get('note')||'[]')||[];}catch{}
     $('case-note').value=note[0]===data.uid?note[1]:'';
   }
@@ -259,7 +259,7 @@ function createFieldOffice(api) {
   }
   function sync(s){
     if(!s||!active)return;
-    match.returned=!!s.returned;match.deaths=s.deaths||0;let changed=false;
+    match.returned=!!s.returned;match.deaths=s.deaths||0;let changed=api.expedition.sync(s.survey);
     for(const id of s.found||[]){
       if(!objects.has(id)||found.has(id))continue;
       found.add(id);changed=true;
@@ -293,7 +293,10 @@ function createFieldOffice(api) {
       return;
     }
     if(!player.alive)return;
-    if(p.t==='archive'){
+    if(p.t==='survey'){
+      const next=pack();
+      if(api.expedition.advance(p.action,player,next))sendState(next);
+    }else if(p.t==='archive'){
       const item=objects.get(p.id);
       if(!item||!near(item.obj.position,3.45,p.id==='van_id')||found.has(p.id)||(p.id==='study_diary'&&!found.has('mansion_key')))return;
       const s=pack();s.found.push(p.id);

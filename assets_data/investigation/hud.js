@@ -64,6 +64,10 @@ function installMansionHUD({$,showToast,local:l,worldState:w}) {
     const key=name+label+l.touchMode;
     if(prev!==key||!target.firstElementChild){
       target.innerHTML=(l.touchMode||!label.includes('[E]')?'':'<kbd>E</kbd>')+icon(name);
+      if(u.interactType==='survey'){
+        const caption=document.createElement('span');caption.className='survey-label';
+        caption.textContent=label.replace('[E] ','');target.appendChild(caption);
+      }
       target.title=label;target.setAttribute('aria-label',label);prev=key;
     }
   }

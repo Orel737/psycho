@@ -151,7 +151,10 @@ function createMansionDetails(api) {
       pane.castShadow=pane.receiveShadow=false;
       w.glassPanes.push({id:pane.name,pane,pos,group:frame,broken:false});
       // The two solid faces from the scanned model were removed at export. The original pane is still breakable.
-      models.attach(frame,'weatheredWindow',{scaleVec:[(Math.max(size.x,size.z)+.24)/.75,size.y+.16,1.35],
+      const white=/^F2_Ext_(North|East)|^F1_Ext_North_glass2/.test(pane.name);
+      const width=Math.max(size.x,size.z);
+      models.attach(frame,white?'ex_window':'weatheredWindow',{scaleVec:white?
+        [(width+.19)/.948,size.y+.14,1.08]:[(width+.24)/.75,size.y+.16,1.35],
         onAttach:()=>{
           for(const strip of ['wbot','wtop']){
             const old=shell.getObjectByName(pane.name.replace('glass',strip));if(old)old.visible=false;
@@ -290,29 +293,17 @@ function createMansionDetails(api) {
       o.position.set(x,y,z);o.rotation.y=yaw;hull.add(o);
     }
     buildFieldCamp(api,hull,box,sign);
-    box(steel,-2.38,.475,11.37,1,.83,4.88);
+    api.expedition.racks(hull);
     box(steel,0,.855,13.82,3.14,.062,.85);
     for(const x of [-1.45,1.45])for(const z of [13.5,14.15])box(trim,x,.46,z,.071,.82,.071);
     sign('ВЫХОД    /    01',0,2.405,7.62,0,1.09,.116);
-    for(let i=0;i<=6;i++){
-      const z=9.02+i*.775;
-      box(steel,-2.85,1.34,z,.109,1.43,.044);
-      box(steel,-1.99,1.36,z,.048,1.27,.044);
-      if(i===6)continue;
-      box(steel,-1.882,.512,z+.386,.052,.61,.749);
-      box(trim,-1.84,.68,z+.386,.041,.049,.27);
-    }
-    for(const h of [.93,1.47,2.025]){
-      box(metal,-2.384,h-.048,11.35,1,.084,4.78);
-      box(trim,-2.386,h-.004,11.35,.978,.012,4.75);
-      if(h>1)box(light,-2.127,h-.097,11.35,.062,.01,4.56,true);
-    }
-    sign('01      /      СНАРЯЖЕНИЕ',-1.878,2.075,11.35,Math.PI/2,2,.189);
+    for(const y of [1.56,2.04])box(light,-2.127,y-.053,11.35,.05,.009,4.56,true);
+    sign('01    /    СНАРЯЖЕНИЕ',-1.823,1.895,11.35,Math.PI/2,1.39,.154);
     const rack=w.vanRackItems;
     function settle(){
       for(const [i,it] of rack.entries()){
-        const y=i<6?1.477:.937,z=9.41+(i%6)*.775,o=it.mesh;
-        o.scale.setScalar(1);o.position.set(-2.29,y,z);o.updateWorldMatrix(true,true);
+        const y=i<6?1.114:.666,z=9.41+(i%6)*.775,o=it.mesh;
+        o.scale.setScalar(it.toolId==='detector'?.65:1);o.position.set(-2.29,y,z);o.updateWorldMatrix(true,true);
         const bounds=new THREE.Box3();
         o.traverseVisible(p=>{
           if(!p.isMesh||p.material?.opacity===0)return;
@@ -329,7 +320,7 @@ function createMansionDetails(api) {
     settle();
     Promise.all([...models.cache.values()]).then(()=>{if(hull.parent)settle();});
     rack.forEach((it,i)=>{
-      sign(String(i+1).padStart(2,'0')+'    '+api.tools[it.toolId].name.toUpperCase(),-1.878,i<6?1.421:.881,9.41+(i%6)*.775,Math.PI/2,.652,.07);
+      sign(String(i+1).padStart(2,'0')+'    '+api.tools[it.toolId].name.toUpperCase(),-1.878,i<6?1.073:.625,9.41+(i%6)*.775,Math.PI/2,.652,.07);
     });
     saltBox.material.color.setHex(steel);saltBox.material.metalness=.31;
     for(const z of [8.2,8.52])box(trim,-2.4,.365,z,.865,.427,.045);
@@ -362,7 +353,7 @@ function createMansionDetails(api) {
       matrices.forEach((m,i)=>o.setMatrixAt(i,m));hull.add(o);
     }
     for(const z of [9.92,12.58]){
-      const strip=new THREE.PointLight(0xc9e1ec,1.51,2.34,1.84);strip.position.set(-1.83,1.98,z);hull.add(strip);
+      const strip=new THREE.PointLight(0xc9e1ec,2.33,2.94,1.54);strip.position.set(-1.39,1.48,z);hull.add(strip);
     }
     const lamp=w.roomLights.get('van').light;
     lamp.position.set(-1.18,2.27,10.53);lamp.intensity=2.4;lamp.distance=6;lamp.color.setHex(0xffedcc);
