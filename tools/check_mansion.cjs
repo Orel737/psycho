@@ -159,6 +159,18 @@ for(const id of ['emf','spiritBox','thermometer','uv','camera','book','cctv','cr
   }
 }
 ok(true,'11 equipment grips')
+const tripod=rig.toolObjects.cctv.userData
+tripod.folded.geometry.computeBoundingBox()
+ok(tripod.folded.visible&&!tripod.original.visible&&tripod.folded.geometry.boundingBox.max.y-tripod.folded.geometry.boundingBox.min.y>.86,'full length carry')
+const grass=scene.getObjectByName('Bent meadow grass'),loc=new THREE.Matrix4()
+ok(grass?.count>3000,'yard foliage')
+for(let i=0;i<grass.count;i++){
+  grass.getMatrixAt(i,loc)
+  const x=loc.elements[12],z=loc.elements[14]
+  assert(!(Math.abs(x)<1.5&&z>2.6),'walkway blocked')
+  for(const [cx,cz] of [[-5.12,-18.35],[-7.76,-18.79],[-5.21,-20.95]])assert(Math.hypot(cx-x,cz-z)>.74,'cache obscured')
+}
+ok(true,'clear yard and locket sites')
 
 const exp=a.expedition
 ok(intro&&!exp.establishingShot(),'arrival and movement skip')
@@ -180,6 +192,10 @@ const aim=(x,z,tx,ty,tz)=>{
 }
 go(0,0,10)
 exp.interact('box');ok(!exp.pack().box,'no remote loot')
+const paintings=w.glbProps.filter(o=>['fadedFrontierPainting','ex_portrait'].includes(o.userData.asset))
+const clue=paintings.findIndex(o=>o.userData.asset==='ex_portrait')
+h.apply({kind:'fall',index:clue})
+ok(!paintings[clue].userData.loose&&paintings[clue].rotation.z>.1,'case portrait remains accessible')
 ok(aim(-4,-3.4,-4,1.66,-4.94)==='portrait','portrait ray')
 a.triggerInteract()
 ok(exp.pack().portrait,'portrait clue')

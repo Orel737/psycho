@@ -7,8 +7,8 @@ const FieldHands=(()=>{
   const grips={
     emf:['emf',63,-61,-25,33,upright,0,[.38,.405,.36,.33]],
     spiritBox:['radio',53,-49,10,54,upright,0,[.42,.45,.405,.36]],
-    thermometer:['thermo',32,-54,9,55,0,0,[.56,.59,.54,.36]],
-    uv:['uv',35,-39,-32,32,upright,1.09,[.43,.46,.41,.38]],
+    thermometer:['thermo',36,-51,16,50,0,0,[.685,.865,.86,.53]],
+    uv:['uv',35,-39,-32,32,upright,1.09,[.52,.57,.57,.62]],
     camera:['camera',108,-42,4,85,0,0,[.34,.43,.41,.34]],
     book:['book',121,-83,-13,18,upright,0,[.32,.36,.39,.37]],
     cctv:['cctv',62,-94,-14,36,0,0,[.49,.53,.46,.36]],
@@ -58,8 +58,44 @@ const FieldHands=(()=>{
         spec.lCurls={...spec.rCurls};
       }
     }
+    // Both palms track the same folded tripod, which runs across the lower frame.
+    const carry=poses.pose_cctv;
+    carry.rPos=[.145,-.157,-.368];carry.lPos=[-.149,-.157,-.368];
+    carry.rRot=[-1.65,.18,.08];carry.lRot=[-1.65,-.18,-.08];
+    carry.lCurls=carry.rCurls={anatomical:true,t1:-.22,t2:-.34,spread:.12,opposition:-.51,f:[-.685,-.62,-.51,-.44]};
+    const hand=rotate(carry.rRot,'XZY').setPosition(...carry.rPos).multiply(socket);
+    const folded=hand.invert().multiply(rotate([0,0,-Math.PI/2]).setPosition(.196,-.193,-.485));
+    mounts.cctv={pos:position(folded),rot:angles(folded,'XYZ')};
     const lowered=poses.pose_shotgun;
     for(const key of ['lPos','rPos'])lowered[key][1]-=.092;
+  }
+  function carryCamera(group,field){
+    if(!group)return;
+    const data=group.userData;
+    data.inHouse=field;
+    if(data.folded){
+      data.folded.visible=field;
+      data.original.visible=!field;
+    }else if(field&&!data.loading){
+      data.loading=true;
+      data.cameraSource().then(proto=>{
+        data.loading=false;
+        const source=proto?.getObjectByProperty('isMesh',true);
+        if(!source)return;
+        // Compress only the legs towards the collar. The placed camera stays full size.
+        const geometry=source.geometry.clone(),p=geometry.attributes.position;
+        for(let i=0;i<p.count;i++){
+          const h=p.getY(i)-.055;
+          const radius=h<0?.245/(1-4.65*h):.28;
+          p.setXYZ(i,(p.getX(i)+.137)*radius,h*(h<0?.69:.31),p.getZ(i)*radius);
+        }
+        geometry.computeVertexNormals();geometry.computeBoundingSphere();
+        data.folded=new THREE.Mesh(geometry,source.material);
+        data.folded.name='Folded field camera';
+        group.add(data.folded);
+        carryCamera(group,data.inHouse);
+      });
+    }
   }
   function fit(rig){
     for(const side of ['L','R']){
@@ -73,10 +109,7 @@ const FieldHands=(()=>{
     if(sage?.sprig)sage.sprig.rotation.x=(field?-1:1)*Math.PI/2.6;
     const led=rig.toolObjects.camera?.userData.recLed;
     if(led)led.visible=!field;
-    const tripod=rig.toolObjects.cctv?.userData.tripod;
-    if(tripod)tripod.position.set(field?.042:0,field?-.146:-.125,field?-.006:.004);
-    const indicators=rig.toolObjects.cctv?.userData.status;
-    if(indicators)for(const mesh of indicators)mesh.visible=!field;
+    carryCamera(rig.toolObjects.cctv,field);
   }
   return {fit,calibrate};
 })();

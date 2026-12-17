@@ -87,8 +87,8 @@ def pose(kind,t):
             pull=sin(phase)*(1-k)
             rise=ramp(t,.62,1.04)
             xyz=V((-.046*pull,.142+.024*sin(phase)**2+.055*rise+.41*k,0))
-            pitch=1.64-.13*rise-.61*k
-            neck=-1.21-.19*rise+.31*k
+            pitch=1.67-.18*rise-.58*k
+            neck=-.97-.43*rise+.31*k
             yaw=-.11*pull
             glance=.21*(1-rise)
             tilt=-.16*cos(phase)*(1-k)+.09*k
@@ -101,7 +101,9 @@ def pose(kind,t):
         pitch=.76+.38*turn
         neck=.32
         tilt=.18*sin(u)
-    rot={'Hips':Q(Y,-yaw*.12)}
+    # Let the hips roll down into a prone position before the shoulders clear the bed.
+    prone=(1-ramp(t,.6,1.23)) if push else 0
+    rot={'Hips':Q(Y,-yaw*.12)@Q(X,1.57*prone)}
     points={'Hips':xyz}
     def aim(a,b,d):
         old=rest[a]@loc[b]
@@ -126,6 +128,7 @@ def pose(kind,t):
         joint(c)
     for i,name in enumerate(['Spine','Spine1','Spine2','Neck','Head']):
         f=[.4,.74,1,1,1][i]
+        f+=(1-f)*prone
         r=[0,0,0,.54,1][i]
         joint(name)
         rot[name]=Q(Z,tilt*(f+.56*r))@Q(Y,yaw*f+glance*r)@Q(X,pitch*f+neck*r)@rest[name]
@@ -161,7 +164,7 @@ def pose(kind,t):
             lift=max(0,s*cos(phase))*(1-rise)
             ankle=(s*(.22-.068*reach),.095+.035*lift,-.57-.132*reach)
             knee=(s,-.11,.76)
-            handEnd=(s*(.29+.052*k-.048*reach),.069+.086*lift+.64*k,.715+.175*reach+.255*k)
+            handEnd=(s*(.29+.052*k-.048*reach),.069+.086*lift+.64*k,.853+.156*reach+.117*k)
             pole=(s,.08+.44*k,-.72)
         if kind=='Overhead':
             handEnd=(s*.305,.62,.695)

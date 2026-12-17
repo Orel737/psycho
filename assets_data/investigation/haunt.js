@@ -910,7 +910,8 @@ function createHaunting(api){
     if(e.kind==='tilt'||e.kind==='fall'){
       const painting=asset('fadedFrontierPainting')[e.index];
       if(!painting)return;
-      if(e.kind==='tilt')painting.rotation.z=.15;
+      // The case portrait sits directly above the TV. A fall buries the clue behind it.
+      if(e.kind==='tilt'||painting.userData.asset==='ex_portrait')painting.rotation.z=.15;
       else if(!painting.userData.loose){
         painting.userData.loose=true;
         effects.push({obj:painting,type:'fall',start:painting.position.y,t:0,base:painting.position.y>3?3.25:0});

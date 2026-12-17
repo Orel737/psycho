@@ -65,8 +65,22 @@ function createExpedition(api){
   function detector(view){
     const group=new THREE.Group();
     // Coil points down and away from the grip. On the shelf the shaft lies flat across the bay.
-    models.attach(group,'ex_detector',{rotY:view?pi:0,rotX:view?.52:.58,pos:view?[.019,-.096,-.221]:[0,0,0],scale:view?.77:1,
-      persistAcrossReset:view,castShadow:false});
+    models.attach(group,'ex_detector',{rotY:view?pi+.46:0,rotX:view?.825:.58,pos:view?[-.082,-.017,-.177]:[0,0,0],scale:view?.77:1,
+      persistAcrossReset:view,castShadow:false,onAttach:inst=>{
+        if(!view)return;
+        // Pivot the lower shaft at the control housing. Leave the cuff and display fixed.
+        const mesh=inst.getObjectByProperty('isMesh',true);
+        if(!mesh)return;
+        const g=mesh.geometry=mesh.geometry.clone(),p=g.attributes.position;
+        for(let i=0;i<p.count;i++){
+          const y=p.getY(i)-.011,z=p.getZ(i)+.068;
+          if(y>=0||z<-.035)continue;
+          const a=.62*THREE.MathUtils.smoothstep(-y,0,.061);
+          p.setY(i,.011+y*Math.cos(a)-z*Math.sin(a));
+          p.setZ(i,-.068+y*Math.sin(a)+z*Math.cos(a));
+        }
+        g.computeVertexNormals();g.computeBoundingSphere();
+      }});
     return group;
   }
   const display=document.createElement('div');

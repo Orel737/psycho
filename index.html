@@ -785,6 +785,7 @@
 <script src="assets_data/investigation/field.js"></script>
 <script src="assets_data/investigation/hud.js"></script>
 <script src="assets_data/investigation/anatomy.js"></script>
+<script src="assets_data/investigation/meadow.js"></script>
 <script src="assets_data/investigation/grip.js"></script>
 <script src="assets_data/investigation/camp.js"></script>
 <script src="assets_data/investigation/room.js"></script>
@@ -5602,7 +5603,14 @@
       this.defaultToolMounts = {};
       this.toolMounts = {};
       Object.keys(TOOLS).forEach(tid => {
-        const tm = createToolMesh(tid, true);
+        let tm = createToolMesh(tid, true);
+        if(tid==='cctv'){
+          const original=tm;
+          tm=new THREE.Group();
+          tm.add(original);
+          tm.userData.original=original;
+          tm.userData.cameraSource=()=>ModularArchLoader.loadAsset('ex_camera');
+        }
         const m = defaultMounts[tid] || { pos: [0, 0.014, -0.018], rot: [0, 0, 0] };
         this.defaultToolMounts[tid] = { pos: [...m.pos], rot: [...m.rot] };
         this.toolMounts[tid] = { pos: [...m.pos], rot: [...m.rot] };
@@ -8259,6 +8267,7 @@
     ground.position.y = mapId === 'warehouse' ? -0.03 : -0.09;
     ground.receiveShadow = true;
     scene.add(ground);
+    if(mapId==='mansion')MansionGrass.add(scene);
 
     // Distant Silhouette Pines framing yard skyline (keep clear of Van & Mansion footprint)
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x1e1612 });
