@@ -784,6 +784,7 @@
 <script src="assets_data/investigation/expedition.js"></script>
 <script src="assets_data/investigation/field.js"></script>
 <script src="assets_data/investigation/hud.js"></script>
+<script src="assets_data/investigation/anatomy.js"></script>
 <script src="assets_data/investigation/grip.js"></script>
 <script src="assets_data/investigation/camp.js"></script>
 <script src="assets_data/investigation/room.js"></script>
@@ -5494,14 +5495,17 @@
           new THREE.Quaternion().setFromEuler(new THREE.Euler(curls.t1, side * (curls.opposition ?? 0.20), side * (curls.spread ?? -0.26))),
           qX(curls.t2 * 1.05)
         ],
+        ...(curls.anatomical ? {
+          index:qFinger(curls.f[0],curls.f[0]*1.18,curls.f[0]*.61,-side*.022),
+          middle:qFinger(curls.f[1]*.78,curls.f[1]*.92,curls.f[1]*.47),
+          ring:qFinger(curls.f[2]*.53,curls.f[2]*.65,curls.f[2]*.34,side*.025),
+          pinky:qFinger(curls.f[3]*.31,curls.f[3]*.40,curls.f[3]*.23,side*.038)
+        } : {
         index: qFinger(curls.f[0], curls.f[0] * 1.15, curls.f[0] * 0.85, -side * 0.04),
         middle: qFinger(curls.f[1], curls.f[1] * 1.15, curls.f[1] * 0.85, 0),
         ring: qFinger(curls.f[2], curls.f[2] * 1.15, curls.f[2] * 0.85, side * 0.03),
-        // The imported pinky is already bent. Rotate at the base to avoid folding its short distal links twice.
-        pinky: curls.little ? [
-          new THREE.Quaternion().setFromEuler(new THREE.Euler(curls.little[0],side*curls.little[1],side*curls.little[2])),
-          qX(-.018),qX(-.012)
-        ] : qFinger(curls.f[3], curls.f[3] * 1.15, curls.f[3] * 0.85, side * 0.06)
+        pinky: qFinger(curls.f[3], curls.f[3] * 1.15, curls.f[3] * 0.85, side * 0.06)
+        })
       };
     },
 
@@ -5770,7 +5774,7 @@
             if (!armSide || !skData) return;
             let topObj = skData.mesh;
             while (topObj.parent && topObj.parent !== sceneObj) topObj = topObj.parent;
-            armSide.model=topObj;
+            armSide.model=topObj;armSide.skinMesh=skData.mesh;
             armSide.wrapper.add(topObj);
             armSide.wrapper.updateMatrixWorld(true);
             armSide.wrapper.getWorldQuaternion(wrapInvQ).invert();

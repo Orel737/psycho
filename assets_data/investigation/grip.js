@@ -5,10 +5,10 @@ const FieldHands=(()=>{
   const upright=-Math.PI/2;
   // pose, right edge, finger centre, rear face, thumb face, pitch, roll, finger bends
   const grips={
-    emf:['emf',56,-65,-20,35,upright,0,[.38,.405,.36,.33]],
+    emf:['emf',63,-61,-25,33,upright,0,[.38,.405,.36,.33]],
     spiritBox:['radio',53,-49,10,54,upright,0,[.42,.45,.405,.36]],
-    thermometer:['thermo',29,-54,12,56,0,0,[.56,.59,.54,.36]],
-    uv:['uv',32,-39,-32,32,upright,1.09,[.43,.46,.41,.38]],
+    thermometer:['thermo',32,-54,9,55,0,0,[.56,.59,.54,.36]],
+    uv:['uv',35,-39,-32,32,upright,1.09,[.43,.46,.41,.38]],
     camera:['camera',108,-42,4,85,0,0,[.34,.43,.41,.34]],
     book:['book',121,-83,-13,18,upright,0,[.32,.36,.39,.37]],
     cctv:['cctv',62,-94,-14,36,0,0,[.49,.53,.46,.36]],
@@ -50,7 +50,7 @@ const FieldHands=(()=>{
         cctv:[-.46,-.79,.38,-.11]
       })[id]||[-.20,-.37,.43,-.24];
       spec.rCurls={t1,t2,f:bend.map(a=>-a),spread,opposition};
-      spec.rCurls.little=['thermometer','smudge','crucifix','cctv'].includes(id)?[.02,1.43,.56]:['emf','spiritBox','book','salt'].includes(id)?[-.13,.46,.25]:[-.17,1.16,.22];
+      spec.rCurls.anatomical=true;
       if(['cctv','crucifix'].includes(id))spec.lPos=[-.21,-.44,-.14];
       if(id==='book'){
         spec.lPos=[-spec.rPos[0]+.003,spec.rPos[1]+.026,spec.rPos[2]+.002];
@@ -58,12 +58,15 @@ const FieldHands=(()=>{
         spec.lCurls={...spec.rCurls};
       }
     }
+    const lowered=poses.pose_shotgun;
+    for(const key of ['lPos','rPos'])lowered[key][1]-=.092;
   }
   function fit(rig){
     for(const side of ['L','R']){
       const arm=rig.armSides[side];
       for(const mesh of arm.fallbackMeshes)mesh.visible=!arm.model;
       if(arm.model)arm.model.visible=true;
+      FieldSkin.fit(arm.skinMesh,rig.gripMap==='mansion',side);
     }
     const field=rig.gripMap==='mansion';
     const sage=rig.toolObjects.smudge?.userData;

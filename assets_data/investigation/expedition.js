@@ -65,7 +65,7 @@ function createExpedition(api){
   function detector(view){
     const group=new THREE.Group();
     // Coil points down and away from the grip. On the shelf the shaft lies flat across the bay.
-    models.attach(group,'ex_detector',{rotY:view?pi:0,rotX:view?0:.58,pos:view?[.017,-.183,-.298]:[0,0,0],scale:view?.86:1,
+    models.attach(group,'ex_detector',{rotY:view?pi:0,rotX:view?.52:.58,pos:view?[.019,-.096,-.221]:[0,0,0],scale:view?.77:1,
       persistAcrossReset:view,castShadow:false});
     return group;
   }
