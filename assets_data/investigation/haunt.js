@@ -262,7 +262,7 @@ function createHaunting(api){
     goal.addScaledVector(vec(Math.cos(l.yaw),0,-Math.sin(l.yaw)),left);
     actor.root.position.add(goal.sub(focus));
     if(api.hands())api.hands().visible=false;
-    if(u>.69&&!e.cried){
+    if(u>(e.mode==='face'?.035:.57)&&!e.cried){
       api.kit.sting(null,e.mode==='bed'?'bed':e.outcome==='rush'?'rush':'shock');e.cried=true;
       l.camShake=Math.max(l.camShake,.42*intensity());rest();stage.lastPeak=e.mode;
     }
@@ -343,15 +343,18 @@ function createHaunting(api){
       const looking=l.crouch&&l.pitch<-.17&&sight(p,.12)>.78&&dist(p)<2.85&&exposed(p);
       e.inspect=elapsed>3.94&&looking?(e.inspect||0)+dt:0;
       if(e.inspect>1.48&&!e.duck){api.kit.duck(.32);e.duck=true;}
-      if(e.inspect>=1.8){e.strike=t;e.duration=t+1;stage.encounter=true;rest();}
+      if(e.inspect>=1.8){e.strike=t;e.duration=t+1.95;stage.encounter=true;rest();}
       return;
     }
-    const u=(t-e.strike)/.34;
-    if(u<.74){
-      const q=p.clone().addScaledVector(dir,-.53).lerp(toward(.87,-.36),ease(u/.74));
-      place(q,lookAt(q),'burst',unit(u*5),e);
-      actor.root.position.y-=.19*(1-u);
-    }else face(e,.1+(u-.74)*2.08,'burst');
+    // Travel follows the two arm pulls baked in UnderBed. Hold before the lunge.
+    const age=t-e.strike;
+    if(age<1.04){
+      const progress=.32*ease((age-.04)/.37)+.31*ease((age-.49)/.42);
+      const q=p.clone().addScaledVector(dir,-.86+progress);
+      place(q,e.yaw,'burst',ease(age/.12),e);
+      actor.skin.material.emissiveIntensity=.21+.24*progress;
+      if(age>.47&&!e.drag){noise('woodStep',q,.22,.64,.29);e.drag=true;}
+    }else face(e,(age-1.04)/.292,'burst');
   }
   function sleep(e,room){
     if(!actor||room.id!==e.room){stop();return;}
@@ -401,7 +404,7 @@ function createHaunting(api){
     }
     if(e.mode==='bed'){underBed(e,getRoomAt(l.x,l.z,l.floorY),dt);return;}
     if(e.mode==='sleep'){sleep(e,getRoomAt(l.x,l.z,l.floorY));return;}
-    if(e.mode==='face'){if(t>e.strike)face(e,(t-e.strike)/.18,'face');return;}
+    if(e.mode==='face'){if(t>e.strike)face(e,(t-e.strike)/.235,'face');return;}
     if(e.mode==='corridor'){
       const blink=(t>1.8&&t<2.04)||(t>3.19&&t<3.46);
       document.body.classList.toggle('haunt-blink',blink&&intensity()>.5);
@@ -556,6 +559,13 @@ function createHaunting(api){
     // require a random earlier sighting or a specific ghost type to unlock it.
     if(stage.inside>=35&&stage.story==='bed'&&bedroom(room))return;
     if(!observers())return;
+    // A torch lights the foreground, but does not make dark rooms safe.
+    if(stage.startle&&time-arrival>.34){
+      stage.startle=false;
+      if(time-arrival<1.8&&!w.roomLights.get(room.id)?.on&&stage.lastPeak!=='face'&&pathClear(toward(.67))){
+        api.kit.duck(.14);spawn('face',toward(.6),.95,{strike:.14});return;
+      }
+    }
     if(major()){
       if(room.id==='kitchen'&&!stage.hit&&time-arrival>1.25&&time-arrival<2&&!stage.visits.has('incident')){
         stage.visits.add('incident');
@@ -565,12 +575,6 @@ function createHaunting(api){
         }
       }
       if(stage.story==='sleep'&&bedroom(room))return;
-      if(stage.startle&&time-arrival>.38&&time-arrival<1.9){
-        stage.startle=false;
-        if(!l.flashOn&&!w.roomLights.get(room.id)?.on&&stage.lastPeak!=='face'){
-          api.kit.duck(.16);spawn('face',toward(.6),.92,{strike:.15});return;
-        }
-      }
     }
     if(time>=pause){
       choose(room,group);
@@ -1133,7 +1137,9 @@ function createHaunting(api){
       }
       if(!m.banished&&l.alive&&room.id==='living'&&net.isHost&&stage.teamTime>60&&!stage.visits.has('tv')){stage.visits.add('tv');broadcast({t:'houseChange',kind:'tv'});}
       roomId=room.id;arrival=time;
-      stage.startle=room.inside&&major()&&!event&&!bedspots.some(b=>b.room===room.id)&&Math.random()<.14;
+      stage.startle=room.inside&&observers()&&stage.encounter&&stage.inside>=85&&time>=quietEnd&&
+        !event&&!glass&&!m.huntActive&&!m.ghostVisible&&!bedspots.some(b=>b.room===room.id)&&
+        Math.random()<(l.sanity<50?.32:.22);
       if(bed&&room.id===bed.room)cancelCry();
     }
     if(m.banished||!l.alive){cancelCry();stage.stagger=0;stage.wounded=false;document.body.classList.remove('field-injury','haunt-blink');if(event)stop();if(glass?.overlay)glass.overlay.visible=false;glass=null;return;}

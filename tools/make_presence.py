@@ -44,7 +44,7 @@ def pose(kind,t):
     attack=kind=='ScreamAttack'
     peek=kind.startswith('Jamb')
     push=kind=='UnderBed'
-    k=ramp(t,.02,.36) if push else ramp(t,0,.28) if attack else 0
+    k=ramp(t,1.04,1.37) if push else ramp(t,0,.28) if attack else 0
     side=-1 if kind=='JambRight' else 1
     lean=ramp(t,.05,1.13) if peek else 0
     u=t*2*pi/period
@@ -82,10 +82,16 @@ def pose(kind,t):
         yaw=.08*swing
         tilt=.06*cos(u)
         if push:
-            xyz=V((-.09,.19+.4*k,0))
-            pitch=1.68-.77*k
-            neck=-1.33+.24*k
-            tilt=-.22+.31*k
+            # Pull forward on alternate palms, pause with a lifted chin, then spring.
+            phase=min(1,t/.97)*2*pi
+            pull=sin(phase)*(1-k)
+            rise=ramp(t,.62,1.04)
+            xyz=V((-.046*pull,.142+.024*sin(phase)**2+.055*rise+.41*k,0))
+            pitch=1.64-.13*rise-.61*k
+            neck=-1.21-.19*rise+.31*k
+            yaw=-.11*pull
+            glance=.21*(1-rise)
+            tilt=-.16*cos(phase)*(1-k)+.09*k
     if attack:
         pitch=.15+.54*k-.27*ramp(t,.39,.76)
         tilt=.25-.39*k
@@ -151,8 +157,12 @@ def pose(kind,t):
             handEnd=(s*.364,.087+.092*max(0,s*cos(u)),.551+.17*sgn)
             pole=(s,.48,-1)
         if push:
-            ankle=(s*.23,.092,-.623)
-            handEnd=(s*(.28+.06*k),.088+.64*k,.68+.28*k)
+            reach=s*pull
+            lift=max(0,s*cos(phase))*(1-rise)
+            ankle=(s*(.22-.068*reach),.095+.035*lift,-.57-.132*reach)
+            knee=(s,-.11,.76)
+            handEnd=(s*(.29+.052*k-.048*reach),.069+.086*lift+.64*k,.715+.175*reach+.255*k)
+            pole=(s,.08+.44*k,-.72)
         if kind=='Overhead':
             handEnd=(s*.305,.62,.695)
         if attack:
@@ -162,7 +172,9 @@ def pose(kind,t):
         rot[toe]=rot[foot]@rest[foot].inverted()@rest[toe]
         bend(arm,elbow,hand,handEnd,pole)
         rot[hand]=rot[elbow]@rest[elbow].inverted()@rest[hand]
-        if floor and not push:rot[hand]=Q(X,-1.05)@rest[hand]
+        if floor:
+            rot[hand]=Q(X,-1.05)@rest[hand]
+            if push:rot[hand]=rot[hand].slerp(rot[elbow]@rest[elbow].inverted()@rest[hand],k)
     return xyz,[(rot.get(parent.get(a),Q()).inverted()@rot[a]).normalized() for a in keys]
 def build(g,b,clips):
     def data(vals,n):
@@ -190,8 +202,8 @@ def build(g,b,clips):
             anim['samplers'].append({'input':ti,'output':data(vals,3 if i==23 else 4),'interpolation':'LINEAR'})
         g['animations'].append(anim)
 clips=[]
-for name,period in [('Idle',4.2),('Walk',1.08),('HuntRun',.59),('ScreamAttack',.87),('JambLeft',1.38),('JambRight',1.38),('SeatTurn',1.55),('CeilingCrawl',1.68),('UnderBed',.42),('Overhead',1.4)]:
-    count=max(14,round(period*18))
+for name,period in [('Idle',4.2),('Walk',1.08),('HuntRun',.59),('ScreamAttack',.87),('JambLeft',1.38),('JambRight',1.38),('SeatTurn',1.55),('CeilingCrawl',1.68),('UnderBed',1.44),('Overhead',1.4)]:
+    count=max(14,round(period*(30 if name=="UnderBed" else 18)))
     times=[period*i/count for i in range(count+1)]
     clips.append((name,times,[pose(name,t) for t in times]))
 # Retarget user-supplied Meshy mocap in model space; retain the target bone
@@ -466,7 +478,7 @@ if ghost.animation_data:
         ghost.animation_data.action=None
         tr=ghost.animation_data.nla_tracks.new()
         tr.strips.new('Emerge',179,act)
-for f,x,y,z in [(1,-.32,1.3,-1.5),(178,-.32,1.3,-1.5),(179,-.38,.71,-.11),(183,-.31,.54,-.02),(190,-.055,-.714,.012),(192,.02,-.7,-2)]:
+for f,x,y,z in [(1,-.32,1.3,-1.5),(178,-.32,1.3,-1.5),(179,-.38,.86,0),(192,-.34,.57,0),(206,-.30,.27,0),(211,-.30,.23,0),(220,-.055,-.714,.012),(223,.02,-.7,-2)]:
     ghost.location=(x,y,z)
     ghost.keyframe_insert('location',frame=f)
 bpy.ops.import_scene.gltf(filepath=str(root/'assets_data/furniture/forgotten_rest.glb'))
@@ -485,7 +497,7 @@ cam.data.lens=24
 cam.rotation_euler=(V((0,0,.09))-cam.location).to_track_quat('-Z','Y').to_euler()
 bpy.ops.object.light_add(type='AREA',location=(1,-1.7,2.5))
 bpy.context.object.data.energy=135
-for f,n in [(1,'Silence'),(26,'Ball'),(73,'Reach'),(113,'Withdraw'),(119,'Hold for gaze'),(179,'Burst'),(190,'Blink')]:
+for f,n in [(1,'Silence'),(26,'Ball'),(73,'Reach'),(113,'Withdraw'),(119,'Hold for gaze'),(179,'Crawl'),(194,'Second pull'),(210,'Burst'),(220,'Blink')]:
     sc.timeline_markers.new(n,frame=f)
 sc.frame_set(103)
 bpy.context.preferences.filepaths.save_version=0

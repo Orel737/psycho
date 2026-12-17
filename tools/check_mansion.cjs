@@ -106,10 +106,17 @@ go(5.8,3.25,-2.55,-1.571,-.57); h.spawn('bed',v(b.x,3.25,b.z),22,h.bedData(b))
 for(let i=0;i<99;i++)h.play(.05,false)
 ok(h.getEvent()&&!h.getEvent().strike&&!st.props.hand.visible,'wait for choice')
 l.crouch=true;l.y=4.16;c.position.y=4.16
-for(let i=0;i<63;i++){
- h.play(.05,false);if(h.getEvent()?.cried&&!imgs.burstNow)shot('burstNow')
+for(let i=0;i<83;i++){
+ h.play(.05,false)
+ if(i===51){ok(actor.root.visible&&!h.getEvent()?.cried,'crawl precedes burst');shot('crawlNow')}
+ if(h.getEvent()?.cried&&!imgs.burstNow)shot('burstNow')
 }
 ok(!h.getEvent()&&!!imgs.burstNow,'bed lunge')
+reset();go(-1.66,0,-1.76);h.spawn('face',v(-1.66,0,-2.36),.95,{strike:.14})
+for(let i=0;i<4;i++)h.play(.05,false)
+ok(actor.root.visible&&h.getEvent()?.cried,'face and sting in sync')
+for(let i=0;i<11;i++)h.play(.05,false)
+ok(!h.getEvent()&&a.hands().visible,'release after face')
 reset();go(5.95,3.25,-2.55,-1.571,-.62);h.spawn('sleep',v(b.x,3.25,b.z),6,{...h.bedData(b),eye:c.position.clone(),pitch:l.pitch,from:l.yaw})
 for(let i=0;i<40;i++)h.play(.05,false)
 m.huntActive=true;h.tick(.03,0,0)

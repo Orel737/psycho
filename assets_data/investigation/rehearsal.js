@@ -2,7 +2,7 @@
 // Opt-in, loopback only. No network players, campaign writes or other encounters.
 function createRehearsal(api){
   const {local:player,worldState:world,camera,$,showToast}=api;
-  const names=['Рывок','Под кроватью','Сон','На кровати','За дверью','Потолок','Окно','Голос'];
+  const names=['Рывок','Под кроватью','Сон','На кровати','За дверью','Потолок','Окно','Голос','Перед лицом'];
   const hints=[
     'Смотрите прямо на фигуру в коридоре.',
     'Дождитесь руки. Нажмите C и посмотрите под кровать.',
@@ -11,7 +11,8 @@ function createRehearsal(api){
     'Следите за дверным косяком.',
     'Посмотрите вверх.',
     'Среднее окно над козырьком.',
-    'Прислушайтесь к отголоску в комнате.'
+    'Прислушайтесь к отголоску в комнате.',
+    'Внезапное появление со звуком.'
   ];
   let started=false,chosen=0,pending=false;
   const log=[];
@@ -42,7 +43,7 @@ function createRehearsal(api){
   }
   window.addEventListener('keydown',e=>{
     if(!started||e.repeat||e.ctrlKey||e.altKey||e.metaKey)return;
-    const digit=e.code.match(/^(?:Digit|Numpad)([1-8])$/);
+    const digit=e.code.match(/^(?:Digit|Numpad)([1-9])$/);
     if(!digit&&e.code!=='KeyR')return;
     e.preventDefault();e.stopImmediatePropagation();select(digit?+digit[1]-1:chosen);
   },true);
@@ -82,6 +83,9 @@ function createRehearsal(api){
     }else if(chosen===6){
       move(0,0,7.94,0,.34);
       if(!windowWatch()){report('Верхнее окно недоступно');return;}
+    }else if(chosen===8){
+      move(-1.66,0,-1.76,0,-.02);
+      api.kit.duck(.14);spawn('face',v(-1.66,0,-2.36),1.28,{strike:.62});
     }else{
       move(-1.66,0,-1.76,0,-.05);
       api.kit.voice('warning',v(-1.16,1.53,-2.33));
