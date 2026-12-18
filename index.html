@@ -3460,7 +3460,7 @@
 
       // --- Categorized High-Detail Studio Assets (./assets_data/<category>/*.glb) ---
       // 1. Characters
-      hunterBlackTpose:       { url: './assets_data/characters/hunter_black_tpose.glb',              category: 'characters', targetHeight: 1.76, anchor: 'bottom', maxTex: 512 },
+      hunterBlackTpose:       { url: './assets_data/characters/hunter_black_tpose.glb',              category: 'characters', targetHeight: 1.76, anchor: 'bottom', maxTex: 1024 },
       // 2. Equipment
       forgedIronCross:        { url: './assets_data/equipment/forged_iron_cross.glb',              category: 'equipment',  targetHeight: 0.28, anchor: 'center', maxTex: 512 },
       rustwornDoubleBarrel:   { url: './assets_data/equipment/rustworn_double_barrel.glb',         category: 'equipment',  targetMax:    0.85, anchor: 'center', maxTex: 512 },
@@ -5895,6 +5895,10 @@
       Object.entries(this.toolObjects).forEach(([k, m]) => { m.visible = (k === toolId); });
       this.playPose(toolId ? (this.poseMap[toolId] || 'pose_tool') : 'pose_empty', 0.14);
       if (changed && !this.tunerFreeze) {
+        if(this.gripMap==='mansion'){
+          this.phys.impTime=0;
+          this.scanLift=0;
+        }
         this.phys.equipDrop = 0.085;
         this.phys.equipVel = -0.14;
       }
@@ -5931,11 +5935,16 @@
         }
       }
 
-      // Active IR Thermometer scanning hand animation relative to its tuned mount
+      // Keep the probe rigid in the palm during a measurement. Animate the rig as one unit.
+      const fieldGrip=this.gripMap==='mansion';
+      const braced=fieldGrip&&['cctv','book'].includes(this.activeToolId);
+      const measure=fieldGrip&&this.activeToolId==='thermometer'&&local.thermoScanTimer>0;
+      this.scanLift=fieldGrip&&this.activeToolId==='thermometer'
+        ? THREE.MathUtils.damp(this.scanLift||0,measure?1:0,12,dt) : 0;
       const thm = this.toolObjects.thermometer;
       if (thm && this.activeToolId === 'thermometer' && typeof local !== 'undefined') {
         const base = this.toolMounts.thermometer || { pos: [0, 0.016, -0.018], rot: [0, 0, 0] };
-        const scanning = local.thermoScanTimer > 0;
+        const scanning = !fieldGrip && local.thermoScanTimer > 0;
         const tx = base.pos[0] + (scanning ? 0.004 : 0);
         const ty = base.pos[1] + (scanning ? 0.022 : 0);
         const tz = base.pos[2] + (scanning ? -0.040 : 0);
@@ -6051,6 +6060,12 @@
         if (u >= 1) p.impTime = 0;
       }
 
+      if(this.scanLift){
+        impPy+=.022*this.scanLift;
+        impPz-=.04*this.scanLift;
+        impRx+=.063*this.scanLift;
+        impRz+=.005*Math.sin(now*.018)*this.scanLift;
+      }
       // Weighted figure-8 walk stride & idle breathing
       const moveBob = typeof local !== 'undefined' && local.walkBob ? local.walkBob : t * 2.0;
       const moveAmp = (typeof local !== 'undefined' && local.alive && !local.cctvOpen && isMoving)
@@ -6081,7 +6096,7 @@
 
       // Subtle wrist follow-through + anatomical finger tremor
       const qTmp = _ikQ1, eTmp = _ikE;
-      if (this.bones.wristR && (Math.abs(wristImpX) > 0.0005 || Math.abs(wristImpZ) > 0.0005 || Math.abs(p.rx) > 0.002)) {
+      if (!braced && this.bones.wristR && (Math.abs(wristImpX) > 0.0005 || Math.abs(wristImpZ) > 0.0005 || Math.abs(p.rx) > 0.002)) {
         const lagWX = clamp(p.rx * 0.35 + wristImpX, -0.55, 0.45);
         const lagWZ = clamp(-p.rz * 0.25 + wristImpZ, -0.55, 0.45);
         qTmp.setFromEuler(eTmp.set(lagWX, 0, lagWZ));
@@ -6102,11 +6117,13 @@
         qTmp.setFromEuler(eTmp.set(rx, 0, rz));
         b.quaternion.multiply(qTmp);
       };
-      jitterBone('wristR', 0.3, 0.50);
-      jitterBone('wristL', 1.7, 0.50);
+      if(!braced){
+        jitterBone('wristR', 0.3, 0.50);
+        jitterBone('wristL', 1.7, 0.50);
+      }
       ['R', 'L'].forEach((s, si) => {
         ['thumb1', 'thumb2', 'index1', 'index2', 'middle1', 'middle2', 'ring1', 'ring2', 'pinky1', 'pinky2'].forEach((fn, fi) => {
-          jitterBone(fn + s, si * 3.1 + fi * 1.17, 1.30 + (fi % 2) * 0.40);
+          jitterBone(fn + s, si * 3.1 + fi * 1.17, fieldGrip ? .23 : 1.30 + (fi % 2) * 0.40);
         });
       });
       this.syncGlbHands();
@@ -6785,21 +6802,23 @@
 
       this.setTool(st.toolId);
       if(this.rig){
-        const {bones,neck}=this.rig;
+        const {bones}=this.rig;
         const swing=this.legL.rotation.x*.46;
-        neck.rotation.set(-st.pitch*.65,this.headPivot.rotation.y,0);
-        bones[2].rotation.set(st.toolId?-.36:-.18+swing,0,1.4);
-        bones[4].rotation.set(-.12-swing,0,-1.40);
-        bones[3].rotation.y=st.toolId?1.66:.28;
-        bones[5].rotation.y=-.26;
-        expedition.pose(this.rig,st.toolId,swing);
-        bones[6].rotation.x=this.legR.rotation.x;
-        bones[7].rotation.x=this.legL.rotation.x;
-        bones[8].rotation.x=Math.max(0,-.8*this.legL.rotation.x);
-        bones[9].rotation.x=Math.max(0,.8*this.legL.rotation.x);
+        applyHunterPose(this.rig,{
+          pitch:st.pitch,headYaw:this.headPivot.rotation.y,
+          hipRX:this.legR.rotation.x,hipLX:this.legL.rotation.x,
+          kneeR:Math.max(0,-.8*this.legL.rotation.x),kneeL:Math.max(0,.8*this.legL.rotation.x),
+          stride:0,swing,held:!!st.toolId
+        });
         if(st.toolId){
-          const grip=expedition.grip(this.rig,this.handMount.position);
-          this.armR.worldToLocal(bones[3].localToWorld(grip));
+          if(this.rig.isCC4&&this.rig.handR){
+            this.rig.avatar.updateMatrixWorld(true);
+            this.handMount.position.set(0,0,0);
+            this.armR.worldToLocal(this.rig.handR.localToWorld(this.handMount.position));
+          }else{
+            const grip=expedition.grip(this.rig,this.handMount.position);
+            this.armR.worldToLocal(bones[3].localToWorld(grip));
+          }
         }
       }
       const isUV = st.toolId === 'uv' && st.uvOn;
@@ -7927,8 +7946,100 @@
     }
   };
 
-  // The hunter GLB has no skeleton. Bind the arms and neck in the model's native T-pose.
+  const _ccQ1 = new THREE.Quaternion(), _ccQ2 = new THREE.Quaternion(), _ccE1 = new THREE.Euler();
+  function cloneSkinnedHierarchy(proto) {
+    proto.updateMatrixWorld(true);
+    const clone = proto.clone(true);
+    clone.updateMatrixWorld(true);
+    const srcNodes = [], dstNodes = [], srcByUuid = new Map();
+    proto.traverse(o => srcNodes.push(o));
+    clone.traverse(o => dstNodes.push(o));
+    for (let i = 0; i < srcNodes.length; i++) srcByUuid.set(srcNodes[i].uuid, dstNodes[i]);
+    clone.traverse(o => {
+      if (!o.isSkinnedMesh || !o.skeleton) return;
+      o.geometry = o.geometry.clone();
+      const bones = o.skeleton.bones.map(b => srcByUuid.get(b.uuid) || b);
+      const inv = o.skeleton.boneInverses.map(m => m.clone());
+      o.bind(new THREE.Skeleton(bones, inv), o.bindMatrix.clone());
+    });
+    return clone;
+  }
+  function applyCC4Delta(bone, rx, ry, rz) {
+    if (!bone || !bone.userData.restQ) return;
+    _ccQ1.setFromEuler(_ccE1.set(rx, ry, rz, 'YXZ'));
+    _ccQ2.copy(bone.userData.invWorldQ).multiply(_ccQ1).multiply(bone.userData.worldQ);
+    bone.quaternion.copy(bone.userData.restQ).multiply(_ccQ2);
+  }
+  function applyHunterPose(rig, p) {
+    const { bones, neck, isCC4 } = rig;
+    if (!isCC4) {
+      neck.rotation.set(-p.pitch * 0.65, p.headYaw, 0);
+      bones[6].rotation.set(p.hipRX, 0, p.hipZ || 0);
+      bones[7].rotation.set(p.hipLX, 0, -(p.hipZ || 0));
+      bones[8].rotation.x = p.kneeR;
+      bones[9].rotation.x = p.kneeL;
+      bones[0].rotation.x = 0.28 * (p.squat || 0);
+      bones[0].rotation.y = (p.stride || 0) * 0.12;
+      bones[2].rotation.set(p.held ? -0.36 : -0.18 + p.swing, 0, 1.40);
+      bones[4].rotation.set(-0.12 - p.swing, 0, -1.40);
+      bones[3].rotation.y = p.held ? 1.66 : 0.28;
+      bones[5].rotation.y = -0.26;
+      expedition.pose(rig, p.held, p.swing);
+      return;
+    }
+    applyCC4Delta(bones[0], 0.24 * (p.squat || 0), (p.stride || 0) * 0.10, 0);
+    applyCC4Delta(neck, -p.pitch * 0.65, p.headYaw, 0);
+    applyCC4Delta(bones[6], p.hipRX, 0, p.hipZ || 0);
+    applyCC4Delta(bones[7], p.hipLX, 0, -(p.hipZ || 0));
+    applyCC4Delta(bones[8], p.kneeR, 0, 0);
+    applyCC4Delta(bones[9], p.kneeL, 0, 0);
+    applyCC4Delta(rig.clavR, 0, 0, 0.14);
+    applyCC4Delta(rig.clavL, 0, 0, -0.14);
+    applyCC4Delta(bones[2], p.held ? -0.52 : -0.14 + p.swing, 0, p.held ? 0.62 : 0.72);
+    applyCC4Delta(bones[4], -0.10 - p.swing, 0, -0.72);
+    applyCC4Delta(bones[3], p.held ? -1.16 : -0.22, p.held ? -0.16 : 0, 0);
+    applyCC4Delta(bones[5], -0.22, 0, 0);
+  }
+
+  // Supports both procedural single-mesh T-pose glTFs and rigged multi-mesh CC4 avatars.
   function makeReflectedHunter(proto, female=false) {
+    const hasSkinned = !female && !!proto.getObjectByProperty('isSkinnedMesh', true);
+    if (hasSkinned) {
+      const avatar = cloneSkinnedHierarchy(proto);
+      let skel = null;
+      avatar.traverse(o => {
+        if (!o.isMesh) return;
+        o.frustumCulled = false;
+        o.castShadow = true;
+        o.receiveShadow = true;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        mats.forEach(m => {
+          if (!m) return;
+          if (/Std_Eye_/i.test(m.name)) { m.envMapIntensity = 0.28; m.roughness = Math.max(m.roughness ?? 0.26, 0.28); }
+        });
+        if (!skel && o.isSkinnedMesh) skel = o.skeleton;
+      });
+      const findBone = name => skel.bones.find(b => b.name === name) || skel.bones[0];
+      const hip = findBone('CC_Base_Hip');
+      const neck = findBone('CC_Base_Head');
+      const clavR = findBone('CC_Base_R_Clavicle'), clavL = findBone('CC_Base_L_Clavicle');
+      const rUp = findBone('CC_Base_R_Upperarm'), rFo = findBone('CC_Base_R_Forearm');
+      const lUp = findBone('CC_Base_L_Upperarm'), lFo = findBone('CC_Base_L_Forearm');
+      const rTh = findBone('CC_Base_R_Thigh'), rCa = findBone('CC_Base_R_Calf');
+      const lTh = findBone('CC_Base_L_Thigh'), lCa = findBone('CC_Base_L_Calf');
+      const handR = findBone('CC_Base_R_Hand');
+      const bones = [hip, neck, rUp, rFo, lUp, lFo, rTh, lTh, rCa, lCa];
+      avatar.updateMatrixWorld(true);
+      [...bones, clavR, clavL].forEach(b => {
+        b.userData.restQ = b.quaternion.clone();
+        const wq = new THREE.Quaternion();
+        b.getWorldQuaternion(wq);
+        b.userData.worldQ = wq;
+        b.userData.invWorldQ = wq.clone().invert();
+      });
+      avatar.visible = false;
+      return { avatar, neck, bones, clavR, clavL, handR, female, isCC4: true };
+    }
     const avatar = proto.clone();
     const source = avatar.getObjectByProperty('isMesh', true);
     const geometry = source.geometry.clone();
@@ -7999,7 +8110,7 @@
     source.parent.add(body);
     source.removeFromParent();
     avatar.visible = false;
-    return { avatar, neck, bones, female };
+    return { avatar, neck, bones, female, isCC4: false };
   }
 
   // Off-axis projection through the actual frame. Only the nearest visible mirror
@@ -8007,22 +8118,15 @@
   const MansionMirrors = {
     poseHunter(active){
       if (this.hunter) {
-        const { avatar, neck, bones } = this.hunter;
+        const { avatar, bones } = this.hunter;
         avatar.visible = local.alive&&(!active||!haunt.mirror('empty',active));
-        neck.rotation.y=active?haunt.headTurn(active):0;
+        const headYaw=active?haunt.headTurn(active):0;
         const squat=clamp((local.floorY+1.65-local.y)/.6,0,1);
         const stride=Math.sin(local.walkBob)*.43*(local.gait||0);
         const sideStride=(local.strafe||0)*stride*.48;
         const base=local.floorY+.022;
         avatar.position.set(local.x,base-.39*squat+.024*Math.abs(stride),local.z);
-        bones[6].rotation.set(-stride-.72*squat,0,sideStride);
-        bones[7].rotation.set(stride-.72*squat,0,-sideStride);
-        bones[8].rotation.x=Math.max(0,stride*.87)+1.42*squat;
-        bones[9].rotation.x=Math.max(0,-stride*.87)+1.42*squat;
-        bones[0].rotation.x=.28*squat;
-        bones[0].rotation.y=stride*.12;
         avatar.rotation.y = local.yaw + Math.PI;
-        neck.rotation.x = -local.pitch * 0.65;
         const swing = stride*.57;
         const itemId = getActiveSlot()?.toolId;
         if (itemId !== this.heldId) {
@@ -8036,14 +8140,20 @@
             avatar.add(this.held);
           }
         }
-        bones[2].rotation.set(this.held ? -0.36 : -0.18 + swing, 0, 1.40);
-        bones[4].rotation.set(-0.12 - swing, 0, -1.40);
-        bones[3].rotation.y = this.held ? 1.66 : 0.28;
-        bones[5].rotation.y = -0.26;
-        expedition.pose(this.hunter,this.held,swing);
+        applyHunterPose(this.hunter,{
+          squat,stride,swing,pitch:local.pitch,headYaw,held:!!this.held,
+          hipRX:-stride-.72*squat,hipLX:stride-.72*squat,hipZ:sideStride,
+          kneeR:Math.max(0,stride*.87)+1.42*squat,kneeL:Math.max(0,-stride*.87)+1.42*squat
+        });
         if (this.held) {
-          expedition.grip(this.hunter,this.held.position);
-          avatar.worldToLocal(bones[3].localToWorld(this.held.position));
+          if (this.hunter.isCC4 && this.hunter.handR) {
+            avatar.updateMatrixWorld(true);
+            this.held.position.set(0, 0, 0);
+            avatar.worldToLocal(this.hunter.handR.localToWorld(this.held.position));
+          } else {
+            expedition.grip(this.hunter,this.held.position);
+            avatar.worldToLocal(bones[3].localToWorld(this.held.position));
+          }
           this.held.rotation.set(local.pitch * 0.45, Math.PI, 0);
         }
       }

@@ -159,6 +159,39 @@ for(const id of ['emf','spiritBox','thermometer','uv','camera','book','cctv','cr
   }
 }
 ok(true,'11 equipment grips')
+const switchTo=id=>{
+ l.belt[0]={toolId:id,active:true};l.slotIdx=0;debug.rebuildViewmodel()
+ rig.mixer.update(.58);rig.syncGlbHands()
+}
+switchTo('thermometer')
+const meter=rig.toolObjects.thermometer
+const initial=meter.position.clone(),rotation=meter.quaternion.clone()
+l.thermoScanTimer=1
+for(let j=0;j<30;j++)rig.update(1/60,now+j*16,1)
+ok(meter.position.distanceTo(initial)<.0001&&meter.quaternion.angleTo(rotation)<.0001&&rig.scanLift>.9,'probe stays in palm during scan')
+l.thermoScanTimer=0
+for(const id of ['cctv','book']){
+ switchTo(id)
+ const point=()=>rig.toolObjects[id].worldToLocal(rig.bones.wristL.getWorldPosition(v()))
+ const start=point()
+ let drift=0
+ for(let j=0;j<96;j++){
+   l.yaw=.91*Math.sin(j*.22);l.pitch=.73*Math.cos(j*.23)
+   rig.update(1/60,now+j*16,1)
+   drift=Math.max(drift,point().distanceTo(start))
+ }
+ ok(drift<.008,id+' supporting hand during turns '+Math.round(1000*drift)+' mm')
+}
+switchTo('detector')
+for(const side of ['L','R']){
+ const mesh=rig.armSides[side].skinMesh,weights=mesh.geometry.attributes.skinWeight
+ assert(weights.count>5000,'skin refinement')
+ for(let i=0;i<weights.count;i++){
+   const total=weights.getX(i)+weights.getY(i)+weights.getZ(i)+weights.getW(i)
+   assert(Math.abs(total-1)<.0001,'skin weight sum')
+ }
+}
+ok(true,'normalized skin weights')
 const tripod=rig.toolObjects.cctv.userData
 tripod.folded.geometry.computeBoundingBox()
 ok(tripod.folded.visible&&!tripod.original.visible&&tripod.folded.geometry.boundingBox.max.y-tripod.folded.geometry.boundingBox.min.y>.86,'full length carry')

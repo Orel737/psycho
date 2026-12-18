@@ -6,15 +6,15 @@ const FieldHands=(()=>{
   // pose, right edge, finger centre, rear face, thumb face, pitch, roll, finger bends
   const grips={
     emf:['emf',63,-61,-25,33,upright,0,[.38,.405,.36,.33]],
-    spiritBox:['radio',53,-49,10,54,upright,0,[.42,.45,.405,.36]],
+    spiritBox:['radio',53,-49,10,54,upright,0,[.49,.58,.8,1.24]],
     thermometer:['thermo',36,-51,16,50,0,0,[.69,.85,1.4,2.6]],
     uv:['uv',35,-39,-32,32,upright,1.09,[.52,.57,.57,.62]],
     camera:['camera',108,-42,4,85,0,0,[.34,.43,.41,.34]],
     book:['book',121,-83,-13,18,upright,0,[.32,.36,.39,.37]],
     cctv:['cctv',62,-94,-14,36,0,0,[.49,.53,.46,.36]],
-    crucifix:['cross',32,-74,-6,11,0,0,[.61,.56,.51,.49]],
-    salt:['salt',40,-19,-32,32,0,0,[.36,.35,.33,.32]],
-    smudge:['smudge',31,-52,-19,26,-1.208,0,[.56,.52,.48,.45]]
+    crucifix:['cross',29,-74,-6,11,0,0,[.76,.89,1.33,2.45]],
+    salt:['salt',40,-19,-32,32,0,0,[.48,.58,.79,1.13]],
+    smudge:['smudge',31,-52,-19,26,-1.208,0,[.68,.84,1.2,2.12]]
   };
   const matrix=()=>new THREE.Matrix4();
   const rotate=(angles,order='XYZ')=>matrix().makeRotationFromEuler(new THREE.Euler(...angles,order));
