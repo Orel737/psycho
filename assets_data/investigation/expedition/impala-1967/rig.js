@@ -1,0 +1,187 @@
+/**
+ * Three.js controller for Cinematic.glb. Supply the loaded scene and, optionally,
+ * one bank from ./audio/controller.js. Call update(deltaSeconds) per frame.
+ * Values are 0…1 (1 opens, lowers, ejects or switches on), Steering is −1…1.
+ * For independent copies use a fresh scene.clone(true) for each controller.
+ */
+export function createImpalaRig(THREE, scene, { audio = null, lights = true } = {}) {
+  const root = scene.getObjectByName('Impala1967');
+  if (!root) throw Error('Expected the articulated 1967 Impala');
+  const parts = Object.create(null), controls = new Map();
+  const emit = [], originals = new Map(), copies = new Map(), bulbs = [];
+  const tags = ['FL','FR','RL','RR'];
+  const state = (name, node, k) => {
+    const position = node?.position.clone(), rotation = node?.quaternion.clone();
+    controls.set(name,{ node, k, position, rotation, from:0, value:0, to:0, t:0, duration:0 });
+    if (node) parts[name] = node;
+  };
+  root.traverse(node => {
+    if (node.userData.impala) state(node.name, node, node.userData.impala);
+  });
+  for (const name of ['Engine','Radio','Headlights','Seat','Panel','Courtesy']) state(name);
+  const groups = {
+    'Instrument | luminous vermilion':['Panel',1,.065,.02,.94],
+    'Instrument | tungsten indices':['Panel',1,.50,.19,1.15],
+    'Instrument | recessed face':['Panel',1,.46,.12,.033],
+    'Radio | dial bed':['Panel',1,.35,.1,.054],
+    'Radio | silk screen':['Panel',1,.52,.16,1.05],
+    'Interior | opal dome':['Courtesy',1,.57,.25,2.65],
+    'Lens':['Headlights',1,.71,.415,1.85],
+    'Amber':['Headlights',1,.212,.027,.87],
+    'Tail | striated ruby lens':['Headlights',1,.015,.001,.32],
+  };
+  root.traverse(o => {
+    const m = o.material, spec = groups[m?.name];
+    if (!o.isMesh || !spec || !m.emissive) return;
+    if (!copies.has(m)) {
+      const local = m.clone(), [channel,r,g,b,strength] = spec;
+      local.emissive.setRGB(r,g,b);
+      local.emissiveIntensity = 0;
+      copies.set(m,local);emit.push({local,channel,strength});
+    }
+    originals.set(o,m);o.material = copies.get(m);
+  });
+  function bulb(channel,light,position,intensity,target) {
+    light.position.set(...position); root.add(light);
+    if (target) { light.target.position.set(...target);root.add(light.target); }
+    bulbs.push({channel,light,intensity});
+  }
+  if (lights) {
+    bulb('Panel',new THREE.PointLight(0xffb668,0,.91,2),[.329,.819,.457],.38);
+    bulb('Courtesy',new THREE.PointLight(0xffc583,0,1.65,2),[0,1.292,-.218],.86);
+    for (const side of [-1,1]) {
+      bulb('Headlights',new THREE.SpotLight(0xffdfa8,0,27,.44,.78,1),
+        [.71*side,.676,2.675],6,[.98*side,.19,13]);
+    }
+  }
+  const get = name => {
+    const c=controls.get(name);
+    if (!c) throw RangeError('Unknown Impala control: '+name);
+    return c.value;
+  };
+  const ease = t => t*t*(3-2*t);
+  let crank = 0, rebound = 0, pulse = 0, running = false, disposed = false;
+  const clamp = (x,lo=0,hi=1) => Math.max(lo,Math.min(hi,x));
+  const move = (name,value,seconds) => {
+    const c=controls.get(name);
+    if (c.to===value) return;
+    c.from=c.value;c.to=value;c.t=0;
+    c.duration=seconds*Math.max(.17,Math.abs(value-c.from));
+  };
+  function set(name,amount) {
+    if (disposed) return;
+    const prev=controls.get(name);
+    if (!prev || !Number.isFinite(Number(amount))) throw RangeError('Invalid Impala control: '+name);
+    const value=clamp(Number(amount),name==='Steering'?-1:0);
+    if (prev.to===value) return;
+    const on=value>0;
+    if (name.startsWith('Door_')) {
+      if (on && !prev.to) audio?.door(true,name.toLowerCase());
+      move(name,value,on ? .78 : .395);
+    } else if (name.startsWith('Glass_')) move(name,value,1.13);
+    else if (name==='Engine') {
+      running=on;crank=on?1.414:0;rebound=on?0:1.16;
+      audio?.setEngine(on); move('Key',on?1:0,.158);
+      move('Headlights',value,on ? .24 : .52);
+      move(name,value,.19);
+    } else if (name==='Radio') {
+      audio?.setRadio(on); pulse=.118; move('RadioButton',1,.055); move(name,value,.089);
+    } else if (name==='Seat') {
+      if (on) audio?.play('seat');
+      move('Suspension',value,.375); move(name,value,.43);
+    } else if (name==='Cassette') {
+      audio?.play('cassette',{rate:on?1:.91});move(name,value,.38);
+    } else if (name==='Trunk') {
+      if (value<.95) move('FalseFloor',0,.57);
+      move(name,value,.96);
+    } else if (name==='FalseFloor') {
+      if (on) move('Trunk',1,.96);
+      move(name,value,.62);
+    } else {
+      move(name,value,name==='Hood'?1.14:name==='Steering' ? .38 : name==='Headlights'?(on ? .21 : .36):.24);
+    }
+  }
+  function toggle(name) {
+    if (!controls.has(name)) throw RangeError('Unknown Impala control: '+name);
+    set(name,controls.get(name).to>.5?0:1);
+  }
+  function pose(c) {
+    const { node, k, position, rotation, value } = c;
+    if (!node || k.operation==='emit') return;
+    node.position.copy(position);node.quaternion.copy(rotation);
+    const travel=value*k.travel;
+    if (k.operation==='rotateX') node.rotateX(travel*Math.PI/180);
+    if (k.operation==='rotateY') node.rotateY(travel*Math.PI/180);
+    if (k.operation==='rotateZ') node.rotateZ(travel*Math.PI/180);
+    if (k.operation==='slideY') node.position.y+=travel;
+    if (k.operation==='slideZ') node.position.z+=travel;
+  }
+  const suspension=controls.get('Suspension');
+  const v=new THREE.Vector3();
+  const anchors={bench:[.362,.57,-.034],engine:[0,.78,1.9],exhaust:[-.57,.32,-2.4]};
+  function syncAudio() {
+    if (!audio?.position) return;
+    root.updateWorldMatrix(true,true);
+    for (const [name,xyz] of Object.entries(anchors)) {
+      v.set(...xyz).applyMatrix4(root.matrixWorld);
+      audio.position(name,v.x,v.y,v.z);
+    }
+    for (const [name,node] of Object.entries(parts)) {
+      if (name.startsWith('Door_') || name==='Key' || name==='Cassette') {
+        v.set(0,0,name.startsWith('Door_')?-.57:0).applyMatrix4(node.matrixWorld);
+        audio.position(name==='Key'?'ignition':name==='Cassette'?'radio':name.toLowerCase(),v.x,v.y,v.z);
+      }
+    }
+  }
+  function update(dt) {
+    if (disposed || !Number.isFinite(dt) || dt<0) return;
+    if (pulse>0 && (pulse-=dt)<=0) move('RadioButton',0,.122);
+    if (crank>0 && (crank-=dt)<=0) {
+      move('Key',.667,.097); move('Tach',1,.218);
+    }
+    if (running && crank<=0) {
+      if (get('Tach')>.985) move('Tach',.507,.418);
+    } else if (rebound>0) move('Tach',0,.52);
+    const open=tags.some(tag=>controls.get('Door_'+tag).to>.05 || get('Door_'+tag)>.055);
+    const dash=Math.max(controls.get('Engine').to,controls.get('Headlights').to,controls.get('Radio').to);
+    move('Panel',dash,dash ? .33 : .49);
+    move('Courtesy',open?1:controls.get('Dome').to,open ? .25 : .58);
+    for (const [name,c] of controls) {
+      if (c.value===c.to) continue;
+      if (name==='FalseFloor' && c.to>0 && get('Trunk')<.95) continue;
+      if (name==='Trunk' && c.to<.95 && get('FalseFloor')>.01) continue;
+      c.t+=dt;
+      if (c.t>=c.duration) c.value=c.to;
+      else c.value=c.from+(c.to-c.from)*ease(clamp(c.t/c.duration));
+      pose(c);
+      if (name.startsWith('Door_') && !c.value && !c.to && c.from>.021) audio?.door(false,name.toLowerCase());
+    }
+    pose(suspension);
+    suspension.node.rotateZ(-get('Suspension')*.004);
+    if (rebound>0) {
+      rebound=Math.max(0,rebound-dt);
+      const swing=(rebound/1.16)**2*Math.sin((1.16-rebound)*15);
+      suspension.node.rotateZ(.0058*swing);
+      suspension.node.position.y-=.0056*swing;
+    }
+    // Incandescent lamps dim slightly while the starter is drawing current.
+    const level=channel => get(channel) * (crank>0 && crank<1.23 && channel!=='Courtesy' ? .61 : 1);
+    for (const {local,channel,strength} of emit) local.emissiveIntensity=level(channel)*strength;
+    for (const {light,channel,intensity} of bulbs) light.intensity=level(channel)*intensity;
+    syncAudio();
+  }
+  function dispose() {
+    if (disposed) return;
+    disposed=true;
+    for (const c of controls.values()) if (c.node) {c.value=0;pose(c);}
+    for (const [o,m] of originals) o.material=m;
+    for (const m of copies.values()) m.dispose();
+    for (const {light} of bulbs) {
+      root.remove(light);if (light.target) root.remove(light.target);
+      light.dispose?.();
+    }
+    audio?.stopAll?.();
+  }
+  update(0);
+  return {set,toggle,update,get,dispose,parts};
+}

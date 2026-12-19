@@ -1,0 +1,36 @@
+{
+  "fps": 24,
+  "frames": 504,
+  "sampleRate": 48000,
+  "sounds": {
+    "door_open": {"file":"door_open.wav","anchor":"door_fl","frames":18},
+    "hinge": {"file":"hinge.wav","anchor":"door_fl","frames":30},
+    "seat": {"file":"seat.wav","anchor":"bench","frames":36},
+    "seal": {"file":"seal.wav","anchor":"door_fl","frames":15},
+    "door_slam": {"file":"door_slam.wav","anchor":"door_fl","frames":30},
+    "key": {"file":"key.wav","anchor":"ignition","frames":18},
+    "starter": {"file":"starter.wav","anchor":"engine","frames":30},
+    "idle": {"file":"idle.wav","anchor":"engine","frames":144,"loop":true},
+    "cassette": {"file":"cassette.wav","anchor":"radio","frames":21},
+    "radio_click": {"file":"radio_click.wav","anchor":"radio","frames":6},
+    "radio_static": {"file":"radio_static.wav","anchor":"radio","frames":96,"loop":true},
+    "shutdown": {"file":"shutdown.wav","anchor":"engine","frames":30},
+    "cooling": {"file":"cooling.wav","anchor":"exhaust","frames":192}
+  },
+  "timeline": [
+    [12,"door_open"],
+    [16,"hinge"],
+    [55,"seat"],
+    [82,"seal"],
+    [90,"door_slam"],
+    [117,"key"],
+    [130,"starter"],
+    [160,"idle",144],
+    [196,"cassette"],
+    [217,"radio_click"],
+    [220,"radio_static",59],
+    [278,"radio_click"],
+    [304,"shutdown"],
+    [312,"cooling"]
+  ]
+}
