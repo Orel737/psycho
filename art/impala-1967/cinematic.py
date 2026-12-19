@@ -271,10 +271,12 @@ import cinematic_cabin,cinematic_finish,coachwork,deck,wheels as wheel_module
 coachwork.build()
 # Match the pressed quarter shoulder to the roll of the rear door.
 for k in (-1,1):
-    seam=[(.765,1.016),(.802,1.013),(.841,.997),(.88,.976),(.905,.953),(.923,.932),(.94,.915),(.951,.898)]
+    seam=[(.765,1.016),(.802,1.013),(.841,.997)]
     lip=[(k*(x+.002-t*.007),.970+t*.083,z) for z,x in seam for t in (0,.25,.5,1)]
     skin('Quarter | folded jamb',lip,[(j,j+1,j+5,j+4)[::k] for j in range(len(lip)-4) if j%4!=3],paint,None,True)
 controls=cinematic_cabin.build()
+import glazing
+glazing.build(shell,skin,trim,cyl,thickness,doors,panes)
 controls.update(deck.build())
 wheel_module.build()
 s.frame_set(1)
