@@ -18,7 +18,7 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
   root.traverse(node => {
     if (node.userData.impala) state(node.name, node, node.userData.impala);
   });
-  for (const name of ['Engine','Radio','Headlights','Seat','Panel','Courtesy']) state(name);
+  for (const name of ['Engine','Radio','Headlights','Seat','Panel','Courtesy','StopLamp','Reverse']) state(name);
   const suspension=controls.get('Suspension');
   if (!suspension) throw Error('Missing Impala suspension pivot');
   const groups = {
@@ -30,7 +30,8 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
     'Interior | opal dome':['Courtesy',1,.57,.25,2.65],
     'Lens':['Headlights',1,.71,.415,1.85],
     'Amber':['Headlights',1,.212,.027,.87],
-    'Tail | striated ruby lens':['Headlights',1,.015,.001,.32],
+    'Tail | striated ruby lens':['StopLamp',1,.015,.001,1.25],
+    'Tail | reversing light':['Reverse',1,.81,.55,1.37],
   };
   root.traverse(o => {
     const m = o.material, spec = groups[m?.name];
@@ -98,7 +99,7 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
       move('Suspension',value,.375); move(name,value,.43);
     } else if (name==='Shifter'){
       impulse=.43;
-      move(name,value,.29);
+      move(name,value,.63);move('RangeIndex',value,.63);
     } else if (name==='Cassette') {
       audio?.play('cassette',{rate:on?1:.91});move(name,value,.38);
     } else if (name==='Trunk') {
@@ -192,6 +193,11 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
     } else if (rebound>0) move('Tach',0,.52);
     const open=tags.some(tag=>controls.get('Door_'+tag).to>.05 || get('Door_'+tag)>.055);
     const dash=Math.max(controls.get('Engine').to,controls.get('Headlights').to,controls.get('Radio').to);
+    const braking=controls.get('Brake').to;
+    const tail=Math.max(controls.get('Headlights').to*.24,braking);
+    const reverse=running && Math.abs(get('Shifter')-.2)<.04;
+    move('StopLamp',tail,tail?.18:.31);
+    move('Reverse',reverse?1:0,reverse?.2:.35);
     move('Panel',dash,dash ? .33 : .49);
     move('Courtesy',open?1:controls.get('Dome').to,open ? .25 : .58);
     for (const [name,c] of controls) {

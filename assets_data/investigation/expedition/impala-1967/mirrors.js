@@ -18,6 +18,11 @@ export function createMirrors(THREE, api, model, rig) {
     const axis = vec(...direction).normalize();
     const incident = vec(.409,1.091,-.076).sub(position).normalize();
     const optical = axis.add(incident).normalize();
+    const mountPose=root.userData.reflectors?.[name];
+    if(mountPose){
+      position.fromArray(mountPose);
+      optical.fromArray(mountPose,3).normalize();
+    }
     const aspect = side ? 1 : .207/.055;
     const height = side ? (compact ? 96 : 160) : (compact ? 64 : 108);
     const target = new THREE.WebGLRenderTarget(Math.round(height * aspect),height,{
@@ -44,6 +49,10 @@ export function createMirrors(THREE, api, model, rig) {
     surface.position.copy(position).applyMatrix4(root.matrixWorld);
     carrier.worldToLocal(surface.position);
     surface.rotation.y = Math.PI;
+    if(mountPose){
+      const z=optical.clone(), x=vec(0,1,0).cross(z).normalize();
+      surface.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,z.clone().cross(x),z));
+    }
     carrier.add(surface);
     mirrors.push({surface,carrier,target,optics,optical,last:-Infinity});
   }
@@ -69,7 +78,7 @@ export function createMirrors(THREE, api, model, rig) {
     for(const m of mirrors){
       m.surface.updateWorldMatrix(true,false);
       point.setFromMatrixPosition(m.surface.matrixWorld);
-      normal.set(0,0,-1).transformDirection(m.carrier.matrixWorld);
+      normal.copy(m.optical).transformDirection(m.carrier.matrixWorld);
       const facing=normal.dot(heading.subVectors(eye,point))>.04;
       if(!facing||!frustum.intersectsObject(m.surface)){
         m.surface.visible=false;m.last=-Infinity;

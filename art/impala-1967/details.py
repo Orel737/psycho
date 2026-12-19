@@ -1,7 +1,7 @@
 """Impala footwells, suspended pedals and swinging medallion, in metres."""
 from math import cos, sin, pi
 import bpy
-from mathutils import Vector
+from mathutils import Vector, Matrix
 
 
 def build(pivot, bind, box, cyl, trim, skin, material):
@@ -17,7 +17,43 @@ def build(pivot, bind, box, cyl, trim, skin, material):
     steel=material('Pedals | phosphated steel',(.07,.077,.08),.31)
     steel.node_tree.nodes['Principled BSDF'].inputs['Metallic'].default_value=.68
     control={}
-    for obj in list(scene.objects):
+    # Aim each physical housing at the bisector of the rear sightline and
+    # the seated driver's eye ray. Export the same surface pose for WebGL.
+    eye=Vector((.409,.076,1.091))
+    for obj in [o for o in scene.objects if not o.name.startswith("Mirror foot")]:
+        wing=obj.name.startswith('Wing mirror')
+        if not wing and obj.name!='Interior mirror':continue
+        centre=obj.matrix_world.translation.copy()
+        sign=1 if centre.x>0 else -1
+        label=('Driver' if sign==1 else 'Passenger') if wing else 'Interior'
+        target=Vector((.16*sign,1,-.13) if wing else (0,1,-.034)).normalized()
+        axis=(target+(eye-centre).normalized()).normalized()
+        along=axis.cross(Vector((0,0,1))).normalized()
+        up=along.cross(axis)
+        rot=Matrix([along,axis,up]).transposed().to_4x4()
+        obj.matrix_world=Matrix.Translation(centre)@rot@obj.matrix_world.to_3x3().to_4x4()
+        anchor=centre+axis*(.019 if wing else .025)
+        obj['reflector']=label
+        obj['silver_surface']=[*anchor,*axis]
+        if wing:
+            # Seat the ball behind the bezel. The donor stalk extended into
+            # the silver face after the housing was turned toward the driver.
+            foot=next(o for o in scene.objects if o.name.startswith('Mirror foot') and o.location.x*sign>0)
+            low=foot.matrix_world@Vector((0,0,-.5*foot.dimensions.z))
+            bpy.data.objects.remove(foot,do_unlink=True)
+            joint=centre-up*.056-axis*.008
+            cyl('Mirror | swept support',low,joint,.011,nickel,obj.parent,24)
+            cyl('Mirror | shoe',low-Vector((0,0,.004)),low+Vector((0,0,.006)),.022,steel,obj.parent,32)
+            cyl('Mirror | inset',centre+axis*.014,centre+axis*.018,.056,nickel,obj.parent,56)
+            for radius,offset,tube,mat in [(.057,.016,.0023,rubber),(.06,.014,.002,nickel)]:
+                trim('Mirror | rolled edge',[centre+axis*offset+radius*(along*cos(i*pi/28)+up*sin(i*pi/28)) for i in range(57)],tube,mat,obj.parent)
+            cyl('Mirror | ball joint',centre-up*.063,centre-up*.047,.014,nickel,obj.parent,20)
+        else:
+            backing=scene.objects['Silvered glass']
+            backing.matrix_world=Matrix.Translation(centre)@rot@Matrix.Translation(-centre)@backing.matrix_world
+            # Day/night dipping tab under the inner mirror.
+            box('Mirror | dipping tab',centre-up*.035,(.028,.017,.009),rubber,None,.003,rot.to_euler())
+    for obj in [o for o in scene.objects if not o.name.startswith("Mirror foot")]:
         if obj.name.startswith('Pedal'):
             bpy.data.objects.remove(obj,do_unlink=True)
     # A broad brake tread and a long, narrow gas pedal on independent axes.

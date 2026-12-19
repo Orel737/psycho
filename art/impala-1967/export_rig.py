@@ -87,7 +87,8 @@ PIVOTS = {
                      else -42 if tag=='RL' else 42) for tag in TAGS},
     **{'Glass_'+tag:('slideY',-.383) for tag in TAGS},
     'Hood':('rotateX',-42), 'Trunk':('rotateX',64), 'FalseFloor':('rotateX',43),
-    'Steering':('rotateY',93), 'Shifter':('rotateY',-23.15), 'Key':('rotateZ',68.75),
+    'Steering':('rotateY',93), 'Shifter':('rotateY',-38.58), 'Key':('rotateZ',68.75),
+    'RangeIndex':('slideX',-.088),
     'Cassette':('slideZ',-.05),'RadioButton':('slideZ',.005),
     'Tach':('rotateZ',63.26),'Dome':('emit',1),
     'Volume':('rotateZ',286),'Tuning':('rotateZ',284),'Dial':('slideX',-.099),
@@ -102,6 +103,13 @@ def controller(o):
     return None
 
 def hierarchy(asset):
+    optics={}
+    for o in bpy.context.scene.objects:
+        if 'reflector' in o:
+            x,y,z,nx,ny,nz=o['silver_surface']
+            optics[o['reflector']]=[x,z,-y,nx,nz,-ny]
+    assert set(optics)=={'Driver','Passenger','Interior'}
+    asset.g['nodes'][0]['extras']={'reflectors':optics}
     indexes={None:0}
     rest={None:Matrix.Identity(4)}
     for name,(operation,amount) in PIVOTS.items():

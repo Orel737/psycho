@@ -67,11 +67,14 @@ const read=p=>process.argv.includes('--head')&&['index.html','assets_data/invest
  await page.keyboard.down('KeyA');await tick(2);await page.keyboard.up('KeyA')
  await tick(.55);await shoot('Cabin')
  const values=await page.evaluate(()=>['Steering','Engine','Tape1','Radio','Shifter','Headlights'].map(n=>debug.impala.value(n)))
- console.log('controls',values);assert(values.every(x=>x>.75))
+ console.log('controls',values);assert(values.slice(0,4).every(x=>x>.75)&&Math.abs(values[4]-.2)<.001&&values[5]>.75)
  const get=n=>page.evaluate(n=>debug.impala.value(n),n)
+ assert.equal(await get('RangeIndex'),.2);assert.equal(await get('Reverse'),1)
+ await key('KeyG');await key('KeyG');await tick(.85)
+ assert.equal(await get('RangeIndex'),.6);assert.equal(await get('Reverse'),0)
  assert(await get('Knuckle_L')>await get('Knuckle_R'))
  for(const [k,n] of [['KeyW','Throttle'],['KeyS','Brake']]){
-   await page.keyboard.down(k);await tick(.36);assert.equal(await get(n),1)
+   await page.keyboard.down(k);await tick(.36);assert.equal(await get(n),1);if(n==='Brake')assert.equal(await get('StopLamp'),1)
    await page.keyboard.up(k);await tick(.46);assert.equal(await get(n),0)
  }
  const view=async(yaw,pitch,name)=>{
@@ -93,11 +96,12 @@ const read=p=>process.argv.includes('--head')&&['index.html','assets_data/invest
  await view(-.68,-.65,'Radio')
  await key('KeyT');await tick(1);assert.equal(await get('Tape3'),0)
  await key('KeyB')
+ await key('KeyL');await tick(.52);await view(-.39,-.53,'Dome')
  await page.setViewportSize({width:824,height:418});await page.waitForTimeout(330);await tick(.1);await tick()
  await shoot('Narrow')
  await key('KeyX');const outside=await tick(2);console.log('outside',outside);assert(!outside[1]);assert.equal(outside[2],3.62)
  assert(!errors.length);console.log('FILES',Object.fromEntries(loads))
- for (const f of ['seat.js','rig.js','Cinematic.glb','controller.js','idle.wav','radio_static.wav','night-drive.mp3','dead-air.mp3','side-b.mp3','mirrors.js'])assert.equal(loads.get(f),200,f)
+ for (const f of ['finish.js','seat.js','rig.js','Cinematic.glb','controller.js','idle.wav','radio_static.wav','night-drive.mp3','dead-air.mp3','side-b.mp3','mirrors.js'])assert.equal(loads.get(f),200,f)
  console.log('PASSED')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

@@ -1,11 +1,11 @@
 #impala-controls:not([hidden]){
  position:fixed;z-index:18;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));
- display:flex;flex-wrap:wrap;justify-content:center;gap:3px;width:min(97vw,1050px);pointer-events:auto
+ display:flex;flex-wrap:wrap;justify-content:center;gap:3px;width:min(98vw,1270px);pointer-events:auto
 }
 #impala-controls button{
  display:inline-flex;gap:6px;align-items:center;justify-content:center;
  color:#e3e6e5;background:#070d11c9;border:1px solid #87939c60;border-radius:3px;
- padding:8px 9px;min-height:36px;font:12px/1.2 system-ui;touch-action:none;
+ padding:8px 7px;min-height:36px;font:12px/1.2 system-ui;touch-action:none;
 }
 #impala-controls button[aria-pressed=true]{color:#ffe3b3;border-color:#daa660a6;background:#2d1d0cde}
 #impala-controls button:active{background:#4f5659}
@@ -13,6 +13,9 @@
 .impala-seated #joy-zone,.impala-seated .lean-pad,.impala-seated #touch-controls .touch-actions,
 .impala-seated #belt,.impala-seated #survey-reading,.impala-seated #btn-hud-finish,
 .impala-seated #btn-hud-van,.impala-seated #btn-hud-cctv{display:none!important}
+@media(pointer:fine) and (min-width:751px){
+ #impala-controls .vehicle-key:is([title="Тормоз"],[title="Газ"]){display:none}
+}
 @media(pointer:coarse),(max-width:750px){
  #impala-controls button{font-size:11px;padding:7px 8px;min-height:34px}
  #impala-controls kbd{display:none}

@@ -6,6 +6,8 @@ function createImpala(api) {
   const url='assets_data/investigation/expedition/impala-1967/';
   let rig,car,bank,group,token,seat=null,motion=null,turn=0,manual=0,ready=false;
   let mirrors,finishMaterials,deck=false,gain=.65,freq=100.7,tape=0;
+  let gear=0, pedal=null;
+  const ranges=['P','R','N','D','2','1'];
   const names=['FM','Night Drive','Dead Air','Side B'];
   const row=document.createElement('div');
   row.id='impala-controls';row.hidden=true;row.setAttribute('aria-label','Управление Импалой');
@@ -28,22 +30,23 @@ function createImpala(api) {
     buttons.Cassette.lastChild.textContent=tape?'Извлечь':'Вставить';
     for(let n=1;n<=3;n++)buttons['Tape'+n].setAttribute('aria-pressed',String(tape===n));
   }
-  for(const [key,short,label] of [['Left','A','Влево'],['Right','D','Вправо'],...actions,...stereo]){
+  for(const [key,short,label] of [['Left','A','Влево'],['Right','D','Вправо'],['Brake','S','Тормоз'],['Throttle','W','Газ'],...actions,...stereo]){
     const b=buttons[key]=document.createElement('button');b.type='button';b.title=label;
     b.className=stereo.some(s=>s[0]===key)?'deck-key':'vehicle-key';
     const k=document.createElement('kbd');k.textContent=short;b.append(k,label);
     b.addEventListener('pointerdown',ev=>{
       ev.stopPropagation();ev.preventDefault();b.setPointerCapture(ev.pointerId);
       if(key==='Left'||key==='Right')manual=key==='Left'?1:-1;
+      else if(key==='Brake'||key==='Throttle')pedal=key;
       else act(key);
     });
-    b.onlostpointercapture=()=>{manual=0;};
+    b.onlostpointercapture=()=>{if(pedal===key)pedal=null;if(key==='Left'||key==='Right')manual=0;};
     b.onclick=ev=>{if(!ev.detail)act(key);};row.append(b);
   }
   panel(false);
   api.$('hud').appendChild(row);
   const hide=()=>{
-    row.hidden=true;manual=turn=0;panel(false);document.body.classList.remove('impala-seated');
+    row.hidden=true;manual=turn=0;pedal=null;panel(false);document.body.classList.remove('impala-seated');
   };
   function restore(){
     if(!seat)return;
@@ -56,7 +59,7 @@ function createImpala(api) {
     restore();hide();
     mirrors?.dispose();finishMaterials?.dispose();mirrors=finishMaterials=null;
     rig?.dispose();bank?.dispose();
-    tape=0;gain=.65;freq=100.7;panel(false);
+    gear=tape=0;gain=.65;buttons.Shifter.lastChild.textContent='Режим P';freq=100.7;panel(false);
     if(group){
       group.removeFromParent();
       const freed=new Set();
@@ -73,9 +76,9 @@ function createImpala(api) {
     reset();car=vehicle;
     const pending=token=new AbortController();
     try{
-      const [file,logic,sound,glass]=await Promise.all([
-        new THREE.GLTFLoader().loadAsync(url+'Cinematic.glb?v=67f'),
-        import('./rig.js?v=67f'),import('./audio/controller.js?v=67f'),import('./mirrors.js?v=67f')
+      const [file,logic,sound,glass,look]=await Promise.all([
+        new THREE.GLTFLoader().loadAsync(url+'Cinematic.glb?v=67g'),
+        import('./rig.js?v=67g'),import('./audio/controller.js?v=67g'),import('./mirrors.js?v=67g'),import('./finish.js?v=67g')
       ]);
       if(token!==pending)return;
       const model=group=file.scene;model.name='bodywork';model.rotation.y=-Math.PI/2;
@@ -89,6 +92,8 @@ function createImpala(api) {
           m.emissive.copy(m.color);m.emissiveMap=m.map;m.emissiveIntensity=.105;
         }
       });
+      try{finishMaterials=look.finishCar(THREE,api.renderer,model);}
+      catch(e){console.warn('Impala material lighting',e);}
       vehicle.add(model);
       const bus={};
       for(const op of ['door','play','stopAll','position','setEngine','setRadio','setTape','setVolume','tune','rev']){
@@ -126,7 +131,7 @@ function createImpala(api) {
     const on=rig.get(name)>.5;
     if(name==='Engine')return on?'Заглушить двигатель':'Завести двигатель';
     if(name==='Glass_FL')return (on?'Поднять':'Опустить')+' стекло';
-    if(name==='Shifter')return on?'Селектор · P':'Селектор · D';
+    if(name==='Shifter')return 'Селектор · '+ranges[gear]+' → '+ranges[(gear+1)%6];
     if(seat)return (on?'Выключить ':'Включить ')+labels[name].toLowerCase();
     return (on?'Закрыть ':'Открыть ')+labels[name];
   }
@@ -172,6 +177,7 @@ function createImpala(api) {
   }
   function exit(){
     if(!seat||motion)return;
+    pedal=null;manual=0;
     rig.set('Door_FL',1);rig.set('Seat',0);rig.set('Steering',0);
     motion={in:false,t:0};row.hidden=true;
   }
@@ -196,6 +202,12 @@ function createImpala(api) {
       }else gain=clamp(Math.round(gain*20)+(key==='Quieter'?-1:1),0,20)/20;
       rig.set('Radio',1);rig.dials(gain,freq);panel(true);return;
     }
+    if(key==='Shifter'||key==='PrevRange'){
+      gear=(gear+(key==='Shifter'?1:5))%6;
+      buttons.Shifter.lastChild.textContent='Режим '+ranges[gear];
+      rig.set('Shifter',gear/5);
+      return;
+    }
     if(key==='Steering'){turn=turn<.2?.77:-.77;rig.set(key,turn);return;}
     if(key==='Door_FL'&&rig.get(key)<.1)toast('Откройте дверь и нажмите ещё раз, чтобы сесть');
     if(key==='FalseFloor'&&rig.get(key)<.1)toast('Тайник под полом багажника');
@@ -210,7 +222,7 @@ function createImpala(api) {
   function keydown(e){
     if(!seat||api.paused())return false;
     if(['KeyJ','Tab'].includes(e.code))return false;
-    const key=actions.find(([id,k])=>'Key'+k===e.code)?.[0]||
+    const key=(e.shiftKey&&e.code==='KeyG'?'PrevRange':null)||actions.find(([id,k])=>'Key'+k===e.code)?.[0]||
       ({Enter:'Depart',Escape:deck?'Back':'Exit',KeyE:aim(),Space:'Engine',KeyT:'Cassette',
         Digit1:'Tape1',Digit2:'Tape2',Digit3:'Tape3',BracketLeft:'Down',BracketRight:'Up',
         Minus:'Quieter',Equal:'Louder',NumpadAdd:'Louder',NumpadSubtract:'Quieter'})[e.code];
@@ -221,8 +233,8 @@ function createImpala(api) {
     if(!ready)return;
     if(!l.alive||match.ended){if(seat){restore();rig.set('Seat',0);}return;}
     const active=seat&&!motion&&!api.paused();
-    rig.set('Throttle',active&&(keys.KeyW||keys.ArrowUp||joy.y<-.25)?1:0);
-    rig.set('Brake',active&&(keys.KeyS||keys.ArrowDown||joy.y>.25)?1:0);
+    rig.set('Throttle',active&&(pedal==='Throttle'||keys.KeyW||keys.ArrowUp||joy.y<-.25)?1:0);
+    rig.set('Brake',active&&(pedal==='Brake'||keys.KeyS||keys.ArrowDown||joy.y>.25)?1:0);
     rig.update(dt);
     mirrors.update(dt,!!seat&&!motion);
     if(!seat)return;
@@ -253,7 +265,7 @@ function createImpala(api) {
     }
     row.hidden=!!motion||api.paused();
     for(const [k] of actions)if(!['Exit','Depart','Deck'].includes(k)){
-      const down=String(rig.get(k)>.5);
+      const down=String(k==='Shifter'?gear!==0:rig.get(k)>.5);
       if(buttons[k].getAttribute('aria-pressed')!==down)buttons[k].setAttribute('aria-pressed',down);
     }
   }

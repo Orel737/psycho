@@ -368,6 +368,8 @@ for x,y in [(-4.25,3.17),(-1.49,6.66),(4.37,5.89),(5.15,-3.56)]:
     light('Set | streetlamp',(x,y,3.771),(x,y,0),117,(1,.49,.184),.5,.25)
 import details
 controls.update(details.build(pivot,bind,box,cyl,trim,skin,material))
+controls['RangeIndex']=pivot('RangeIndex',(.528,-.511,.828))
+bind(obs['Shift | indicator'],controls['RangeIndex'])
 s.frame_set(1)
 bpy.context.view_layer.update()
 import surfaces
@@ -406,6 +408,7 @@ keys(panes['FL'],'rotation_euler',scaled(window,-.28),1)
 keys(controls['Key'],'rotation_euler',[(1,0),(117,0),(124,-.8),(129,-.8),(132,-1.2),(157,-1.2),(162,-.8),(300,-.8),(305,0)],1)
 keys(controls['Tach'],'rotation_euler',[(1,0),(130,0),(138,-.15),(154,-.16),(163,-1.104),(178,-.53),(203,-.558),(234,-.539),(268,-.58),(303,-.56),(316,0)],1)
 keys(controls['Shifter'],'rotation_euler',[(1,0),(174,0),(188,-.404),(280,-.404),(295,0)],2)
+keys(controls['RangeIndex'],'location',[(1,.528),(174,.528),(188,.4752),(280,.4752),(295,.528)],0)
 keys(controls['Steering'],'rotation_euler',[(1,0),(178,0),(214,-.27),(272,-.27),(294,0)],2)
 keys(controls['RadioButton'],'location',[(f,controls['RadioButton'].location.y-d) for f,d in [(1,0),(215,0),(217,.005),(221,0),(276,0),(278,.005),(281,0)]],1)
 keys(controls['Cassette'],'location',[(f,controls['Cassette'].location.y+d) for f,d in [(1,0),(192,0),(200,.045),(206,.045),(213,0)]],1)
