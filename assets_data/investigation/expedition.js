@@ -95,6 +95,7 @@ function createExpedition(api){
   const establishing=new THREE.PerspectiveCamera(48,1,.05,65);
   let quest,objects,spot,caseId,timer=0,pulse=0,vehicle,arrival=0,turn=0,watch=0,lights=[];
   function reset(){
+    api.impala.reset();
     display.hidden=true;
     quest={portrait:false,box:false,cell:false,powered:false,dug:false,locket:false};
     objects={};spot=vehicle=null;caseId=null;lights=[];timer=pulse=arrival=turn=watch=0;
@@ -153,6 +154,10 @@ function createExpedition(api){
   function object(key,x,y,z,yaw=0,action){
     const o=new THREE.Group();o.name='expedition_'+key;o.position.set(x,y,z);o.rotation.y=yaw;
     scene.add(o);if(action)register(o,action);
+    if(key==='car'){
+      api.impala.mount(o,()=>models.attach(o,'ex_car',{castShadow:false,onAttach:inst=>{inst.name='bodywork';}}));
+      return o;
+    }
     models.attach(o,'ex_'+key,{castShadow:false,onAttach:inst=>{
       if(key==='car'||key==='bike')inst.name='bodywork';
       if(key==='box')splitChest(inst);
@@ -175,7 +180,7 @@ function createExpedition(api){
   function transport(id){
     const car=id==='car',x=5.65,z=9.75;
     vehicle=object(id,x,.006,z,-pi/2,'leave');
-    solid(x,z,car?2:.91,car?4.88:2.31);
+    solid(x,z,car?2.08:.91,car?5.46:2.31);
     // Spill from the camp entrance catches the roof and engine, even once the headlights go dark.
     lamp(scene,4.37,2.85,9.32,0xbfd6eb,2.5,5.6);
     const flare=api.makeCanvasTex(128,128,c=>{
@@ -391,6 +396,7 @@ function createExpedition(api){
   }
   function finish(){
     display.hidden=true;caseId=null;
+    api.impala.finish();
     if(!vehicle||!l.alive)return;
     for(const light of lights)light.visible=true;
     const car=vehicle;
@@ -402,7 +408,7 @@ function createExpedition(api){
     }
     requestAnimationFrame(depart);
   }
-  const targets=()=>!caseId?[]:Object.values(objects).filter(o=>o.visible&&o.userData.action&&Math.abs(l.floorY-o.position.y)<2.15&&
+  const targets=()=>!caseId?[]:Object.values(objects).filter(o=>!api.impala.isVehicle(o)&&o.visible&&o.userData.action&&Math.abs(l.floorY-o.position.y)<2.15&&
     Math.hypot(o.position.x-l.x,o.position.z-l.z)<(o===vehicle?5.5:3.7)&&
     (o.userData.action!=='dig'||!quest.dug)&&!api.isSegmentBlocked(l.x,l.z,o.position.x,o.position.z,'sight',l.floorY));
   return {get avatar(){return pick.avatar;},get ride(){return pick.ride;},menu,pose,grip,racks,tripod,detector,

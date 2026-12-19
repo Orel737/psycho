@@ -445,7 +445,7 @@
         <button data-avatar="woman"><img src="assets_data/investigation/expedition/woman.webp" alt="">Женщина</button>
       </div></div>
       <div role="group" aria-label="Транспорт"><span class="pick-title">Транспорт</span><div class="pick-row">
-        <button data-ride="car"><img src="assets_data/investigation/expedition/car.webp" alt="">Маслкар</button>
+        <button data-ride="car" title="Chevrolet Impala 1967"><img src="assets_data/investigation/expedition/impala-1967/impala.png" alt="">Impala ’67</button>
         <button data-ride="bike"><img src="assets_data/investigation/expedition/bike.webp" alt="">Мотоцикл</button>
       </div></div>
     </aside>
@@ -781,6 +781,8 @@
   </div>
 </div>
 
+<link rel="stylesheet" href="assets_data/investigation/expedition/impala-1967/seat.css">
+<script src="assets_data/investigation/expedition/impala-1967/seat.js"></script>
 <script src="assets_data/investigation/expedition.js"></script>
 <script src="assets_data/investigation/field.js"></script>
 <script src="assets_data/investigation/hud.js"></script>
@@ -10152,6 +10154,7 @@
 
   // --- ITEM USAGE (LMB / TOUCH USE) ---
   function useActiveItem() {
+    if(impala.seated){impala.act(impala.aim());return;}
     if (!local.alive || !match.started || match.ended || local.cctvOpen) return;
     const sl = getActiveSlot();
     if (!sl || !sl.toolId) return;
@@ -10300,6 +10303,18 @@
     if (!local.alive || !match.started || local.cctvOpen) { $('interact-prompt').style.display = 'none'; return; }
     camera.updateMatrixWorld(true);
     raycaster.setFromCamera({ x: 0, y: 0 }, camera);
+    const control=field.active&&impala.aim();
+    if(control){
+      lastInteractTarget={interactType:'survey',impala:control};
+      hud.prompt(lastInteractTarget,'[E] '+impala.label(control));
+      $('interact-prompt').style.display='block';
+      return;
+    }
+    if(impala.seated){
+      lastInteractTarget=null;
+      $('interact-prompt').style.display='none';
+      return;
+    }
     raycaster.far = 2.95;
     const targets = [];
     if(field.active)targets.push(...field.examine,...expedition.targets());
@@ -10417,6 +10432,7 @@
   function triggerInteract() {
     if (!lastInteractTarget||!local.alive||match.ended||field.viewing) return;
     const u = lastInteractTarget;
+    if(field.active&&u.impala){impala.act(impala.aim());return;}
     if(field.active&&u.interactType==='survey'){expedition.interact(u.action);return;}
     if(field.interact(u))return;
     field.reach();
@@ -14429,7 +14445,7 @@
     } else {
       moveX = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0) + joyVec.x;
       moveZ = (keys['KeyS'] ? 1 : 0) - (keys['KeyW'] ? 1 : 0) + joyVec.y;
-      if(field.viewing||haunt.locked())moveX=moveZ=0;
+      if(impala.seated||field.viewing||haunt.locked())moveX=moveZ=0;
       len = Math.hypot(moveX, moveZ);
       if (len > 1) { moveX /= len; moveZ /= len; }
 
@@ -14464,6 +14480,7 @@
     local.floorY = getFloorBaseY(local.x, local.z, local.floorY);
     const targetY = local.floorY + (local.alive ? (local.crouch ? 1.05 : 1.65) : 1.8);
     local.y += (targetY - local.y) * Math.min(1, dt * 10);
+    if(field.active)impala.update(dt,keys,joyVec);
     local.gait=((local.gait||0)+((len>.05?1:0)-(local.gait||0))*Math.min(1,dt*14));
     local.strafe=Number(!!(keys.KeyA||keys.KeyD||Math.abs(joyVec.x)>.1));
     const bobY = (len > 0.05 && local.alive && !local.cctvOpen) ? Math.sin(local.walkBob) * 0.032 : 0;
@@ -14477,7 +14494,7 @@
     camera.rotation.y = local.yaw + shY;
     camera.rotation.x = local.pitch + shX;
     camera.rotation.z = shZ + (local.camRoll || 0)*(field.active?Number($('scare-motion').value):1);
-    haunt.lean(dt,keys);
+    if(!impala.seated)haunt.lean(dt,keys);
     const targetFov = 72 + local.fovKick*(field.active?Number($('scare-motion').value):1);
     if (Math.abs(camera.fov - targetFov) > 0.05) {
       camera.fov = targetFov;
@@ -14485,7 +14502,7 @@
     }
 
     if (viewmodelPivot) {
-      viewmodelPivot.visible = !local.cctvOpen;
+      viewmodelPivot.visible = !local.cctvOpen && !impala.seated;
       local.recoil = Math.max(0, local.recoil - dt * 1.4);
       viewmodelPivot.position.set(
         Math.cos(local.walkBob * 0.5) * 0.008,
@@ -14672,6 +14689,7 @@
       }
       keys[e.code] = true;
 
+      if(impala.seated&&impala.keydown(e)){e.preventDefault();return;}
       if (e.code === 'F8') {
         e.preventDefault();
         if (window.__RIG && window.__RIG.toggleTuner) window.__RIG.toggleTuner();
@@ -14720,7 +14738,7 @@
       } else if (e.code === 'KeyP') {
         field.takePhoto();
       } else if (e.code === 'KeyE') {
-        if(!e.repeat&&!haunt.grip())triggerInteract();
+        if(!e.repeat&&(lastInteractTarget?.impala||!haunt.grip()))triggerInteract();
       } else if (e.code === 'KeyG') {
         dropCurrentItem();
       } else if (e.code === 'KeyR') {
@@ -14746,6 +14764,7 @@
 
     window.addEventListener('wheel', e => {
       if (!match.started || match.ended || field.viewing || !e.target.matches('canvas,body')) return;
+      if(impala.seated)return;
       const dir = e.deltaY > 0 ? 1 : -1;
       if (local.cctvOpen) {
         switchCctvCamera(dir);
@@ -14850,7 +14869,7 @@
 
     // Touch Action Buttons
     $('t-use').addEventListener('click', () => useActiveItem());
-    $('t-interact').onpointerdown=e=>{if(haunt.grip(e.clientY))e.currentTarget.setPointerCapture(e.pointerId);else triggerInteract();};
+    $('t-interact').onpointerdown=e=>{if(impala.seated||lastInteractTarget?.impala)triggerInteract();else if(haunt.grip(e.clientY))e.currentTarget.setPointerCapture(e.pointerId);else triggerInteract();};
     $('t-interact').onpointermove=e=>haunt.touchPull(e.clientY);
     $('t-interact').onpointerup=()=>haunt.release();
     $('t-interact').onpointercancel=()=>haunt.release(true);
@@ -15346,6 +15365,7 @@
     input.oninput=()=>localStorage.setItem(key,input.value);
     $('reset-settings').addEventListener('click',()=>{input.value=input.defaultValue;localStorage.removeItem(key);});
   }
+  const impala=services.impala=createImpala(services);
   const expedition=services.expedition=createExpedition(services);
   const kit=services.kit=createMansionDetails(services);
   if(['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&new URLSearchParams(location.search).get('rehearsal')==='1'){

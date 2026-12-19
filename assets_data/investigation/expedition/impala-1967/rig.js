@@ -19,6 +19,8 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
     if (node.userData.impala) state(node.name, node, node.userData.impala);
   });
   for (const name of ['Engine','Radio','Headlights','Seat','Panel','Courtesy']) state(name);
+  const suspension=controls.get('Suspension');
+  if (!suspension) throw Error('Missing Impala suspension pivot');
   const groups = {
     'Instrument | luminous vermilion':['Panel',1,.065,.02,.94],
     'Instrument | tungsten indices':['Panel',1,.50,.19,1.15],
@@ -42,8 +44,9 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
     originals.set(o,m);o.material = copies.get(m);
   });
   function bulb(channel,light,position,intensity,target) {
-    light.position.set(...position); root.add(light);
-    if (target) { light.target.position.set(...target);root.add(light.target); }
+    const body=suspension.node;
+    light.position.set(...position).sub(suspension.position); body.add(light);
+    if (target) { light.target.position.set(...target).sub(suspension.position);body.add(light.target); }
     bulbs.push({channel,light,intensity});
   }
   if (lights) {
@@ -114,9 +117,14 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
     if (k.operation==='rotateY') node.rotateY(travel*Math.PI/180);
     if (k.operation==='rotateZ') node.rotateZ(travel*Math.PI/180);
     if (k.operation==='slideY') node.position.y+=travel;
+    // The top chrome lip clears the inner door card as the glass enters its channel.
+    if (node.name.startsWith('Glass_')) {
+      const side=node.name.endsWith('L') ? 1 : -1;
+      node.position.x+=side*.058*value;
+      node.rotateZ(-side*.28*value);
+    }
     if (k.operation==='slideZ') node.position.z+=travel;
   }
-  const suspension=controls.get('Suspension');
   const v=new THREE.Vector3();
   const anchors={bench:[.362,.57,-.034],engine:[0,.78,1.9],exhaust:[-.57,.32,-2.4]};
   function syncAudio() {
@@ -165,7 +173,8 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
       suspension.node.position.y-=.0056*swing;
     }
     // Incandescent lamps dim slightly while the starter is drawing current.
-    const level=channel => get(channel) * (crank>0 && crank<1.23 && channel!=='Courtesy' ? .61 : 1);
+    const dip=ease(clamp((1.26-crank)/.122))*ease(clamp(crank/.17));
+    const level=channel => get(channel) * (channel==='Courtesy' ? 1 : 1-dip*.39);
     for (const {local,channel,strength} of emit) local.emissiveIntensity=level(channel)*strength;
     for (const {light,channel,intensity} of bulbs) light.intensity=level(channel)*intensity;
     syncAudio();
@@ -177,7 +186,7 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
     for (const [o,m] of originals) o.material=m;
     for (const m of copies.values()) m.dispose();
     for (const {light} of bulbs) {
-      root.remove(light);if (light.target) root.remove(light.target);
+      suspension.node.remove(light);if (light.target) suspension.node.remove(light.target);
       light.dispose?.();
     }
     audio?.stopAll?.();

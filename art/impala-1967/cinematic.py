@@ -270,6 +270,18 @@ controls=cinematic_cabin.build()
 s.frame_set(1)
 bpy.context.view_layer.update()
 rain=cinematic_finish.build()
+for panel in [p for p in bpy.context.scene.objects if p.name.split('.')[0]=='Corner']:
+    panel.data=panel.data.copy()
+    lining=bpy.data.materials.get('Satin headlamp return')
+    if not lining:
+        lining=bpy.data.materials.new('Satin headlamp return');lining.use_nodes=True
+        values=lining.node_tree.nodes.get('Principled BSDF').inputs
+        values['Metallic'].default_value=.67;values['Roughness'].default_value=.46
+        values['Base Color'].default_value=(.078,.087,.096,1)
+    panel.data.materials.append(lining)
+    for f in panel.data.polygons:
+        if (panel.matrix_world.to_3x3().normalized()@f.normal).x * panel.matrix_world.translation.x<-.75:
+            f.material_index=len(panel.data.materials)-1
 # Road surface with broken highlights, receding lamps and distant reflected signage.
 def bs(m):return m.node_tree.nodes.get('Principled BSDF').inputs
 def material(name,rgb,rough=.47,pow=0.):

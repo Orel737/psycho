@@ -82,7 +82,7 @@ PIVOTS = {
     'Suspension': ('slideY',-.011),
     **{'Door_'+tag:('rotateY',-57.75 if tag=='FL' else 57.75 if tag=='FR'
                      else -42 if tag=='RL' else 42) for tag in TAGS},
-    **{'Glass_'+tag:('slideY',-.306) for tag in TAGS},
+    **{'Glass_'+tag:('slideY',-.383) for tag in TAGS},
     'Hood':('rotateX',-42), 'Trunk':('rotateX',64), 'FalseFloor':('rotateX',43),
     'Steering':('rotateY',93), 'Shifter':('rotateY',-23.15), 'Key':('rotateZ',68.75),
     'Cassette':('slideZ',-.05),'RadioButton':('slideZ',.005),
