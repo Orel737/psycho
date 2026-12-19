@@ -36,6 +36,36 @@ def _bonnet(panel):
     mesh.update()
 
 
+def _roof_highlights(scene):
+    # The header, crown and sails share paint and border positions, but
+    # have different grid pitches. Sample by physical distance and area so
+    # that each side gets the same normal along a common edge.
+    from mathutils.kdtree import KDTree
+    parts=('Roof | crown','Roof | header','Roof | rear crown',
+           'Pillar C | swept sail','Pillar A | pressing','Deck | apron')
+    meshes=[ob.data for ob in scene.objects if ob.name.startswith(parts)]
+    tree=KDTree(sum(len(me.vertices) for me in meshes))
+    samples=[]
+    for me in meshes:
+        area=[0.]*len(me.vertices)
+        for face in me.polygons:
+            for i in face.vertices:area[i]+=face.area
+        for v in me.vertices:
+            tree.insert(v.co,len(samples))
+            samples.append(v.normal*area[v.index])
+    tree.balance()
+    radius=.097
+    for me in meshes:
+        normals=[]
+        for v in me.vertices:
+            n=Vector((0,0,0))
+            for _,i,d in tree.find_range(v.co,radius):
+                n+=samples[i]*(1-(d/radius)**2)**3
+            normals.append(n.normalized() if n.length else v.normal.copy())
+        me.normals_split_custom_set_from_vertices(normals)
+        me.update()
+
+
 def build(shell, skin, trim, cyl, thickness, doors, panes):
     scene=bpy.context.scene
     _bonnet(scene.objects["Bonnet skin"])
@@ -268,3 +298,5 @@ def build(shell, skin, trim, cyl, thickness, doors, panes):
         bridge=[tuple(Vector(p)+Vector((0,-.004,.005))) for p in blade[1:-1]]
         trim('Wiper | carrier',bridge,.003,chrome)
         trim('Wiper | arm',[tuple(pos+Vector((0,0,.016))),bridge[7]],.005,rubber)
+
+    _roof_highlights(scene)
