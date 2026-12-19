@@ -19,3 +19,13 @@
 }
 #expedition [data-ride="car"] img{object-fit:cover;object-position:center 59%;min-width:0}
 #expedition [data-ride="car"]{min-width:0;overflow:hidden}
+#impala-controls:not(.stereo) :is(.deck-key,output),
+#impala-controls.stereo .vehicle-key:not([title="Радио"]),
+.impala-seated #tool-readout,.impala-seated #lock-hint{display:none!important}
+#impala-controls.stereo output{
+ flex-basis:100%;text-align:center;font:13px/1.7 monospace;
+ color:#ffe1a9;text-shadow:0 1px 4px black;pointer-events:none
+}
+#impala-controls.stereo .deck-key:nth-last-child(5){border-bottom-color:#ce6035}
+#impala-controls.stereo .deck-key:nth-last-child(4){border-bottom-color:#5795aa}
+#impala-controls.stereo .deck-key:nth-last-child(3){border-bottom-color:#e2c28e}

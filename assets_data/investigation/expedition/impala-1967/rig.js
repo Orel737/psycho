@@ -50,8 +50,8 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
     bulbs.push({channel,light,intensity});
   }
   if (lights) {
-    bulb('Panel',new THREE.PointLight(0xffb668,0,.91,2),[.329,.819,.457],.38);
-    bulb('Courtesy',new THREE.PointLight(0xffc583,0,1.65,2),[0,1.292,-.218],.86);
+    bulb('Panel',new THREE.PointLight(0xffb668,0,.91,2),[.26,.879,.292],.96);
+    bulb('Courtesy',new THREE.PointLight(0xffc583,0,1.65,2),[0,1.292,-.218],1.31);
     for (const side of [-1,1]) {
       bulb('Headlights',new THREE.SpotLight(0xffdfa8,0,27,.44,.78,1),
         [.71*side,.676,2.675],6,[.98*side,.19,13]);
@@ -112,7 +112,19 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
     const { node, k, position, rotation, value } = c;
     if (!node || k.operation==='emit') return;
     node.position.copy(position);node.quaternion.copy(rotation);
-    const travel=value*k.travel;
+    let travel=value*k.travel;
+    if(node.name==='Dial')travel+=.063;
+    if(node.name==='Volume'||node.name==='Tuning')travel-=143;
+    if(k.operation==='slideX')node.position.x+=travel;
+    if(k.operation==='insertTape'){
+      // Lift in front of the threshold, straighten, then slide into the guides.
+      const rise=ease(clamp(value/.68)),push=ease(clamp((value-.68)/.32));
+      const socket=controls.get('Cassette').position;
+      node.position.x+=(socket.x-position.x)*rise;
+      node.position.y+=(socket.y-position.y)*rise;
+      node.position.z+=(socket.z-position.z+.122)*rise-.122*push;
+      node.rotateX(.419*rise);
+    }
     if (k.operation==='rotateX') node.rotateX(travel*Math.PI/180);
     if (k.operation==='rotateY') node.rotateY(travel*Math.PI/180);
     if (k.operation==='rotateZ') node.rotateZ(travel*Math.PI/180);
@@ -141,8 +153,28 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
       }
     }
   }
+  let tape=0,request=0,tapeWait=0;
+  function selectTape(index){
+    request=index;
+    if(tape!==request&&tape){
+      move('Tape'+tape,0,.82);audio?.play('cassette');
+      audio?.setTape(0);tape=0;tapeWait=.84;
+    }
+  }
+  function dials(gain,mhz){
+    move('Volume',gain,.24);move('Tuning',(mhz-88)/20,.25);
+    move('Dial',(mhz-88)/20,.25);
+    audio?.setVolume(gain);audio?.tune(mhz);
+  }
   function update(dt) {
     if (disposed || !Number.isFinite(dt) || dt<0) return;
+    tapeWait=Math.max(0,tapeWait-dt);
+    if(request && !tape && !tapeWait){
+      tape=request;move('Tape'+tape,1,.89);audio?.play('cassette');
+    }
+    if(tape&&get('Tape'+tape)>.994&&!tapeWait&&controls.get('Tape'+tape).value===1){
+      audio?.setTape(tape);tapeWait=Infinity;
+    }
     if (pulse>0 && (pulse-=dt)<=0) move('RadioButton',0,.122);
     if (crank>0 && (crank-=dt)<=0) {
       move('Key',.667,.097); move('Tach',1,.218);
@@ -191,6 +223,10 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
     }
     audio?.stopAll?.();
   }
+  // The static deck in the studio scene carries a prop cassette. Runtime
+  // media use the actual three tray objects, one at a time.
+  parts.Cassette.visible=false;
+  dials(.65,100.7);
   update(0);
-  return {set,toggle,update,get,dispose,parts};
+  return {set,toggle,update,get,dispose,parts,selectTape,dials};
 }

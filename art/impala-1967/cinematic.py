@@ -169,7 +169,9 @@ for k,side in [(1,'L'),(-1,'R')]:
             if c=='Handle' and abs(ob.location.x)>1:
                 ob.location.x=k*1.009
                 if back:ob.location.y=.811
-            if c in ('Wing mirror','Mirror foot'):back=False
+            if c in ('Wing mirror','Mirror foot'):
+                back=False
+                ob.location.y+=.118
             bind(ob,doors[('R' if back else 'F')+side])
         if c in ('Rocker trim','Rocker inset') and ob.dimensions.y>2:
             for a,b,par in [(-1.354,-.921,None),(-.918,.029,doors['F'+side]),(.035,.819,doors['R'+side])]:
@@ -265,8 +267,11 @@ for k,side in ((1,'L'),(-1,'R')):
     for z in [.534,.785]:
         box('Striker plate',(k*.896,.021,z),(.032,.021,.062),metal)
     box('Door post below belt',(k*.875,.029,.642),(.114,.022,.564),dark)
-import cinematic_cabin,cinematic_finish
+import cinematic_cabin,cinematic_finish,coachwork,deck,wheels as wheel_module
+coachwork.build()
 controls=cinematic_cabin.build()
+controls.update(deck.build())
+wheel_module.build()
 s.frame_set(1)
 bpy.context.view_layer.update()
 rain=cinematic_finish.build()
@@ -360,7 +365,7 @@ for x,y in [(-4.25,3.17),(-1.49,6.66),(4.37,5.89),(5.15,-3.56)]:
 body=pivot('Suspension',(0,0,.342))
 wheels={'Tire','Sidewall','Pinstripe','Deep steel rim','Wheel bright lip','Hub','Hub ring','Slot','Stud'}
 for ob in list(obs):
-    if ob==body or ob.parent or ob.type=='CAMERA' or ob.name.startswith('Set |') or ob.name=='Studio ground' or grp(ob) in wheels:continue
+    if ob==body or ob.parent or ob.type=='CAMERA' or ob.name.startswith(('Set |','Wheel |')) or ob.name=='Studio ground' or grp(ob) in wheels:continue
     if ob.type=='LIGHT' and not ob.name.startswith('Bulb |'):continue
     bind(ob,body)
 keys(body,'rotation_euler',[(1,0),(51,0),(57,.008),(64,.002),(71,.004),(89,.004),(92,.001),(98,.004),(302,.004),(306,-.002),(312,.007),(318,.003),(326,.0047),(335,.004)],1)
@@ -383,13 +388,19 @@ for k in (-1,1):
     bind(tail,body);keys(tail.data,'energy',scaled(run,3.2))
 # Independent actions can be muted in the Action editor for manual takes.
 keys(doors['FL'],'rotation_euler',[(1,0),(13,0),(18,-.143),(38,-1.025),(43,-1.008),(74,-1.008),(82,-.804),(88,-.246),(90,0),(91,-.015),(94,0)],2)
-keys(panes['FL'],'location',[(1,.961),(166,.961),(197,.768),(258,.768),(294,.961)],2)
+window=[(1,0),(166,0),(197,.505),(258,.505),(294,0)]
+keys(panes['FL'],'location',[(f,.961-.383*t) for f,t in window],2)
+keys(panes['FL'],'location',[(f,.898+.058*t) for f,t in window],0)
+keys(panes['FL'],'rotation_euler',scaled(window,-.28),1)
 keys(controls['Key'],'rotation_euler',[(1,0),(117,0),(124,-.8),(129,-.8),(132,-1.2),(157,-1.2),(162,-.8),(300,-.8),(305,0)],1)
 keys(controls['Tach'],'rotation_euler',[(1,0),(130,0),(138,-.15),(154,-.16),(163,-1.104),(178,-.53),(203,-.558),(234,-.539),(268,-.58),(303,-.56),(316,0)],1)
 keys(controls['Shifter'],'rotation_euler',[(1,0),(174,0),(188,-.404),(280,-.404),(295,0)],2)
 keys(controls['Steering'],'rotation_euler',[(1,0),(178,0),(214,-.27),(272,-.27),(294,0)],2)
 keys(controls['RadioButton'],'location',[(f,controls['RadioButton'].location.y-d) for f,d in [(1,0),(215,0),(217,.005),(221,0),(276,0),(278,.005),(281,0)]],1)
 keys(controls['Cassette'],'location',[(f,controls['Cassette'].location.y+d) for f,d in [(1,0),(192,0),(200,.045),(206,.045),(213,0)]],1)
+keys(controls['Volume'],'rotation_euler',[(1,0),(217,0),(228,-.73),(275,-.73),(282,0)],1)
+keys(controls['Tuning'],'rotation_euler',[(1,0),(226,0),(246,.83),(260,-.91),(279,0)],1)
+keys(controls['Dial'],'location',[(1,-.018),(226,-.018),(246,.021),(260,-.041),(279,-.018)],0)
 # Synchronized spatial sound effects (browser); the Blender strip mix is stereo-compatible mono.
 import json
 aud=root.parents[1]/'assets_data/investigation/expedition/impala-1967/audio'
@@ -433,7 +444,9 @@ doors['FL'].select_set(True);bpy.context.view_layer.objects.active=doors['FL']
 bpy.ops.wm.save_as_mainfile(filepath=str(root/'Cinematic.blend'),compress=True,relative_remap=False)
 print('SAVED Cinematic rig',len(obs),'parts',len(seq.strips),'cues',rain['Drops'],'drops')
 s.timeline_markers.clear()
-for n,c,f in [('Night',hero,175),('Stereo',radio,201),('Dashboard',dash,171),('Seat',bench,64),('Rain',detail,250),('Lever',keycam,156),('Open',handle,49)]:
+quarter=lens('Rear pillar',(-2.65,2.95,1.59),(-.775,1.014,1.111),64,6)
+tray=lens('Tray',(.042,-.161,.828),(0,-.411,.50),38,6)
+for n,c,f in [('Night',hero,175),('RearQuarter',quarter,175),('Tapes',tray,201),('Stereo',radio,201),('Dashboard',dash,171),('Seat',bench,64),('Rain',detail,250),('Lever',keycam,156),('Open',handle,49)]:
     if n not in args:continue
     s.frame_set(f)
     render(c,n,1440 if 'fine' in args else 944,16 if 'fine' in args else 5)

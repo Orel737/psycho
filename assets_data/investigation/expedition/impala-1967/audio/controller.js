@@ -11,6 +11,10 @@ export async function createImpalaAudio(context, {
     return response;
   }
   const {sounds,fps,timeline} = await (await get('cues.json')).json();
+  const stations=[90.7,96.6,105.3];
+  ['night-drive','dead-air','side-b'].forEach((name,i)=>{
+    sounds['program'+(i+1)]={file:name+'.mp3',loop:true,anchor:'radio'};
+  });
   const bank = new Map(await Promise.all(Object.entries(sounds).map(async ([name,s]) => {
     const bytes = await (await get(s.file)).arrayBuffer();
     return [name, await context.decodeAudioData(bytes)];
@@ -20,6 +24,11 @@ export async function createImpalaAudio(context, {
   master.connect(destination);
   const anchors = new Map(), active = new Set();
   let engine = false, radio = false, disposed = false;
+  let tape=0, frequency=100.73, current=0, program=null, hiss=null, knob=.65;
+  const speaker=context.createGain(), filter=context.createBiquadFilter();
+  speaker.gain.value=knob;
+  filter.type='lowpass';filter.frequency.value=5400;filter.Q.value=.45;
+  filter.connect(speaker);speaker.connect(master);
 
   function position(anchor,x,y,z) {
     if (!spatial || disposed) return;
@@ -32,12 +41,13 @@ export async function createImpalaAudio(context, {
       p.rolloffFactor = .95;
       p.connect(master);
       anchors.set(anchor,p);
+      if(anchor==='radio'){speaker.disconnect();speaker.connect(p);}
     }
     p.positionX.value=x;
     p.positionY.value=y;
     p.positionZ.value=z;
   }
-  function play(name,{at=context.currentTime,anchor,rate=1,gain=1,duration}={}) {
+  function play(name,{at=context.currentTime,anchor,rate=1,gain=1,duration,output,offset=0}={}) {
     if (disposed) throw Error('Impala audio is disposed');
     if (!bank.has(name)) throw Error('Unknown Impala cue: '+name);
     const meta = sounds[name];
@@ -46,12 +56,17 @@ export async function createImpalaAudio(context, {
     source.loop = !!meta.loop;
     source.playbackRate.value = rate;
     source.connect(envelope);
-    envelope.connect(anchors.get(anchor || meta.anchor) || master);
+    envelope.connect(output || anchors.get(anchor || meta.anchor) || master);
     if (meta.loop) {
       envelope.gain.setValueAtTime(0,at);
       envelope.gain.linearRampToValueAtTime(gain,at+.012);
     } else envelope.gain.setValueAtTime(gain,at);
-    const voice = {name,stop(when=context.currentTime,fade=.026) {
+    const voice = {name,level(value,when=context.currentTime) {
+      if(voice.end!==Infinity)return;
+      const t=Math.max(at,when);
+      envelope.gain.cancelScheduledValues(t);
+      envelope.gain.setTargetAtTime(value,t,.028);
+    },stop(when=context.currentTime,fade=.026) {
       if (when >= voice.end || !active.has(voice)) return;
       voice.end=when;
       // Cancels future scheduled ignition, stray cooling and radio tails as well.
@@ -68,7 +83,7 @@ export async function createImpalaAudio(context, {
       envelope.disconnect();
     };
     active.add(voice);
-    source.start(at);
+    source.start(at,offset);
     if (duration != null) voice.stop(at+duration-.012,.012);
     return voice;
   }
@@ -90,13 +105,54 @@ export async function createImpalaAudio(context, {
       play('cooling',{at:now+.64});
     }
   }
+  function updateDeck(at=context.currentTime,restart=false) {
+    if(!radio || disposed)return;
+    // Receiver noise falls away as the needle locks. Only one station is
+    // decoded into the output bus at any time, even when sweeping rapidly.
+    let next=tape,strength=tape?1:0;
+    if(!tape){
+      for(const [i,f] of stations.entries()){
+        const d=Math.abs(f-frequency)/.84;
+        if(d<1){next=i+1;strength=1-d*d*(3-2*d);break;}
+      }
+      if(!hiss)hiss=play('radio_static',{at,gain:0,output:filter});
+      hiss.level(.73*(1-strength)**1.3,at);
+    }else if(hiss){hiss.stop(at);hiss=null;}
+    filter.frequency.setTargetAtTime(tape?7250:2100+strength*3700,at,.048);
+    if(restart || next!==current){
+      program?.stop(at,.055);program=null;
+      current=next;
+      if(current){
+        const id='program'+current;
+        program=play(id,{at,gain:0,output:filter,offset:tape?0:at%bank.get(id).duration});
+      }
+    }
+    program?.level(strength,at);
+  }
+  function setVolume(amount){
+    if(disposed || !Number.isFinite(amount))return;
+    knob=Math.max(0,Math.min(1,amount));
+    speaker.gain.setTargetAtTime(knob,context.currentTime,.018);
+  }
+  function tune(freqMHz){
+    if(disposed || !Number.isFinite(freqMHz))return;
+    frequency=Math.max(88,Math.min(108,freqMHz));
+    if(!tape)updateDeck();
+  }
+  function setTape(id){
+    if(disposed || !Number.isInteger(id) || id<0 || id>3 || id===tape)return;
+    tape=id;updateDeck(context.currentTime,true);
+  }
   function setRadio(on) {
     if (radio===on || disposed) return;
     radio=on;
     const now=context.currentTime;
     play('radio_click',{at:now});
-    stop(['radio_static'],now);
-    if (on) play('radio_static',{at:now+.044});
+    if(on)updateDeck(now+.044);
+    else {
+      program?.stop(now);hiss?.stop(now);
+      program=hiss=null;current=0;
+    }
   }
   function door(open,anchor='door_fl') {
     const now=context.currentTime;
@@ -110,6 +166,7 @@ export async function createImpalaAudio(context, {
   }
   function stopAll() {
     engine=radio=false;
+    current=0;program=hiss=null;
     stop(null);
   }
   function demo(at=context.currentTime+.035) {
@@ -122,9 +179,10 @@ export async function createImpalaAudio(context, {
     stopAll();
     disposed=true;
     master.disconnect();
+    speaker.disconnect();filter.disconnect();
     anchors.forEach(a=>a.disconnect());
     anchors.clear();
     bank.clear();
   }
-  return {play,position,door,setEngine,setRadio,stopAll,dispose,demo,volume:master.gain};
+  return {play,position,door,setEngine,setRadio,setVolume,tune,setTape,stopAll,dispose,demo,volume:master.gain};
 }

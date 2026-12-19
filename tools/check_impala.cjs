@@ -1,0 +1,94 @@
+const fs=require('fs'),P=require('path'),{chromium}=require('playwright-core'),assert=require('node:assert/strict'),cp=require('node:child_process')
+const T=P.resolve(P.dirname(require.resolve('three')),'..')+'/'
+const pub=process.argv.includes('--public'), base=pub?'https://orel737.github.io/psycho/':'http://scene.local/'
+const dir=process.env.IMPALA_SHOTS||'output/Impala/check'
+fs.mkdirSync(dir,{recursive:true})
+const read=p=>process.argv.includes('--head')&&['index.html','assets_data/investigation/expedition.js'].includes(p)?cp.execFileSync('git',['show','HEAD:'+p],{encoding:'utf8',maxBuffer:3e6}):fs.readFileSync(p,'utf8')
+;(async()=>{
+ const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-background-timer-throttling']})
+ try{
+ const page=await browser.newPage({viewport:{width:1080,height:612}})
+ const errors=[],loads=new Map()
+ page.on('pageerror',e=>{console.log('ERROR',e.stack);errors.push(e.message)})
+ page.on('console',m=>{if(m.type()==='error'||m.text().includes('Impala'))console.log(m.text().slice(0,240))})
+ await page.route('**/*',async r=>{
+ const url=r.request().url(),u=new URL(url),p=decodeURIComponent(u.pathname)
+ if(url.startsWith(base)){
+   const file=decodeURIComponent(url.slice(base.length).split('?')[0])||'index.html'
+   if(file==='index.html'){
+    const raw=pub?await(await r.fetch()).text():read(file);
+    if(!raw.includes('Impala ’67'))return r.fulfill({contentType:'text/html',body:'OLD'})
+    const html=raw.replace('  setupTitleMenu();','  setupTitleMenu();window.debug={services,local,match,camera,impala,scene,checkLookInteract,mainLoop,triggerInteract,field,canStandAt,keys};').replaceAll('requestAnimationFrame(mainLoop);','')
+    return r.fulfill({contentType:'text/html',body:html})
+   }
+   if(pub && (file.includes('impala-1967/')||file.endsWith('expedition.js')))return r.continue()
+   if(file==='assets_data/investigation/expedition.js')return r.fulfill({contentType:'application/javascript',body:read(file)})
+   if(P.resolve(file).startsWith(process.cwd()+P.sep)&&fs.existsSync(file))return r.fulfill({path:P.resolve(file)})
+   console.log('missing',file);return r.fulfill({status:404,body:'missing'})
+ }
+ if(p.includes('/three@0.143.0/'))return r.fulfill({path:T+p.split('three@0.143.0/')[1]})
+ if(p.endsWith('.js'))return r.fulfill({contentType:'application/javascript',body:''})
+ return r.abort()})
+ page.on('response',r=>{if(r.url().includes('impala-1967/'))loads.set(r.url().split('/').pop().split('?')[0],r.status())})
+ await page.goto(base,{waitUntil:'domcontentloaded',timeout:90000})
+ if(await page.locator('body').innerText()==='OLD')throw Error('Pages still has old menu')
+ await page.waitForFunction(()=>window.debug&&document.querySelector('#menu-time').textContent)
+ await page.evaluate(()=>Promise.all(Array.from(__MOD.cache.values())))
+ const shoot=name=>page.screenshot({path:dir+'/'+name+'.png'})
+ await shoot('Menu')
+ await page.evaluate(()=>{
+ document.getElementById('graphics-select').value='fast';document.getElementById('graphics-select').onchange({target:{value:'fast'}})
+ document.querySelector('[data-ride=car]').click()
+ document.getElementById('btn-solo').click()
+ document.getElementById('case-accept').click()
+ })
+ await page.waitForFunction(()=>debug.impala.ready,null,{timeout:65000})
+ console.log('GLB ready')
+ await page.evaluate(async()=>{
+ await Promise.all(Array.from(__MOD.cache.values()))
+ const {services:a,local:l,match:m,impala:i,camera:c}=debug
+ m.activityTimer=120;m.huntCooldown=200
+ Object.assign(l,{x:3.62,y:1.65,z:9.36,floorY:0,pitch:-.55,yaw:-Math.PI/2,flashOn:false,crouch:false})
+ window.now=performance.now()
+ window.tick=(seconds=0)=>{
+  for(let t=0;t<seconds;t+=.04)i.update(.04,debug.keys,{x:0,y:0})
+  debug.mainLoop(window.now+=50)
+  return [i.aim(),i.seated,l.x,l.y,l.z,i.value('Door_FL'),a.target()?.impala]
+ }
+ })
+ const tick=(n=0)=>page.evaluate(n=>window.tick(n),n)
+ console.log('closed',await tick());await shoot('Door')
+ const key=k=>page.keyboard.press(k)
+ await key('KeyE')
+ const door=await tick(1);console.log('opened',door);assert.equal(door[0],'Sit')
+ await shoot('Opened')
+ await key('KeyE');const inside=await tick(1.6);console.log('inside',inside);assert(inside[1]);assert.equal(inside[5],0)
+ await key('KeyI');await key('KeyR');await key('KeyT');await key('KeyG')
+ await page.keyboard.down('KeyA');await tick(2);await page.keyboard.up('KeyA')
+ await tick(.55);await shoot('Cabin')
+ const values=await page.evaluate(()=>['Steering','Engine','Tape1','Radio','Shifter','Headlights'].map(n=>debug.impala.value(n)))
+ console.log('controls',values);assert(values.every(x=>x>.75))
+ const view=async(yaw,pitch,name)=>{
+  await page.evaluate(([yaw,pitch])=>Object.assign(debug.local,{yaw,pitch}),[yaw,pitch])
+  await tick();await tick(.17);await shoot(name)
+ }
+ await view(-.54,.085,'Rearview')
+ await view(.82,-.15,'Driver')
+ await view(-1.15,-.13,'Passenger')
+ await key('KeyB');await key('Minus');await key('BracketLeft');await tick(1)
+ const get=n=>page.evaluate(n=>debug.impala.value(n),n)
+ assert.equal(await get('Tape1'),0);assert(Math.abs(await get('Volume')-.6)<.01)
+ assert(Math.abs(await get('Tuning')-.63)<.01)
+ await key('Digit2');await tick(1);assert.equal(await get('Tape2'),1)
+ await key('Digit3');await tick(2);assert.equal(await get('Tape2'),0);assert.equal(await get('Tape3'),1)
+ await view(-.68,-.65,'Radio')
+ await key('KeyT');await tick(1);assert.equal(await get('Tape3'),0)
+ await key('KeyB')
+ await page.setViewportSize({width:824,height:418});await page.waitForTimeout(330);await tick(.1);await tick()
+ await shoot('Narrow')
+ await key('KeyX');const outside=await tick(2);console.log('outside',outside);assert(!outside[1]);assert.equal(outside[2],3.62)
+ assert(!errors.length);console.log('FILES',Object.fromEntries(loads))
+ for (const f of ['seat.js','rig.js','Cinematic.glb','controller.js','idle.wav','radio_static.wav','night-drive.mp3','dead-air.mp3','side-b.mp3','mirrors.js'])assert.equal(loads.get(f),200,f)
+ console.log('PASSED')
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

@@ -86,7 +86,9 @@ PIVOTS = {
     'Hood':('rotateX',-42), 'Trunk':('rotateX',64), 'FalseFloor':('rotateX',43),
     'Steering':('rotateY',93), 'Shifter':('rotateY',-23.15), 'Key':('rotateZ',68.75),
     'Cassette':('slideZ',-.05),'RadioButton':('slideZ',.005),
-    'Tach':('rotateZ',63.26),'Dome':('emit',1)
+    'Tach':('rotateZ',63.26),'Dome':('emit',1),
+    'Volume':('rotateZ',286),'Tuning':('rotateZ',284),'Dial':('slideX',-.099),
+    **{'Tape'+str(i):('insertTape',1) for i in range(1,4)}
 }
 
 def controller(o):
