@@ -74,8 +74,8 @@ function createImpala(api) {
     const pending=token=new AbortController();
     try{
       const [file,logic,sound,glass]=await Promise.all([
-        new THREE.GLTFLoader().loadAsync(url+'Cinematic.glb?v=67d'),
-        import('./rig.js?v=67d'),import('./audio/controller.js?v=67d'),import('./mirrors.js?v=67d')
+        new THREE.GLTFLoader().loadAsync(url+'Cinematic.glb?v=67f'),
+        import('./rig.js?v=67f'),import('./audio/controller.js?v=67f'),import('./mirrors.js?v=67f')
       ]);
       if(token!==pending)return;
       const model=group=file.scene;model.name='bodywork';model.rotation.y=-Math.PI/2;
@@ -91,7 +91,7 @@ function createImpala(api) {
       });
       vehicle.add(model);
       const bus={};
-      for(const op of ['door','play','stopAll','position','setEngine','setRadio','setTape','setVolume','tune']){
+      for(const op of ['door','play','stopAll','position','setEngine','setRadio','setTape','setVolume','tune','rev']){
         bus[op]=(...args)=>bank?.[op](...args);
       }
       rig=logic.createImpalaRig(THREE,model,{audio:bus});
@@ -220,6 +220,9 @@ function createImpala(api) {
   function update(dt,keys,joy){
     if(!ready)return;
     if(!l.alive||match.ended){if(seat){restore();rig.set('Seat',0);}return;}
+    const active=seat&&!motion&&!api.paused();
+    rig.set('Throttle',active&&(keys.KeyW||keys.ArrowUp||joy.y<-.25)?1:0);
+    rig.set('Brake',active&&(keys.KeyS||keys.ArrowDown||joy.y>.25)?1:0);
     rig.update(dt);
     mirrors.update(dt,!!seat&&!motion);
     if(!seat)return;
@@ -243,10 +246,10 @@ function createImpala(api) {
         l.yaw=-.20;
       }
     }else{
-      l.yaw=clamp(l.yaw,-1.76,1.62);l.pitch=clamp(l.pitch,-1.01,.72);
+      l.yaw=clamp(l.yaw,-1.76,1.62);l.pitch=clamp(l.pitch,-1.42,.72);
       const a=manual||Number(!!(keys.KeyA||keys.ArrowLeft))-Number(!!(keys.KeyD||keys.ArrowRight))-joy.x;
       if(Math.abs(a)>.09){turn=clamp(turn+a*dt*2.35,-1,1);rig.set('Steering',turn);}
-      if(keys.KeyS){turn=0;rig.set('Steering',0);}
+      if(keys.KeyC){turn=0;rig.set('Steering',0);}
     }
     row.hidden=!!motion||api.paused();
     for(const [k] of actions)if(!['Exit','Depart','Deck'].includes(k)){

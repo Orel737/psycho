@@ -7,6 +7,7 @@ export function createMirrors(THREE, api, model, rig) {
   const eye = vec(), point = vec(), heading = vec(), normal = vec();
   const frustum = new THREE.Frustum(), vp = new THREE.Matrix4();
   const mirrors = [];
+  let lastFrame=-1;
   let elapsed = 0, credit = 1, painting = false, closed = false;
 
   function mount(name, anchor, position, direction, side) {
@@ -31,6 +32,12 @@ export function createMirrors(THREE, api, model, rig) {
     const surface = new THREE.Mesh(geo,new THREE.MeshBasicMaterial({
       map:target.texture,color:0xe4eeef,fog:false
     }));
+    // The landscape is exposed for the main post pass. Restore its shadow
+    // detail in the small silvered surfaces without relighting the courtyard.
+    surface.material.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <output_fragment>',
+        'outgoingLight=pow(max(outgoingLight,vec3(0.)),vec3(.56))*.94+vec3(.009,.014,.017);\n#include <output_fragment>');
+    };
     surface.raycast = () => {};
     surface.name = 'Mirror | '+name;
     surface.visible = false;
@@ -43,7 +50,7 @@ export function createMirrors(THREE, api, model, rig) {
   root.updateWorldMatrix(true,true);
   mount('Interior','Suspension',vec(0,1.191,.5268),[0,-.034,-1],false);
   mount('Driver','Door_FL',vec(1.005,1.0243,.5488),[.16,-.13,-1],true);
-  mount('Passenger','Door_FR',vec(-1.005,1.0243,.5488),[-.16,-.13,-1],true);
+  mount('Passenger','Door_FR',vec(-1.005,1.0243,.4518),[-.16,-.13,-1],true);
 
   function update(dt,seated) {
     if (closed || painting) return;
@@ -72,6 +79,7 @@ export function createMirrors(THREE, api, model, rig) {
       if((!active||m.last<active.last) && elapsed-m.last>=(compact?.079:.049)) active=m;
     }
     if(!active||credit<1)return;
+    if(lastFrame===renderer.info.render.frame)return;
     credit-=1;
     const {optics,surface,carrier,target,optical}=active;
     point.setFromMatrixPosition(surface.matrixWorld);
@@ -92,6 +100,7 @@ export function createMirrors(THREE, api, model, rig) {
       renderer.setRenderTarget(target);
       renderer.clear();
       renderer.render(scene,optics);
+      lastFrame=renderer.info.render.frame;
       active.last=elapsed;
       active.wasVisible=true;
     } finally {

@@ -61,7 +61,9 @@ export async function createImpalaAudio(context, {
       envelope.gain.setValueAtTime(0,at);
       envelope.gain.linearRampToValueAtTime(gain,at+.012);
     } else envelope.gain.setValueAtTime(gain,at);
-    const voice = {name,level(value,when=context.currentTime) {
+    const voice = {name,speed(ratio){
+      if(voice.end===Infinity)source.playbackRate.setTargetAtTime(ratio,context.currentTime,.046);
+    },level(value,when=context.currentTime) {
       if(voice.end!==Infinity)return;
       const t=Math.max(at,when);
       envelope.gain.cancelScheduledValues(t);
@@ -89,6 +91,13 @@ export async function createImpalaAudio(context, {
   }
   function stop(names,at=context.currentTime) {
     for (const v of active) if (!names || names.includes(v.name)) v.stop(at);
+  }
+  function rev(amount){
+    if(!engine||disposed)return;
+    for(const v of active)if(v.name==='idle'){
+      v.speed(1+amount*.81);
+      v.level(1+amount*.19);
+    }
   }
   function setEngine(on) {
     if (engine === on || disposed) return;
@@ -184,5 +193,5 @@ export async function createImpalaAudio(context, {
     anchors.clear();
     bank.clear();
   }
-  return {play,position,door,setEngine,setRadio,setVolume,tune,setTape,stopAll,dispose,demo,volume:master.gain};
+  return {play,position,door,rev,setEngine,setRadio,setVolume,tune,setTape,stopAll,dispose,demo,volume:master.gain};
 }

@@ -80,6 +80,9 @@ Y_UP = Matrix.Rotation(-math.pi/2, 4, 'X')
 TAGS = ('FL','FR','RL','RR')
 PIVOTS = {
     'Suspension': ('slideY',-.011),
+    'Brake':('rotateX',-11), 'Throttle':('rotateX',-9),
+    'Knuckle_L':('rotateY',16), 'Knuckle_R':('rotateY',16),
+    'Pendant':('rotateZ',9),
     **{'Door_'+tag:('rotateY',-57.75 if tag=='FL' else 57.75 if tag=='FR'
                      else -42 if tag=='RL' else 42) for tag in TAGS},
     **{'Glass_'+tag:('slideY',-.383) for tag in TAGS},
@@ -204,6 +207,8 @@ class Asset:
         if key in self.cache:
             return dict(index=self.cache[key])
         limit = 512 if kind == "rough" else 1024
+        if image.name.startswith("LacquerWear_4K"):limit=4096
+        if image.name.startswith(("LoopPile_4K","Radial 67")):limit=2048
         src = image.copy()
         try:
             if max(src.size) < 1:
@@ -275,7 +280,9 @@ class Asset:
         pbr = dict(baseColorFactor=[*factor,alpha],metallicFactor=metal,roughnessFactor=rough)
         desc = dict(name=mat.name,pbrMetallicRoughness=pbr,doubleSided=not mat.use_backface_culling)
         if mat.name=='01_Obsidian':
-            desc['extensions']={'KHR_materials_clearcoat':dict(clearcoatFactor=1.,clearcoatRoughnessFactor=.094)}
+            wear=self.texture(bpy.data.images['LacquerWear_4K.jpg'],'rough')
+            pbr.update(metallicRoughnessTexture=wear,roughnessFactor=1.)
+            desc['extensions']={'KHR_materials_clearcoat':dict(clearcoatFactor=.89,clearcoatRoughnessFactor=.64,clearcoatRoughnessTexture=wear)}
             self.g['extensionsUsed']=['KHR_materials_clearcoat']
         if mat.name.startswith(('Instrument |','Radio | silk','Radio | dial bed','Interior | opal','Lens','Bulb |')):
             desc['emissiveFactor']=[0.,0.,0.]

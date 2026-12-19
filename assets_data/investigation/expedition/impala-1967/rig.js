@@ -63,6 +63,7 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
     return c.value;
   };
   const ease = t => t*t*(3-2*t);
+  let charm=0,velocity=0,phase=0,rev=0,impulse=0;
   let crank = 0, rebound = 0, pulse = 0, running = false, disposed = false;
   const clamp = (x,lo=0,hi=1) => Math.max(lo,Math.min(hi,x));
   const move = (name,value,seconds) => {
@@ -79,10 +80,12 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
     if (prev.to===value) return;
     const on=value>0;
     if (name.startsWith('Door_')) {
+      if(!on)velocity+=name.endsWith('L')?1.33:-1.33;
       if (on && !prev.to) audio?.door(true,name.toLowerCase());
       move(name,value,on ? .78 : .395);
     } else if (name.startsWith('Glass_')) move(name,value,1.13);
     else if (name==='Engine') {
+      velocity+=on?.29:-.57;
       running=on;crank=on?1.414:0;rebound=on?0:1.16;
       audio?.setEngine(on); move('Key',on?1:0,.158);
       move('Headlights',value,on ? .24 : .52);
@@ -90,8 +93,12 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
     } else if (name==='Radio') {
       audio?.setRadio(on); pulse=.118; move('RadioButton',1,.055); move(name,value,.089);
     } else if (name==='Seat') {
+      velocity+=on?1.03:-.91;
       if (on) audio?.play('seat');
       move('Suspension',value,.375); move(name,value,.43);
+    } else if (name==='Shifter'){
+      impulse=.43;
+      move(name,value,.29);
     } else if (name==='Cassette') {
       audio?.play('cassette',{rate:on?1:.91});move(name,value,.38);
     } else if (name==='Trunk') {
@@ -153,18 +160,19 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
       }
     }
   }
-  let tape=0,request=0,tapeWait=0;
+  let tape=0,request=0,tapeWait=0,playing=0;
   function selectTape(index){
+    if(!Number.isInteger(index)||index<0||index>3||disposed)return;
     request=index;
     if(tape!==request&&tape){
       move('Tape'+tape,0,.82);audio?.play('cassette');
-      audio?.setTape(0);tape=0;tapeWait=.84;
+      audio?.setTape?.(0);playing=tape=0;tapeWait=.84;
     }
   }
   function dials(gain,mhz){
     move('Volume',gain,.24);move('Tuning',(mhz-88)/20,.25);
     move('Dial',(mhz-88)/20,.25);
-    audio?.setVolume(gain);audio?.tune(mhz);
+    audio?.setVolume?.(gain);audio?.tune?.(mhz);
   }
   function update(dt) {
     if (disposed || !Number.isFinite(dt) || dt<0) return;
@@ -172,8 +180,8 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
     if(request && !tape && !tapeWait){
       tape=request;move('Tape'+tape,1,.89);audio?.play('cassette');
     }
-    if(tape&&get('Tape'+tape)>.994&&!tapeWait&&controls.get('Tape'+tape).value===1){
-      audio?.setTape(tape);tapeWait=Infinity;
+    if(tape&&tape!==playing&&get('Tape'+tape)===1){
+      playing=tape;audio?.setTape?.(tape);
     }
     if (pulse>0 && (pulse-=dt)<=0) move('RadioButton',0,.122);
     if (crank>0 && (crank-=dt)<=0) {
@@ -196,7 +204,38 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
       pose(c);
       if (name.startsWith('Door_') && !c.value && !c.to && c.from>.021) audio?.door(false,name.toLowerCase());
     }
+    // Steering knuckles have different lock angles on the inside and outside.
+    const direct=(name,value)=>{
+      const c=controls.get(name);
+      if(c&&value!==c.value){c.value=c.to=value;pose(c);}
+    };
+    const steer=get('Steering');
+    direct('Knuckle_L',steer*(1+.071*steer));
+    direct('Knuckle_R',steer*(1-.071*steer));
+    const seconds=Math.min(dt,.1);
+    phase+=seconds;
+    const gas=get('Throttle');
+    const drive=running&&crank<=0;
+    const last=rev;
+    rev+=(gas*(drive?1:0)-rev)*(1-Math.exp(-seconds*(gas>rev?7:3)));
+    if(Math.abs(rev-last)>.0001)audio?.rev?.(rev);
+    if(drive&&controls.get('Tach').to===.507&&get('Tach')<=.51){
+      const pointer=controls.get('Tach');
+      pose(pointer);
+      pointer.node.rotateZ((.84*rev+.007*Math.sin(phase*12)));
+    }
+    impulse=Math.max(0,impulse-seconds);
+    const force=drive?Math.sin(phase*26)*.23:0;
+    // Solve a damped pendulum in short steps even after the tab was hidden.
+    for(let t=seconds;t>1e-6;t-=.012){
+      const h=Math.min(t,.012);
+      velocity+=(force-53*charm-2.45*velocity)*h;
+      charm+=velocity*h;
+    }
+    direct('Pendant',clamp(charm/.157,-1,1));
     pose(suspension);
+    suspension.node.position.y+=force*.0017;
+    suspension.node.rotateX(.0033*impulse*Math.sin(impulse*14)+.002*rev);
     suspension.node.rotateZ(-get('Suspension')*.004);
     if (rebound>0) {
       rebound=Math.max(0,rebound-dt);

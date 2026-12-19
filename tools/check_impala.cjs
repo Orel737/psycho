@@ -10,7 +10,7 @@ const read=p=>process.argv.includes('--head')&&['index.html','assets_data/invest
  const page=await browser.newPage({viewport:{width:1080,height:612}})
  const errors=[],loads=new Map()
  page.on('pageerror',e=>{console.log('ERROR',e.stack);errors.push(e.message)})
- page.on('console',m=>{if(m.type()==='error'||m.text().includes('Impala'))console.log(m.text().slice(0,240))})
+ page.on('console',m=>{if(!m.text().includes('net::ERR_FAILED')&&(m.type()==='error'||m.text().includes('Impala')))console.log(m.text().slice(0,240))})
  await page.route('**/*',async r=>{
  const url=r.request().url(),u=new URL(url),p=decodeURIComponent(u.pathname)
  if(url.startsWith(base)){
@@ -68,15 +68,24 @@ const read=p=>process.argv.includes('--head')&&['index.html','assets_data/invest
  await tick(.55);await shoot('Cabin')
  const values=await page.evaluate(()=>['Steering','Engine','Tape1','Radio','Shifter','Headlights'].map(n=>debug.impala.value(n)))
  console.log('controls',values);assert(values.every(x=>x>.75))
+ const get=n=>page.evaluate(n=>debug.impala.value(n),n)
+ assert(await get('Knuckle_L')>await get('Knuckle_R'))
+ for(const [k,n] of [['KeyW','Throttle'],['KeyS','Brake']]){
+   await page.keyboard.down(k);await tick(.36);assert.equal(await get(n),1)
+   await page.keyboard.up(k);await tick(.46);assert.equal(await get(n),0)
+ }
  const view=async(yaw,pitch,name)=>{
   await page.evaluate(([yaw,pitch])=>Object.assign(debug.local,{yaw,pitch}),[yaw,pitch])
-  await tick();await tick(.17);await shoot(name)
+  await tick();await tick(.17);await tick(.09);await shoot(name)
+  if(['Rearview','Driver','Passenger'].includes(name)){
+   const surface=await page.evaluate(name=>debug.scene.getObjectByName('Mirror | '+name)?.visible,name==='Rearview'?'Interior':name)
+   console.log('Mirror',name,surface);assert(surface)
+  }
  }
  await view(-.54,.085,'Rearview')
  await view(.82,-.15,'Driver')
  await view(-1.15,-.13,'Passenger')
  await key('KeyB');await key('Minus');await key('BracketLeft');await tick(1)
- const get=n=>page.evaluate(n=>debug.impala.value(n),n)
  assert.equal(await get('Tape1'),0);assert(Math.abs(await get('Volume')-.6)<.01)
  assert(Math.abs(await get('Tuning')-.63)<.01)
  await key('Digit2');await tick(1);assert.equal(await get('Tape2'),1)

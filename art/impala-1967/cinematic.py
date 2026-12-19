@@ -171,7 +171,7 @@ for k,side in [(1,'L'),(-1,'R')]:
                 if back:ob.location.y=.811
             if c in ('Wing mirror','Mirror foot'):
                 back=False
-                ob.location.y+=.118
+                ob.location.y+=.118 if k>0 else .215
             bind(ob,doors[('R' if back else 'F')+side])
         if c in ('Rocker trim','Rocker inset') and ob.dimensions.y>2:
             for a,b,par in [(-1.354,-.921,None),(-.918,.029,doors['F'+side]),(.035,.819,doors['R'+side])]:
@@ -269,6 +269,11 @@ for k,side in ((1,'L'),(-1,'R')):
     box('Door post below belt',(k*.875,.029,.642),(.114,.022,.564),dark)
 import cinematic_cabin,cinematic_finish,coachwork,deck,wheels as wheel_module
 coachwork.build()
+# Match the pressed quarter shoulder to the roll of the rear door.
+for k in (-1,1):
+    seam=[(.765,1.016),(.802,1.013),(.841,.997),(.88,.976),(.905,.953),(.923,.932),(.94,.915),(.951,.898)]
+    lip=[(k*(x+.002-t*.007),.970+t*.083,z) for z,x in seam for t in (0,.25,.5,1)]
+    skin('Quarter | folded jamb',lip,[(j,j+1,j+5,j+4)[::k] for j in range(len(lip)-4) if j%4!=3],paint,None,True)
 controls=cinematic_cabin.build()
 controls.update(deck.build())
 wheel_module.build()
@@ -361,11 +366,17 @@ for x,y in [(-4.25,3.17),(-1.49,6.66),(4.37,5.89),(5.15,-3.56)]:
     box('Set | head',(x,y,3.915),(.575,.32,.135),iron)
     box('Set | sodium lamp',(x,y,3.844),(.512,.266,.028),amber)
     light('Set | streetlamp',(x,y,3.771),(x,y,0),117,(1,.49,.184),.5,.25)
+import details
+controls.update(details.build(pivot,bind,box,cyl,trim,skin,material))
+s.frame_set(1)
+bpy.context.view_layer.update()
+import surfaces
+surfaces.apply(root)
 # Vehicle suspension. Everything except tyres, environment and wheels follows the body.
 body=pivot('Suspension',(0,0,.342))
 wheels={'Tire','Sidewall','Pinstripe','Deep steel rim','Wheel bright lip','Hub','Hub ring','Slot','Stud'}
 for ob in list(obs):
-    if ob==body or ob.parent or ob.type=='CAMERA' or ob.name.startswith(('Set |','Wheel |')) or ob.name=='Studio ground' or grp(ob) in wheels:continue
+    if ob==body or ob.parent or ob.type=='CAMERA' or ob.name.startswith(('Set |','Wheel |','Knuckle_')) or ob.name=='Studio ground' or grp(ob) in wheels:continue
     if ob.type=='LIGHT' and not ob.name.startswith('Bulb |'):continue
     bind(ob,body)
 keys(body,'rotation_euler',[(1,0),(51,0),(57,.008),(64,.002),(71,.004),(89,.004),(92,.001),(98,.004),(302,.004),(306,-.002),(312,.007),(318,.003),(326,.0047),(335,.004)],1)
@@ -401,6 +412,11 @@ keys(controls['Cassette'],'location',[(f,controls['Cassette'].location.y+d) for 
 keys(controls['Volume'],'rotation_euler',[(1,0),(217,0),(228,-.73),(275,-.73),(282,0)],1)
 keys(controls['Tuning'],'rotation_euler',[(1,0),(226,0),(246,.83),(260,-.91),(279,0)],1)
 keys(controls['Dial'],'location',[(1,-.018),(226,-.018),(246,.021),(260,-.041),(279,-.018)],0)
+keys(controls['Brake'],'rotation_euler',[(1,0),(110,0),(121,-.19),(182,-.19),(195,0),(272,0),(282,-.18),(310,-.18),(324,0)],0)
+keys(controls['Throttle'],'rotation_euler',[(1,0),(150,0),(158,-.08),(170,0)],0)
+keys(controls['Pendant'],'rotation_euler',[(1,0),(53,0),(58,-.079),(67,.048),(76,-.022),(86,0),(90,.10),(98,-.063),(107,.036),(116,-.017),(125,.005),(139,0),(302,0),(308,.047),(317,-.024),(325,.012),(340,0)],1)
+for side in ('L','R'):
+    keys(controls['Knuckle_'+side],'rotation_euler',[(1,0),(178,0),(214,-.05),(272,-.05),(294,0)],2)
 # Synchronized spatial sound effects (browser); the Blender strip mix is stereo-compatible mono.
 import json
 aud=root.parents[1]/'assets_data/investigation/expedition/impala-1967/audio'
@@ -446,7 +462,9 @@ print('SAVED Cinematic rig',len(obs),'parts',len(seq.strips),'cues',rain['Drops'
 s.timeline_markers.clear()
 quarter=lens('Rear pillar',(-2.65,2.95,1.59),(-.775,1.014,1.111),64,6)
 tray=lens('Tray',(.042,-.161,.828),(0,-.411,.50),38,6)
-for n,c,f in [('Night',hero,175),('RearQuarter',quarter,175),('Tapes',tray,201),('Stereo',radio,201),('Dashboard',dash,171),('Seat',bench,64),('Rain',detail,250),('Lever',keycam,156),('Open',handle,49)]:
+foot=lens('Footwell',(.705,-.197,.635),(.41,-.506,.397),20,8)
+charm=lens('Compass',(.222,-.125,1.102),(.005,-.523,1.108),41,6)
+for n,c,f in [('Footwell',foot,62),('Compass',charm,175),('Night',hero,175),('RearQuarter',quarter,175),('Tapes',tray,201),('Stereo',radio,201),('Dashboard',dash,171),('Seat',bench,64),('Rain',detail,250),('Lever',keycam,156),('Open',handle,49)]:
     if n not in args:continue
     s.frame_set(f)
     render(c,n,1440 if 'fine' in args else 944,16 if 'fine' in args else 5)

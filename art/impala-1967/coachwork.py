@@ -69,9 +69,15 @@ def build():
             limit=.921-(z-.957)*.095
             if abs(x)>limit:
                 v.co.x=k*(abs(x)*(1-fade)+limit*fade)
-        if abs(x)>.95 and .969<y<1.206 and .681<z<.906:
-            t=max(0,min(1,(1.206-y)/.232))
-            v.co.x-=k*t*t*(3-2*t)*.005
+        if abs(x)>.875 and .968<y<1.275 and .723<z<.971:
+            profile=[(.723,1.016),(.765,1.020),(.802,1.017),(.841,1.001),(.88,.980),(.905,.957),
+                     (.923,.936),(.94,.919),(.951,.911),(.971,.919)]
+            t=min(1,(1.275-y)/.246)*min(1,(z-.723)/.054)
+            for (a,x0),(b,x1) in zip(profile,profile[1:]):
+                if a<=z<=b:
+                    section=x0+(x1-x0)*(z-a)/(b-a)
+                    v.co.x=k*(abs(x)+(section-abs(x))*t*t*(3-2*t))
+                    break
     bm.normal_update()
     bm.to_mesh(shell.data)
     bm.free()
@@ -96,18 +102,21 @@ def build():
                 n=Vector((k*.029*x,.545,.839)).normalized()
                 normals[i]=n if f.normal.z>0 else -n
                 continue
-            if f.material_index or f.normal.x*k<-.04:continue
+            if f.material_index or (f.normal.x*k<-.04 and x<.73):continue
             blend=sat((y-.41)/.16)*sat((2.11-y)/.53)
             if z>.933 and x>.5:
                 t=sat((x-.51)/.383)
                 u=sat((y-.73)/.819)
                 b=sat((z-1.23)/.112)
-                target=Vector((k*(.16+.71*t-.09*u),.07+.355*u+.097*(1-t),.47+.58*(1-t)+.12*u))
-                target=target.lerp(Vector((.205*k,.17,.965)),b).normalized()
+                # A monotonic rise in the normal through the shoulder prevents
+                # a second, inverted strip of reflection on the scanned sail.
+                curl=sat((z-.932)/.411)
+                target=Vector((k*(.782-.31*curl)*t,(.027+.25*u+.086*(1-t)),.623+.216*curl+.31*(1-t)))
+                target=target.lerp(Vector((.242*k,.149,.958)),b).normalized()
                 amount=blend*sat((x-.50)/.118)*sat((1.37-z)/.059)
-                shoulder=Vector((k,.008,.775)).normalized()
-                target=shoulder.lerp(target,sat((z-.933)/.123)).normalized()
-            elif .755<z<.976 and x>.914:
+                shoulder=Vector((k,.008,.781)).normalized()
+                target=shoulder.lerp(target,sat((z-.933)/.116)).normalized()
+            elif .755<z<.976 and x>.86:
                 target=Vector((k,.008,.071+.71*sat((z-.766)/.128))).normalized()
                 amount=blend*sat((z-.75)/.05)
             else:continue
