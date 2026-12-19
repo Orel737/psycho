@@ -1,4 +1,41 @@
 // Local reflection lighting. Never replace the mansion's scene.environment.
+// Object-space microbeads. Coordinates remain attached to the moving glass.
+// Reflections roll over the bead normals as the eye or the mirror moves.
+function rainFilm(shader,glass){
+  const channel='varying vec3 wetLocal;\n';
+  shader.vertexShader=channel+shader.vertexShader.replace('#include <begin_vertex>',
+    '#include <begin_vertex>\nwetLocal=position;');
+  shader.fragmentShader=channel+shader.fragmentShader.replace('#include <clearcoat_normal_fragment_maps>',`
+    #include <clearcoat_normal_fragment_maps>
+    // Both glass faces and the hood may share a material with a curved edge.
+    vec3 wetAxis=abs(normalize(cross(dFdx(wetLocal),dFdy(wetLocal))));
+    vec2 pane=wetAxis.x>wetAxis.z?wetLocal.zy:wetLocal.xy;
+    vec2 wetGrid= ${glass?'pane*vec2(43.,36.)':'wetLocal.xz*49.'};
+    vec2 wetCell=floor(wetGrid);
+    vec3 seed=fract(wetCell.xyx*vec3(.1031,.1030,.0973));
+    seed+=dot(seed,seed.yzx+33.33);
+    vec3 rnd=fract((seed.xxy+seed.yzz)*seed.zyx);
+    vec2 wetUV=fract(wetGrid)-.18-.64*rnd.xy;
+    float rad=.036+.106*rnd.z*rnd.z;
+    vec2 delta=wetUV/rad;
+    float dist2=dot(delta,delta);
+    float fill=(1.-smoothstep(.46,1.,dist2))*smoothstep(.32,.53,rnd.z);
+    float amount=fill*(1.-smoothstep(1.25,3.8,length(vViewPosition)));
+    ${glass?'':'amount*=smoothstep(.61,.94,wetAxis.y);'}
+    vec3 shift=vec3(dot(delta,dFdx(wetGrid)),dot(delta,dFdy(wetGrid)),0.);
+    normal=normalize(normal+amount*shift*5.4);
+    #ifdef USE_CLEARCOAT
+      clearcoatNormal=normalize(clearcoatNormal+amount*shift*5.4);
+    #endif
+    roughnessFactor=mix(roughnessFactor,.067,amount);
+  `).replace('#include <output_fragment>',`
+    float glint=amount*pow(max(.0,1.-length(delta-vec2(-.29,.32))),3.);
+    outgoingLight+=vec3(.41,.51,.64)*glint;
+    ${glass?'diffuseColor.a+=.30*amount;':''}
+    #include <output_fragment>
+  `);
+}
+
 export function finishCar(THREE,renderer,model) {
   const studio=new THREE.Scene(), sky=new THREE.Color(.065,.092,.138);
   studio.background=sky;
@@ -60,6 +97,9 @@ export function finishCar(THREE,renderer,model) {
     m.customProgramCacheKey=()=>setup.toString()+'-67';
     m.onBeforeCompile=shader=>{
       setup(shader);
+      if(renderer.capabilities.isWebGL2 && ['Glass','01_Obsidian'].includes(m.name)){
+        rainFilm(shader,m.name==='Glass');
+      }
       shader.fragmentShader=shader.fragmentShader.replace('#include <output_fragment>',
         '#ifdef TONE_MAPPING\n'+
         'outgoingLight=mix(pow(max(outgoingLight,vec3(0.)),vec3(.69))*.82,outgoingLight,smoothstep(.16,.44,outgoingLight));\n'+

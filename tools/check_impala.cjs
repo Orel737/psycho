@@ -10,7 +10,7 @@ const read=p=>process.argv.includes('--head')&&['index.html','assets_data/invest
  const page=await browser.newPage({viewport:{width:1080,height:612}})
  const errors=[],loads=new Map()
  page.on('pageerror',e=>{console.log('ERROR',e.stack);errors.push(e.message)})
- page.on('console',m=>{if(!m.text().includes('net::ERR_FAILED')&&(m.type()==='error'||m.text().includes('Impala')))console.log(m.text().slice(0,240))})
+ page.on('console',m=>{if(/Shader Error|VALIDATE_STATUS|Impala material lighting/.test(m.text()))errors.push(m.text().slice(0,1400));if(!m.text().includes('net::ERR_FAILED')&&(m.type()==='error'||m.text().includes('Impala')))console.log(m.text().slice(0,240))})
  await page.route('**/*',async r=>{
  const url=r.request().url(),u=new URL(url),p=decodeURIComponent(u.pathname)
  if(url.startsWith(base)){
@@ -65,7 +65,7 @@ const read=p=>process.argv.includes('--head')&&['index.html','assets_data/invest
  await key('KeyE');const inside=await tick(1.6);console.log('inside',inside);assert(inside[1]);assert.equal(inside[5],0)
  await key('KeyI');await key('KeyR');await key('KeyT');await key('KeyG')
  await page.keyboard.down('KeyA');await tick(2);await page.keyboard.up('KeyA')
- await tick(.55);await shoot('Cabin')
+ await tick(.55);await shoot('Cabin');assert.equal(errors.length,0,errors.join(' '))
  const values=await page.evaluate(()=>['Steering','Engine','Tape1','Radio','Shifter','Headlights'].map(n=>debug.impala.value(n)))
  console.log('controls',values);assert(values.slice(0,4).every(x=>x>.75)&&Math.abs(values[4]-.2)<.001&&values[5]>.75)
  const get=n=>page.evaluate(n=>debug.impala.value(n),n)

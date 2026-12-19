@@ -77,8 +77,8 @@ function createImpala(api) {
     const pending=token=new AbortController();
     try{
       const [file,logic,sound,glass,look]=await Promise.all([
-        new THREE.GLTFLoader().loadAsync(url+'Cinematic.glb?v=67g'),
-        import('./rig.js?v=67g'),import('./audio/controller.js?v=67g'),import('./mirrors.js?v=67g'),import('./finish.js?v=67g')
+        new THREE.GLTFLoader().loadAsync(url+'Cinematic.glb?v=67h'),
+        import('./rig.js?v=67h'),import('./audio/controller.js?v=67h'),import('./mirrors.js?v=67h'),import('./finish.js?v=67h')
       ]);
       if(token!==pending)return;
       const model=group=file.scene;model.name='bodywork';model.rotation.y=-Math.PI/2;
