@@ -26,7 +26,7 @@ export function buildRoute(T,scene){
   }
   const paint=basic(0x999786),ochre=basic(0xd4a950),steel=basic(0x38454f),post=basic(0x8897a2);
   const red=basic(0xff4627),cold=basic(0xe6ded0),timber=basic(0x171a19);
-  const bulb=basic(0xffe8ae),guard=new T.MeshPhongMaterial({color:0x475562,emissive:0x080d10,specular:0x687780,shininess:38});
+  const bulb=basic(0xffe8ae),guard=new T.MeshPhongMaterial({color:0x17212c,emissive:0x05080a,specular:0x141f2b,shininess:38});
   const glowMap=texture(128,128,c=>{
     const grd=c.createRadialGradient(64,64,0,64,64,64);
     for(const [k,f] of [[0,'#ffffffff'],[.065,'#fff5d9cc'],[.24,'#ffd39545'],[1,'#ffb75900']])grd.addColorStop(k,f);
@@ -43,7 +43,7 @@ export function buildRoute(T,scene){
       if(k<0||j%4<2)batch(ochre,x+.102*k,y+.006,d,.09,.007,2.04,theta);
       if(k<0||d>227){
         batch(guard,x+k*4.54,.69,d,.063,.205,2.07,theta);
-        for(const y of [.62,.76])batch(guard,x+k*4.5,y,d,.046,.074,2.07,theta,k*.37);
+        for(const y of [.62,.76])batch(guard,x+k*4.5,y,d,.046,.074,2.07,theta);
         batch(steel,x+k*4.54,.32,d,.12,.92,.135);
         batch(guard,x+k*4.54,.798,d,.085,.018,2.07,theta);
         if(j%3===0)batch(k>0?red:cold,x+k*4.48,.70,d,.104,.085,.106);
