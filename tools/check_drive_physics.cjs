@@ -1,7 +1,12 @@
 // Run with Node 22.12+ using node tools/check_drive_physics.cjs
 'use strict'
 const assert = require('node:assert/strict')
-const { vehicle, route, START, FORK, STOP } = require('../assets_data/investigation/expedition/impala-1967/handling.js')
+const { vehicle, route, START, FORK, STOP, pits, roadHeight } = require('../assets_data/investigation/expedition/impala-1967/handling.js')
+for(const [d,x,w,l,depth] of pits){
+  if(depth>=0)continue
+  const level=d>FORK?-.009:-.027
+  assert(roadHeight(d,route(d)+x)<level,'puddle must cover the floor at '+d)
+}
 const [P, R, N, D] = [0, 1, 2, 3]
 
 function controls(fps) {

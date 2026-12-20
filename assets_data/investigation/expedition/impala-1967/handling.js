@@ -17,13 +17,25 @@ export function route(d){
 export const tangent=d=>atan((route(d+.25)-route(d-.25))*2);
 export const width=d=>2.45+1.52*blend(d,173,211);
 export const pits=[
+  [443,.87,.64,.91,-.043],[419,-.71,.77,1.17,-.054],
+  [385,1.22,.59,.77,-.038],[357,-.92,.62,1.06,-.049],
+  [328,.44,.94,1.12,-.052],[289,-1.25,.49,.67,-.039],
+  [263,.9,.56,.9,-.044],[239,-.39,.89,1.08,-.051],
   [178, .96,.53,.69,-.087],[155,-.65,.48,.65,-.079],
   [148,.38,.52,.76,.053],[126,.89,.53,.91,-.091],
   [109,-.98,.43,.67,-.065],[92,-.84,1.11,.93,.062],
   [80,.81,.49,.86,-.083],[72,.47,.55,.72,-.055],
   [58,-.96,.44,.74,-.067],[41,.9,.69,.88,.059],[31,-.41,.7,.85,-.064]
 ];
-// Transverse crown, washboard, rutting and a finite elliptical height field.
+// A shared chipped lip and sunken bowl for the tyres and the render mesh.
+export function pitRadius(p,d,u){
+  const a=(d-p[0])/p[3],b=(u-p[1])/p[2];
+  return hypot(a,b)*(1+.105*sin(6*b+4*a+p[0])+.073*cos(9*a-3*b)+.053*sin(16*b-13*a));
+}
+export function pitOffset(p,d,u){
+  const r=pitRadius(p,d,u);
+  return p[4]*(1-blend(r,.19,1))+(p[4]<0?.006*exp(-((r-.95)**2)/.015):0);
+}
 export function surface(d,u){
   if(d<16)return 0;
   const paved=blend(d,188,FORK), fade=blend(d,16,32);
@@ -31,13 +43,10 @@ export function surface(d,u){
   if(paved<1){
     let rough=.012*sin(1.68*d+u)+.008*cos(3.1*d-2.8*u)+.006*sin(6*d+3*u);
     rough-=.027*exp(-((Math.abs(u)-.877)**2)/.087);
-    for(const [s,x,w,l,depth] of pits){
-      if(Math.abs(d-s)>l)continue;
-      const v=((d-s)/l)**2+((u-x)/w)**2;
-      if(v<1)rough+=depth*(1-v)**2;
-    }
     h+=rough*(1-paved);
   }
+  for(const p of pits)if(Math.abs(d-p[0])<p[3]*1.5&&Math.abs(u-p[1])<p[2]*1.5)
+    h+=pitOffset(p,d,u);
   return h*fade;
 }
 export function roadHeight(d,x){

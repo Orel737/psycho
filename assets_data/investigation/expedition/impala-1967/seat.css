@@ -69,5 +69,12 @@
  .drive-keys{top:calc(4vh + 43px);bottom:auto}
  #drive-hud button{padding:8px}
  .route-guide{gap:5px;padding:8px;max-width:62vw}
+ #drive-hud .drive-keys{right:3vw;flex-wrap:wrap}
+ #drive-hud .drive-keys button{font-size:clamp(9px,2.6vw,12px);padding:9px 5px}
+}
+@media(pointer:fine) and (min-width:751px) and (max-width:960px){
+ #drive-hud .drive-keys{left:57%}
+ #drive-hud .drive-keys button{padding:9px 6px;font-size:11px}
+ #drive-hud .route-guide{max-width:30vw;padding:9px;gap:7px;font-size:11px}
 }
 #impala-controls.stereo .deck-key:nth-last-child(3){border-bottom-color:#e2c28e}

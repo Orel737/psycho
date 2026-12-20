@@ -53,7 +53,7 @@ function createImpala(api) {
     '<div class="instrument"><span class="gear">D</span><b class="speed">0</b> км/ч</div>'+
     '<div class="drive-keys"><button data-drive="assist" aria-pressed="true">H · Помощь рулю</button>'+
     '<button data-drive="Shifter">G · Режим</button><button data-drive="Headlights">F · Свет</button>'+
-    '<button data-drive="Radio">R · FM</button></div>'+
+    '<button data-drive="Radio">R · FM</button><button data-drive="Camera" aria-pressed="false">B · Камера</button></div>'+
     '<div class="drive-hint">W · Газ　 S · Тормоз　 A D · Руль　 C · Задний ход</div>'+
     '<button class="drive-skip" data-drive="skip">К палатке　↵</button>'+
     '<div class="drive-touch"><button data-drive="Left">◀</button><button data-drive="Right">▶</button>'+
@@ -69,6 +69,7 @@ function createImpala(api) {
   function driveAction(key){
     if(key==='skip'){endDrive();return;}
     if(!trip||trip.cut>=0)return;
+    if(key==='Camera'){dash.querySelector('[data-drive=Camera]').setAttribute('aria-pressed',String(trip.toggleCamera()));return;}
     if(key==='assist'){trip.toggleAssist();return;}
     if(key==='Shifter'||key==='Reverse'||key==='PrevRange'){
       if(Math.abs(trip.state.speed)>.4){toast('Сначала остановитесь');return;}
@@ -127,8 +128,8 @@ function createImpala(api) {
     const axis=manual||Number(!!(keys.KeyA||keys.ArrowLeft))-Number(!!(keys.KeyD||keys.ArrowRight))-joy.x;
     const done=trip.frame(dt,gas,brake,axis,gear,engine);
     finishMaterials?.update?.(dt,Math.abs(trip.state.speed));
-    grip?.update(dt,trip.cut<0,rig.get('Steering'));
-    mirrors.update(dt,trip.cut<0);
+    grip?.update(dt,trip.showHands??(trip.cut<0),rig.get('Steering'));
+    mirrors.update(dt,trip.inCabin??(trip.cut<0));
     audio.updateSpatialFrame(dt,performance.now());
     if(done)endDrive();
     return true;
@@ -168,9 +169,10 @@ function createImpala(api) {
     if(travelling){
       document.body.classList.add('impala-driving','impala-loading');
       dash.hidden=false;dash.classList.remove('moving');assist.setAttribute('aria-pressed','true');
+      dash.querySelector('[data-drive=Camera]').setAttribute('aria-pressed','false');
       dash.querySelector('.route-cue').textContent='Загрузка дороги…';
       dash.querySelector('.distance').textContent='';
-      import('./drive.js?v=ride2').then(m=>{if(token===pending)makeTrip=m.drive;})
+      import('./drive.js?v=ride3').then(m=>{if(token===pending)makeTrip=m.drive;})
         .catch(e=>{console.warn('Impala route',e);if(token===pending){closeRoad();toast('Дорога не загрузилась · старт на базе');}});
     }
     try{
@@ -199,7 +201,7 @@ function createImpala(api) {
       }
       rig=logic.createImpalaRig(THREE,model,{audio:bus});
       mirrors=glass.createMirrors(THREE,api,model,rig);
-      import('./grip.js?v=ride1').then(m=>m.createGrip(THREE,model)).then(g=>{
+      import('./grip.js?v=ride3').then(m=>m.createGrip(THREE,model)).then(g=>{
         if(token!==pending){g.dispose();return;}
         grip=g;grip.update(0,!!seat||!!trip,0);
       }).catch(e=>console.warn('Driver grip',e));
@@ -324,7 +326,7 @@ function createImpala(api) {
   },{passive:false});
   function keydown(e){
     if(travelling){
-      if(!e.repeat)driveAction(({Enter:'skip',KeyH:'assist',KeyC:'Reverse',
+      if(!e.repeat)driveAction(({Enter:'skip',KeyH:'assist',KeyC:'Reverse',KeyB:'Camera',
         KeyG:e.shiftKey?'PrevRange':'Shifter',KeyF:'Headlights',KeyR:'Radio',KeyI:'Engine',
         KeyV:'Glass_FL',KeyL:'Dome',KeyT:'Cassette'})[e.code]);
       return true;

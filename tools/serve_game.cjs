@@ -4,6 +4,13 @@ const path = require('node:path');
 const http = require('node:http');
 const root = path.resolve(__dirname, '..');
 const port = Number(process.argv[2] || 8321);
+const home = 'http://127.0.0.1:'+port+'/';
+function openGame(){
+  if(process.platform==='win32' && process.argv.includes('--open')){
+    require('node:child_process').execFile('rundll32.exe',['url.dll,FileProtocolHandler',home],{windowsHide:true},
+      err=>{if(err)console.warn('Open '+home+' in your browser.')});
+  }
+}
 const types = {
   html:'text/html; charset=utf-8', css:'text/css', js:'text/javascript', json:'application/json',
   png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', webp:'image/webp', svg:'image/svg+xml',
@@ -31,4 +38,17 @@ http.createServer((req,res)=>{
     stream.on('error',()=>res.destroy()).pipe(res);
     res.on('close',()=>stream.destroy());
   });
-}).listen(port,'127.0.0.1',()=>console.log('http://127.0.0.1:'+port+'/'));
+}).on('error',async err=>{
+  if(err.code==='EADDRINUSE' && process.argv.includes('--open')){
+    try{
+      const reply=await fetch(home+'assets_data/investigation/expedition/impala-1967/seat.js',
+        {signal:AbortSignal.timeout(2500),redirect:'error'});
+      if(reply.ok && (await reply.text()).includes('function createImpala('))return openGame();
+    }catch{}
+  }
+  console.error('Cannot start local game',err.message);
+  process.exitCode=1;
+}).listen(port,'127.0.0.1',()=>{
+  console.log('Game running at '+home+'  |  Keep this window open. Press Ctrl+C to stop.');
+  openGame();
+});

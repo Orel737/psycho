@@ -2,6 +2,10 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
+<script>
+  // Browser module imports and GLB requests need an HTTP origin.
+  if (location.protocol === 'file:') location.replace('tools/play-local.html' + location.search + location.hash);
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Призрак — Сверхъестественный триллер</title>
 <link rel="preload" href="assets_data/menu/room.webp" as="image">
@@ -781,8 +785,8 @@
   </div>
 </div>
 
-<link rel="stylesheet" href="assets_data/investigation/expedition/impala-1967/seat.css?v=drive2">
-<script src="assets_data/investigation/expedition/impala-1967/seat.js?v=drive2"></script>
+<link rel="stylesheet" href="assets_data/investigation/expedition/impala-1967/seat.css?v=drive3">
+<script src="assets_data/investigation/expedition/impala-1967/seat.js?v=drive3"></script>
 <script src="assets_data/investigation/expedition.js"></script>
 <script src="assets_data/investigation/field.js?v=drive1"></script>
 <script src="assets_data/investigation/hud.js"></script>
@@ -14374,7 +14378,9 @@
       comp.uniforms.uFocusDepth.value = this.focusDepth;
       comp.uniforms.uAperture.value = useSSR ? (field.active ? .17 : 0.68) : 0.0;
       comp.uniforms.uEnableSSR.value = useSSR ? 1.0 : 0.0;
-      comp.uniforms.uEnableDoF.value = useSSR ? 1.0 : 0.0;
+      // Reprojection treats the dashboard as stationary scenery. Keep both
+      // cabin and road in focus during the drive without losing SSR or bloom.
+      comp.uniforms.uEnableDoF.value = useSSR && !impala.travelling ? 1.0 : 0.0;
       comp.uniforms.uDanger.value = Math.max(this.dangerLevel, local.screamerPulse || 0);
       comp.uniforms.uTime.value = timeSec;
       this.runPass(comp, null);

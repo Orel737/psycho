@@ -1,5 +1,5 @@
-import {vehicle,limit,blend,FORK,STOP} from './handling.js?v=ride2';
-import {buildRoute} from './road.js?v=ride2';
+import {vehicle,limit,blend,FORK,STOP} from './handling.js?v=ride3';
+import {buildRoute} from './road.js?v=ride3';
 import {shots} from './arrival.js?v=ride1';
 
 function tires(audio){
@@ -73,13 +73,65 @@ function foldVisors(T,body){
   return ()=>{for(const [mesh,original] of changed){mesh.geometry.dispose();mesh.geometry=original;}};
 }
 
-// In the exterior shot the investigator's full body replaces the isolated
-// first-person hands. Use the same avatar the mansion mirrors already load.
+// One avatar, three views. Both interior cameras use the articulated wheel
+// grip. Trim the overlapping sleeves in bind space, before the pose changes.
+// The original geometry is also used by the mansion mirrors, so never edit it.
+function driverViews(h){
+  const parts=[];
+  h.avatar.traverse(mesh=>{
+    if(!mesh.isSkinnedMesh||!mesh.visible)return;
+    const original=mesh.geometry,p=original.attributes.position;
+    const indices=original.index?.array, count=indices?.length??p.count;
+    const lap=[],body=[],coat=mesh.name==='Hero_WandererCoat';
+    const sleeve=i=>{
+      const bone=original.attributes.skinIndex.getX(i);
+      return bone>=2&&bone<=5;
+    };
+    for(let i=0;i<count;i+=3){
+      const a=indices?indices[i]:i,b=indices?indices[i+1]:i+1,c=indices?indices[i+2]:i+2;
+      const x=Math.abs(p.getX(a)+p.getX(b)+p.getX(c))/3;
+      const y=(p.getY(a)+p.getY(b)+p.getY(c))/3;
+      // CC4 is in metres. The two procedural rigs have different bind
+      // scales, and the woman's arms hang beside her hips in the source.
+      const arm=h.female?sleeve(a)||sleeve(b)||sleeve(c)||y>.04&&y<.72&&x>(y<.39?.151:.172):
+        h.isCC4?y>1.04&&x>.196:y>.234&&x>.11;
+      // The long coat tails are skinned to the legs for walking. Tuck them
+      // out of sight under the occupant instead of bending through the dash.
+      if(arm||coat&&y<1.05)continue;
+      body.push(a,b,c);
+      if(!coat&&y<(h.female?.22:h.isCC4?1.09:.12))lap.push(a,b,c);
+    }
+    const subset=list=>!list.length?null:list.length===count?original:original.clone().setIndex(list);
+    parts.push({mesh,original,lap:subset(lap),body:subset(body)});
+  });
+  let current;
+  function show(view){
+    if(view===current)return;
+    for(const part of parts){
+      part.mesh.visible=!!part[view];
+      part.mesh.geometry=part[view]||part.original;
+    }
+    current=view;
+  }
+  return {show,dispose(){
+    show('original');
+    for(const {lap,body,original} of parts){
+      if(lap&&lap!==original)lap.dispose();
+      if(body&&body!==original)body.dispose();
+    }
+  }};
+}
+
 function seatDriver(T,api,rig){
   const h=api.mirrors?.hunter;
-  if(!h||!api.driverPose)return null;
+  if(!h?.avatar.parent||!api.driverPose)return null;
   const {avatar,bones,neck}=h,held=api.mirrors.held;
-  const heldVisible=held?.visible;
+  const heldVisible=held?.visible,views=driverViews(h);
+  const scale=avatar.scale.clone();
+  // Fit the adult rigs to the 50 cm high bench without pushing the crown
+  // through the roof. The source meshes have different neck pivots.
+  avatar.scale.multiplyScalar(h.isCC4?.875:.84);
+  const hip=h.isCC4?-1.56:-1.71;
   const up=new T.Vector3(0,1,0),anchor=new T.Vector3(),pivot=new T.Vector3();
   const wrist=[avatar.getObjectByName('CC_Base_R_Hand'),avatar.getObjectByName('CC_Base_L_Hand')];
   const a=new T.Vector3(),b=a.clone(),c=a.clone(),hand=a.clone(),pole=a.clone(),line=a.clone();
@@ -92,13 +144,15 @@ function seatDriver(T,api,rig){
   if(held)held.visible=false;
   avatar.visible=true;
   return {
-    frame(car,s,t){
-      api.driverPose(h,{squat:.1,stride:0,swing:0,pitch:-.053,headYaw:.17*blend(t,.55,.93),
-        held:false,hipRX:-1.44,hipLX:-1.44,hipZ:.045,kneeR:1.08,kneeL:1.16});
+    frame(car,s,t,dash){
+      views.show(t>=0?'original':dash?'body':'lap');
+      api.driverPose(h,{squat:.1,stride:0,swing:0,pitch:-.053,headYaw:t<0?s.steer*.23:.17*blend(t,.55,.93),
+        held:false,hipRX:hip,hipLX:hip+.02,hipZ:-.13,kneeR:1.06-.08*s.gas,kneeL:1.11});
       avatar.rotation.y=Math.PI+s.yaw;
       // CC4 names the head pivot itself; the other rigs use the base of the neck.
-      anchor.set(-.409,(h.isCC4?1.07:1.01)+s.lift,.103).applyAxisAngle(up,s.yaw).add(car.position);
+      anchor.set(-.409,(h.isCC4?1.093:1.045)+s.lift,.085).applyAxisAngle(up,s.yaw).add(car.position);
       avatar.position.add(anchor.sub(neck.getWorldPosition(pivot)));
+      if(t<0)return;
       for(let i=0;i<2;i++){
         const side=i?-1:1,upper=bones[2+2*i],lower=bones[3+2*i];
         upper.getWorldPosition(a);lower.getWorldPosition(b);
@@ -118,7 +172,7 @@ function seatDriver(T,api,rig){
         align(lower,c.sub(b),hand.sub(b));
       }
     },
-    dispose(){avatar.visible=false;if(held)held.visible=heldVisible;}
+    dispose(){views.dispose();avatar.scale.copy(scale);avatar.visible=false;if(held)held.visible=heldVisible;}
   };
 }
 
@@ -133,7 +187,7 @@ export function drive(T,api,car,model,rig,hud){
   const speedOut=hud.querySelector('.speed'),cue=hud.querySelector('.route-cue'),distance=hud.querySelector('.distance');
   const assist=hud.querySelector('[data-drive="assist"]');
   let cut=-1,elapsed=0,previousYaw=0,previousPitch=0,look=0,tilt=0,previousD=s.d;
-  let approachX,approachYaw,closing=0,driver=null;
+  let approachX,approachYaw,closing=0,driver=null,dash=false;
   camera.near=.032;camera.far=116;
   camera.updateProjectionMatrix();
   rig.set('Engine',1);rig.set('Headlights',1);rig.set('Seat',1);
@@ -171,16 +225,24 @@ export function drive(T,api,car,model,rig,hud){
     car.position.set(s.x,park.y,park.z+s.d);car.rotation.y=parkRot+s.yaw;
     rig.set('Steering',s.steer);rig.set('Throttle',gas);rig.set('Brake',brake);
     rig.update(dt);rig.roadFeedback(s.roll,s.pitch,s.speed,s.shock);wheels.animate(s);noise?.update(s);
+    driver??=seatDriver(T,api,rig);
+    driver?.frame(car,s,cut,dash);
     if(cut<0){
       look=limit(look+(l.yaw-previousYaw),-1.42,1.42);
-      tilt=limit(tilt+(l.pitch-previousPitch),-.85,.64);
+      tilt=limit(tilt+(l.pitch-previousPitch),-.58,.64);
       if(Math.abs(l.yaw-previousYaw)<.00001)look*=Math.exp(-dt*1.24);
       if(Math.abs(l.pitch-previousPitch)<.00001)tilt*=Math.exp(-dt*1.6);
       const sway=reduced?.2:1;
-      p.set(-.409,1.127+s.lift*sway,.045).applyAxisAngle(up,s.yaw).add(car.position);
-      camera.position.copy(p);
-      camera.rotation.set(-.17+tilt+s.pitch*sway,s.yaw+look,s.roll*sway,'YXZ');
-      camera.fov=74+Math.abs(s.speed)*.10;
+      if(dash){
+        camera.position.set(.26,1.06+s.lift,-.526).applyAxisAngle(up,s.yaw).add(car.position);
+        aim.set(-.402,.974+s.lift,.078).applyAxisAngle(up,s.yaw).add(car.position);
+        camera.lookAt(aim);
+        camera.fov=54+limit((1.2-camera.aspect)*30,0,22);
+      }else{
+        camera.position.set(-.409,1.122+s.lift*sway,.071).applyAxisAngle(up,s.yaw).add(car.position);
+        camera.rotation.set(-.205+tilt+s.pitch*sway,s.yaw+look,s.roll*sway,'YXZ');
+        camera.fov=74;
+      }
       speedOut.textContent=String(Math.round(Math.abs(s.speed)*3.6));
       hud.classList.toggle('moving',Math.abs(s.speed)>4);
       distance.textContent=Math.ceil(s.d)+' м';
@@ -193,8 +255,6 @@ export function drive(T,api,car,model,rig,hud){
       else if(s.d>=FORK)hud.classList.remove('dirt');
       previousD=s.d;
     }else{
-      driver??=seatDriver(T,api,rig);
-      driver?.frame(car,s,cut);
       // Sample the camera track exported from the Blender arrival take.
       const t=(reduced?.97:cut)*(shots.length-1),i=Math.min(shots.length-2,Math.floor(t)),a=shots[i],b=shots[i+1];
       camera.position.fromArray(a.eye).lerp(p.fromArray(b.eye),t-i).add(car.position);
@@ -208,7 +268,14 @@ export function drive(T,api,car,model,rig,hud){
     road.update(dt,s.d,camera,s.speed);
     return cut>=1;
   }
-  return {frame,state:s,get cut(){return cut;},toggleAssist(){
+  return {frame,state:s,get cut(){return cut;},
+  get showHands(){return cut<0;},
+  get inCabin(){return cut<0&&!dash;},
+  toggleCamera(){
+    if(cut<0&&driver){dash=!dash;look=tilt=0;}
+    return dash;
+  },
+  toggleAssist(){
     s.assist=!s.assist;assist.setAttribute('aria-pressed',String(s.assist));
   },dispose(){
     driver?.dispose();restoreVisors();wheels.dispose();road.dispose();noise?.dispose();

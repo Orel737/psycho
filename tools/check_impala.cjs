@@ -21,7 +21,7 @@ const read=p=>process.argv.includes('--head')&&['index.html','assets_data/invest
     const html=raw.replace('  setupTitleMenu();','  setupTitleMenu();window.debug={services,local,match,camera,impala,scene,checkLookInteract,mainLoop,triggerInteract,field,canStandAt,keys};').replaceAll('requestAnimationFrame(mainLoop);','')
     return r.fulfill({contentType:'text/html',body:html})
    }
-   if(pub && (file.includes('impala-1967/')||file.endsWith('expedition.js')))return r.continue()
+   if(pub)return r.continue()
    if(file==='assets_data/investigation/expedition.js')return r.fulfill({contentType:'application/javascript',body:read(file)})
    if(P.resolve(file).startsWith(process.cwd()+P.sep)&&fs.existsSync(file))return r.fulfill({path:P.resolve(file)})
    console.log('missing',file);return r.fulfill({status:404,body:'missing'})
@@ -37,12 +37,12 @@ const read=p=>process.argv.includes('--head')&&['index.html','assets_data/invest
  const shoot=name=>page.screenshot({path:dir+'/'+name+'.png'})
  await shoot('Menu')
  if(process.argv.includes('--drive'))await page.evaluate(()=>{window.driveTest=true})
- await page.evaluate(()=>{
- document.getElementById('graphics-select').value='fast';document.getElementById('graphics-select').onchange({target:{value:'fast'}})
+ await page.evaluate(quality=>{
+ document.getElementById('graphics-select').value=quality;document.getElementById('graphics-select').onchange({target:{value:quality}})
  document.querySelector('[data-ride=car]').click()
  document.getElementById('btn-solo').click()
  document.getElementById(window.driveTest?'case-drive':'case-accept').click()
- })
+ },process.argv.includes('--ultra')?'ultra':'fast')
  if(process.argv.includes('--drive')){
   await page.waitForFunction(()=>debug.impala.travelling&&debug.impala.ready,null,{timeout:90000})
   const frame=async(n=1)=>page.evaluate(n=>{
@@ -54,9 +54,18 @@ const read=p=>process.argv.includes('--head')&&['index.html','assets_data/invest
   await page.waitForTimeout(800)
   console.log('start',await frame())
   await page.waitForFunction(()=>debug.scene.getObjectByName('Driver | hands'),null,{timeout:30000})
+  await page.waitForFunction(()=>['Highway','Forest track','Verge'].every(name=>{
+    const mat=debug.scene.getObjectByName(name)?.material
+    return [mat?.map,mat?.normalMap,mat?.roughnessMap].every(t=>t?.image?.naturalWidth>=1024)
+  }),null,{timeout:30000})
   await page.keyboard.down('KeyW')
   console.log('highway',await frame(114))
   await shoot('Highway')
+  await page.keyboard.press('KeyB');await frame()
+  assert(await page.evaluate(()=>!debug.impala.journey.inCabin))
+  await shoot('Dashboard')
+  await page.keyboard.press('KeyB');await frame()
+  assert(await page.evaluate(()=>debug.impala.journey.inCabin))
   await page.keyboard.down('KeyD');assert((await frame(6))[4]<0)
   await page.keyboard.up('KeyD')
   const prev=await frame(7)
@@ -80,6 +89,7 @@ const read=p=>process.argv.includes('--head')&&['index.html','assets_data/invest
   await page.keyboard.press('KeyX')
   await page.evaluate(()=>{for(let k=0;k<32;k++)debug.impala.update(.05,debug.keys,{x:0,y:0})})
   const end=await frame()
+  assert(await page.evaluate(()=>!debug.scene.getObjectByName('Road to the manor')))
   console.log('on foot',end);assert(!end[5]&&Math.abs(end[6]-3.62)<.02)
   assert(await page.evaluate(()=>debug.canStandAt(debug.local.x,debug.local.z,0)))
   assert(!errors.length,errors.join(' '));console.log('PASSED drive');return

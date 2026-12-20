@@ -23,8 +23,8 @@ export async function createGrip(THREE,model) {
   // Measured grip centres in the skinned hand, plus independent wrist roll,
   // pitch, splay and finger flexion for the asymmetric source meshes.
   const settings={
-    R:[.0898,-.0513,-.297,-.014,.203,[.494,.561,.711,.861],[-.148,-.499,-.684,.360]],
-    L:[.087,-.049,-.173,-.042,.184,[.55,.627,.842,1.12],[-.215,-.24,-.28,.288]]
+    R:[.0898,-.0513,-.297,-.014,.203,[.494,.561,.695,.75],[-.148,-.499,-.684,.360]],
+    L:[.087,-.049,-.173,-.042,.184,[.55,.627,.807,1.01],[-.215,-.24,-.28,.288]]
   };
   const digits=['index','middle','ring','pinky'];
   const flex=[[1,1.18,.61],[.78,.92,.47],[.53,.65,.34],[.31,.40,.23]];
@@ -56,7 +56,7 @@ export async function createGrip(THREE,model) {
     const fingers=digits.map(name=>[1,2,3].map(i=>bone(name+i)));
     const thumb1=bone('thumb1'),thumb2=bone('thumb2');
     const palm=Q(),target=Q(),lower=Q(),alignment=Q(),direction=V(),forward=V();
-    const hand=V(),elbow=V(),shoulder=V();
+    const hand=V(),elbow=V(),shoulder=V(),reach=V();
     const foreLength=wrist.position.y*baseScale,upperLength=fore.position.y*baseScale;
     // Transport the wrist's twist up the sleeve, keeping both elbows low
     // and outside the wheel instead of rotating the arms around the column.
@@ -66,18 +66,27 @@ export async function createGrip(THREE,model) {
       return out.copy(alignment.setFromUnitVectors(forward,direction)).multiply(target);
     }
     sides.push((angle,release)=>{
-      palm.setFromAxisAngle(up,angle+s*.263).multiply(grip);
+      palm.setFromAxisAngle(up,angle+s*.345).multiply(grip);
       target.copy(palm).multiply(tilt);
-      hand.set(0,0,.190+.003*release).sub(anchor).applyQuaternion(palm);
-      elbow.set(s*.263,.38,.185).sub(hand).setLength(foreLength).add(hand);
-      shoulder.set(s*.199,.494,.20).sub(elbow).setLength(upperLength).add(elbow);
+      hand.set(0,0,.190).sub(anchor).applyQuaternion(palm);
+      // Solve a two-link arm from the seated shoulder to the wrist. The elbow
+      // bends down and out. At full reach allow the shoulder to follow through.
+      shoulder.set(s*.149,.443,.006);
+      reach.subVectors(hand,shoulder);
+      const d=Math.min(reach.length(),upperLength+foreLength-.003);
+      reach.normalize();
+      shoulder.copy(hand).addScaledVector(reach,-d);
+      const along=(upperLength**2-foreLength**2+d*d)/(2*d);
+      elbow.set(s*.46,0,1);
+      elbow.addScaledVector(reach,-elbow.dot(reach)).setLength(Math.sqrt(Math.max(0,upperLength**2-along**2)));
+      elbow.add(shoulder).addScaledVector(reach,along);
       root.position.copy(shoulder);
       aim(upper.quaternion,shoulder,elbow);
       aim(lower,elbow,hand);
       fore.quaternion.copy(upper.quaternion).invert().multiply(lower);
       wrist.quaternion.copy(lower).invert().multiply(target);
       for(let d=0;d<4;d++)for(let j=0;j<3;j++){
-        const f=curl[d]*flex[d][j]*(1-.135*release);
+        const f=curl[d]*flex[d][j]*(1-.065*release);
         fingers[d][j].rotation.set(-f,0,j===0?s*splay[d]:0);
       }
       thumb1.rotation.set(thumb[0],s*thumb[2],s*thumb[3]);

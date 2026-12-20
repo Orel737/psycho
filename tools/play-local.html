@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Призрак · Локальный запуск</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;background:linear-gradient(90deg,#060a0ff7,#080d1490),url(../assets_data/menu/room.webp) center/cover #0b1016;color:#edf0ed;font:17px/1.55 system-ui}
+main{width:min(540px,90vw);padding:30px}h1{font-size:clamp(26px,5vw,39px);line-height:1.13;font-weight:500}
+small{letter-spacing:.22em;color:#d7b980}p{color:#bdc7ce}b{color:white}a{display:inline-block;background:#e1eae9;color:#101821;padding:12px 20px;text-decoration:none;border-radius:3px}
+</style>
+<main>
+<small>ПРИЗРАК  /  ЛОКАЛЬНАЯ ИГРА</small>
+<h1 id="status">Проверяем подключение…</h1>
+<p>В папке с игрой дважды нажми <b>Играть.cmd</b>. Оставь окно сервера открытым на время игры.</p>
+<p>При прямом запуске файла браузер ограничивает загрузку моделей и дороги. Локальный сервер запускает их с этого компьютера.</p>
+<a id="play" href="http://127.0.0.1:8321/">Открыть игру</a>
+</main>
+<script>
+const play=document.getElementById('play');
+play.href+=location.search+location.hash;
+const probe=new Image();
+probe.onload=()=>location.replace(play.href);
+probe.onerror=()=>document.getElementById('status').textContent='Запусти игру через «Играть.cmd»';
+probe.src='http://127.0.0.1:8321/assets_data/menu/room.webp?local='+Date.now();
+</script>
+</html>
