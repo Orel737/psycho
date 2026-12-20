@@ -31,4 +31,37 @@
 }
 #impala-controls.stereo .deck-key:nth-last-child(5){border-bottom-color:#ce6035}
 #impala-controls.stereo .deck-key:nth-last-child(4){border-bottom-color:#5795aa}
+#case-drive{margin-right:12px}
+.impala-driving #hud,.impala-driving #touch-controls .touch-actions,.impala-driving #joy-zone,.impala-driving #lock-hint{display:none!important}
+#drive-hud{position:fixed;inset:0;pointer-events:none;z-index:37;color:#edf3ef;font:13px system-ui;letter-spacing:.025em;text-shadow:0 2px 4px #000}
+#drive-hud[hidden]{display:none}
+#drive-hud button{pointer-events:auto;color:#c7d2d4;font:inherit;touch-action:none;background:#0e171ec9;border:1px solid #728a9045;padding:9px 13px;border-radius:4px}
+#drive-hud button:active,#drive-hud button[aria-pressed=true]{border-color:#c7ac77;color:#f8deb1}
+#drive-hud .drive-skip{position:absolute;right:3vw;top:4vh}
+.route-guide{position:absolute;top:4vh;left:3vw;border-left:2px solid #dcb474;display:flex;align-items:center;gap:20px;background:linear-gradient(90deg,#040b11da,#05090d70);padding:11px 15px}
+.route-guide b{font-weight:550}.route-guide span{font-variant-numeric:tabular-nums;color:#f6d69e}
+#drive-hud .instrument{position:absolute;right:3vw;bottom:4vh;font-size:14px;display:flex;gap:11px;align-items:baseline;font-variant-numeric:tabular-nums}
+#drive-hud .gear{color:#ffd094;font-size:22px}
+#drive-hud .speed{font-size:43px;line-height:1;font-weight:400}
+.drive-keys{display:flex;position:absolute;bottom:4vh;left:3vw;gap:4px}
+.drive-hint{position:absolute;bottom:calc(4vh + 50px);left:3vw;color:#d8e0df}
+.drive-touch{display:none}
+.impala-loading #drive-hud{background:radial-gradient(at 50% 100%,#243542,#05090e 80%)}
+.impala-loading .route-guide{left:50%;top:50%;transform:translate(-50%,-50%);width:max-content}
+.impala-loading #drive-hud :is(.drive-keys,.instrument,.drive-touch,.drive-hint),
+.impala-shot #drive-hud :is(.drive-keys,.route-guide,.instrument,.drive-touch,.drive-hint){display:none}
+.impala-shot #drive-hud{box-shadow:inset 0 8vh #040507,inset 0 -8vh #040507}
+.impala-shot #drive-hud .drive-skip{font-size:11px;padding:4px;top:1vh;background:none;border:0}
+@media(pointer:coarse),(max-width:750px){
+ #drive-hud{font-size:11px}
+ .drive-hint{display:none}
+ .drive-touch{display:flex;gap:6px;position:absolute;bottom:max(5vh,env(safe-area-inset-bottom));left:3vw;right:3vw}
+ #drive-hud .drive-touch button{width:18vw;max-width:106px;height:60px;font-size:15px}
+ .drive-touch [data-drive=Brake]{margin-left:auto}
+ #drive-hud .instrument{bottom:calc(6vh + 66px)}
+ #drive-hud .speed{font-size:27px}
+ .drive-keys{top:calc(4vh + 43px);bottom:auto}
+ #drive-hud button{padding:8px}
+ .route-guide{gap:5px;padding:8px;max-width:62vw}
+}
 #impala-controls.stereo .deck-key:nth-last-child(3){border-bottom-color:#e2c28e}

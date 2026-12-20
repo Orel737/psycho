@@ -64,7 +64,7 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
     return c.value;
   };
   const ease = t => t*t*(3-2*t);
-  let charm=0,velocity=0,phase=0,rev=0,impulse=0;
+  let charm=0,velocity=0,phase=0,rev=0,impulse=0,previousPitch=0;
   let crank = 0, rebound = 0, pulse = 0, running = false, disposed = false;
   const clamp = (x,lo=0,hi=1) => Math.max(lo,Math.min(hi,x));
   const move = (name,value,seconds) => {
@@ -218,6 +218,8 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
     const steer=get('Steering');
     direct('Knuckle_L',steer*(1+.071*steer));
     direct('Knuckle_R',steer*(1-.071*steer));
+    // Clear the previous frame's axle spin before applying a new wheel pose.
+    pose(controls.get('Knuckle_L'));pose(controls.get('Knuckle_R'));
     const seconds=Math.min(dt,.1);
     phase+=seconds;
     const gas=get('Throttle');
@@ -273,5 +275,14 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
   parts.Cassette.visible=false;
   dials(.65,100.7);
   update(0);
-  return {set,toggle,update,get,dispose,parts,selectTape,dials};
+  function roadFeedback(roll,pitch,speed,shock){
+    velocity+=clamp((pitch-previousPitch)*.8+roll*.075,-.04,.04);
+    previousPitch=pitch;
+    if(running&&crank<=0){
+      const v=Math.abs(speed);
+      const rpm=v<9?v/11:v<17?.32+(v-9)/15:.38+(v-17)/24;
+      audio?.rev?.(clamp(.53*rpm+.4*get('Throttle')+.045*shock));
+    }
+  }
+  return {set,toggle,update,get,dispose,parts,selectTape,dials,roadFeedback};
 }

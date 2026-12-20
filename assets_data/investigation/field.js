@@ -91,7 +91,15 @@ function createFieldOffice(api) {
       content.innerHTML='<div class="case-columns"><div>'+shot(o.story)+briefing(o)+'</div><div><h3>Условия контракта</h3>'+objectives(o)+
         '<p>Начните с ключа на столике в прихожей и удостоверения в гостиной. Сопоставьте документы в кабинете или возьмите металлоискатель в штабе и найдите ячейку в мастерской. Для выплаты вернитесь живыми с верной версией или изгоните призрака.</p>'+
         '<button id="case-accept" class="action-solid">'+(o.multi?'К команде':'Взять дело')+'</button></div></div>';
-      $('case-accept').onclick=()=>{panel.classList.add('hidden');if(!o.multi)startSolo();};
+      if(!o.multi&&!api.rehearsal&&api.expedition.ride==='car'&&api.mansion()){
+        const drive=document.createElement('button');
+        drive.id='case-drive';drive.className='action-solid';drive.textContent='За рулём Impala';
+        $('case-accept').before(drive);
+        $('case-accept').textContent='Сразу на базе';
+        $('case-accept').classList.remove('action-solid');
+        drive.onclick=()=>{panel.classList.add('hidden');api.impala.chooseDrive(true);startSolo();};
+      }
+      $('case-accept').onclick=()=>{panel.classList.add('hidden');api.impala.chooseDrive(false);if(!o.multi)startSolo();};
     }else if(tab==='shop'){
       content.innerHTML='<h2>Снаряжение</h2><p>Покупки действуют во всех следующих выездах. Базовые приборы выдаются бесплатно.</p><div class="ledger-grid">'+Object.entries(shop).map(([id,[title,desc,cost]])=>{
         const n=profile.gear[id]||0, price=cost*(n+1);

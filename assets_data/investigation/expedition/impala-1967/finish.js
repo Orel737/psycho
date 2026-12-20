@@ -1,42 +1,94 @@
 // Local reflection lighting. Never replace the mansion's scene.environment.
 // Object-space microbeads. Coordinates remain attached to the moving glass.
 // Reflections roll over the bead normals as the eye or the mirror moves.
-function rainFilm(shader,glass){
+function rainFilm(shader,glass,travel){
+  shader.uniforms.impalaRain67=travel;
   const channel='varying vec3 wetLocal;\n';
   shader.vertexShader=channel+shader.vertexShader.replace('#include <begin_vertex>',
     '#include <begin_vertex>\nwetLocal=position;');
-  shader.fragmentShader=channel+shader.fragmentShader.replace('#include <clearcoat_normal_fragment_maps>',`
+  shader.fragmentShader=channel+`
+    uniform vec3 impalaRain67;
+    vec3 beadSeed67(vec2 cell){
+      vec3 seed=fract(cell.xyx*vec3(.1031,.1030,.0973));
+      seed+=dot(seed,seed.yzx+33.33);
+      return fract((seed.xxy+seed.yzz)*seed.zyx);
+    }
+  `+shader.fragmentShader.replace('#include <clearcoat_normal_fragment_maps>',`
     #include <clearcoat_normal_fragment_maps>
     // Both glass faces and the hood may share a material with a curved edge.
-    vec3 wetAxis=abs(normalize(cross(dFdx(wetLocal),dFdy(wetLocal))));
-    vec2 pane=wetAxis.x>wetAxis.z?wetLocal.zy:wetLocal.xy;
+    vec3 wetX=dFdx(wetLocal),wetY=dFdy(wetLocal);
+    vec3 wetAxis=abs(normalize(cross(wetX,wetY)));
+    bool sidePane=wetAxis.x>wetAxis.z;
+    vec2 pane=sidePane?wetLocal.zy:wetLocal.xy;
     vec2 wetGrid= ${glass?'pane*vec2(43.,36.)':'wetLocal.xz*49.'};
-    vec2 wetCell=floor(wetGrid);
-    vec3 seed=fract(wetCell.xyx*vec3(.1031,.1030,.0973));
-    seed+=dot(seed,seed.yzx+33.33);
-    vec3 rnd=fract((seed.xxy+seed.yzz)*seed.zyx);
+    vec3 rnd=beadSeed67(floor(wetGrid));
     vec2 wetUV=fract(wetGrid)-.18-.64*rnd.xy;
     float rad=.036+.106*rnd.z*rnd.z;
     vec2 delta=wetUV/rad;
     float dist2=dot(delta,delta);
     float fill=(1.-smoothstep(.46,1.,dist2))*smoothstep(.32,.53,rnd.z);
-    float amount=fill*(1.-smoothstep(1.25,3.8,length(vViewPosition)));
+    float wetDistance=length(vViewPosition);
+    float amount=fill*(1.-smoothstep(1.25,3.8,wetDistance));
     ${glass?'':'amount*=smoothstep(.61,.94,wetAxis.y);'}
     vec3 shift=vec3(dot(delta,dFdx(wetGrid)),dot(delta,dFdy(wetGrid)),0.);
-    normal=normalize(normal+amount*shift*5.4);
+    vec3 wetBend=amount*shift*5.4;
+    float wetTrail=0.,wetSpark=0.;
+    // Drift along each panel in metres. The export is Y-up with +Z at the
+    // nose. Air carries beads up the windshield and aft over the roof.
+    if(wetDistance<7.){
+      bool flatPanel=${glass?'false':'wetAxis.y>.72'};
+      vec2 film=flatPanel?wetLocal.xz:pane;
+      vec2 filmX=flatPanel?wetX.xz:(sidePane?wetX.zy:wetX.xy);
+      vec2 filmY=flatPanel?wetY.xz:(sidePane?wetY.zy:wetY.xy);
+      float pixel=max(.0001,sqrt(max(dot(filmX,filmX),dot(filmY,filmY))));
+      float wind=impalaRain67.y;
+      float pull=flatPanel?(wetLocal.z>0.?-.32:.32):1.;
+      float drag=${glass?'sidePane?.25:(wetLocal.z>0.?-1.68:.38)':'flatPanel?2.6:.32'};
+      if(sidePane&&!flatPanel)film.x-=wind*.51*film.y;
+      float drift=pull*impalaRain67.x+drag*impalaRain67.z;
+      float rate=pull+drag*wind;
+      // Each lane has a steady speed. Heads and wakes fit inside one
+      // moving cell, so evaluating neighbouring cells isn't necessary.
+      float lane=floor(film.x*19.);
+      float pace=.21+.33*beadSeed67(vec2(lane,7.5)).x;
+      vec2 grid67=vec2(film.x*19.,film.y*4.6+pace*drift);
+      vec3 noise67=beadSeed67(floor(grid67)+vec2(11.3,29.7));
+      vec2 bead=(fract(grid67)-vec2(.19+.62*noise67.x,.5))/vec2(19.,4.6);
+      bead.x+=.0018*sin(87.*film.y+11.*noise67.y);
+      float radius=.0016+.0022*noise67.y;
+      float coverage=smoothstep(.28,.54,noise67.z)*(1.-smoothstep(2.,7.,wetDistance))
+                    *(1.-smoothstep(1.6,4.,pixel/radius));
+      float feather=clamp(pixel*.46,.00017,.0017);
+      vec2 cap=bead*vec2(1.,.74);
+      float head=1.-smoothstep(radius-feather,radius+feather,length(cap));
+      float tail=bead.y*sign(rate);
+      float along=clamp(tail/(.036+.058*noise67.x),0.,1.);
+      float width=radius*(.52-.44*along);
+      float wake=(1.-smoothstep(width-feather,width+feather,abs(bead.x)))*
+          smoothstep(0.,radius,tail)*(1.-smoothstep(.36,1.,along))*smoothstep(.0,.42,abs(rate));
+      wake*=1.-head;
+      wetTrail=coverage*(head+.54*wake);
+      vec2 slope=cap/radius*head;
+      slope.x+=.46*wake*clamp(bead.x/width,-1.,1.);
+      wetBend+=.63*coverage*vec3(dot(slope,filmX),dot(slope,filmY),0.)/pixel;
+      vec2 glintUV=cap/radius+vec2(.34,-.37);
+      wetSpark=coverage*(.62*head*max(0.,1.-5.*dot(glintUV,glintUV))+.042*wake);
+    }
+    normal=normalize(normal+wetBend);
     #ifdef USE_CLEARCOAT
-      clearcoatNormal=normalize(clearcoatNormal+amount*shift*5.4);
+      clearcoatNormal=normalize(clearcoatNormal+wetBend);
     #endif
-    roughnessFactor=mix(roughnessFactor,.067,amount);
+    roughnessFactor=mix(roughnessFactor,.067,max(amount,wetTrail));
   `).replace('#include <output_fragment>',`
     float glint=amount*pow(max(.0,1.-length(delta-vec2(-.29,.32))),3.);
-    outgoingLight+=vec3(.41,.51,.64)*glint;
-    ${glass?'diffuseColor.a+=.30*amount;':''}
+    outgoingLight+=vec3(.41,.51,.64)*(glint+wetSpark);
+    ${glass?'diffuseColor.a=min(1.,diffuseColor.a+.30*amount+.34*wetTrail);':''}
     #include <output_fragment>
   `);
 }
 
 export function finishCar(THREE,renderer,model) {
+  const travel={value:new THREE.Vector3()};
   const studio=new THREE.Scene(), sky=new THREE.Color(.065,.092,.138);
   studio.background=sky;
   const panel=new THREE.PlaneGeometry(1,1);
@@ -94,11 +146,11 @@ export function finishCar(THREE,renderer,model) {
     // In fast mode the legacy canvas displays linear dark values directly.
     // Lift the toe locally, leaving bright gauges, lamps and the world alone.
     const setup=m.onBeforeCompile;
-    m.customProgramCacheKey=()=>setup.toString()+'-67';
+    m.customProgramCacheKey=()=>setup.toString()+'-67-runoff';
     m.onBeforeCompile=shader=>{
       setup(shader);
       if(renderer.capabilities.isWebGL2 && ['Glass','01_Obsidian'].includes(m.name)){
-        rainFilm(shader,m.name==='Glass');
+        rainFilm(shader,m.name==='Glass',travel);
       }
       shader.fragmentShader=shader.fragmentShader.replace('#include <output_fragment>',
         '#ifdef TONE_MAPPING\n'+
@@ -108,5 +160,13 @@ export function finishCar(THREE,renderer,model) {
     if(m.map)m.map.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
     m.needsUpdate=true;
   });
+  // One uniform for all wet materials, including newly compiled mirror
+  // passes. Integrate air travel separately so braking never resets a bead.
+  probe.update=(dt,speed=0)=>{
+    const v=travel.value,step=Math.min(.1,Math.max(0,dt));
+    v.x+=step;
+    v.y+=(Math.min(1,Math.abs(speed)/23)-v.y)*(1-Math.exp(-step*2.8));
+    v.z+=v.y*step;
+  };
   return probe;
 }

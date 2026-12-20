@@ -1,5 +1,5 @@
 'use strict';
-// Driver's seat for the parked Impala on the mansion contract.
+// Driver's seat and optional solo approach to the mansion.
 function createImpala(api) {
   const {camera,local:l,match,audio,showToast:toast,clamp}=api;
   const v=(...p)=>new THREE.Vector3(...p);
@@ -7,6 +7,8 @@ function createImpala(api) {
   let rig,car,bank,group,token,seat=null,motion=null,turn=0,manual=0,ready=false;
   let mirrors,finishMaterials,deck=false,gain=.65,freq=100.7,tape=0;
   let gear=0, pedal=null;
+  let wantsDrive=false,travelling=false,trip=null,grip=null,engine=false;
+  let makeTrip=null;
   const ranges=['P','R','N','D','2','1'];
   const names=['FM','Night Drive','Dead Air','Side B'];
   const row=document.createElement('div');
@@ -45,6 +47,92 @@ function createImpala(api) {
   }
   panel(false);
   api.$('hud').appendChild(row);
+  const dash=document.createElement('section');
+  dash.id='drive-hud';dash.hidden=true;
+  dash.innerHTML='<div class="route-guide"><b class="route-cue">Загрузка дороги…</b><span class="distance"></span></div>'+
+    '<div class="instrument"><span class="gear">D</span><b class="speed">0</b> км/ч</div>'+
+    '<div class="drive-keys"><button data-drive="assist" aria-pressed="true">H · Помощь рулю</button>'+
+    '<button data-drive="Shifter">G · Режим</button><button data-drive="Headlights">F · Свет</button>'+
+    '<button data-drive="Radio">R · FM</button></div>'+
+    '<div class="drive-hint">W · Газ　 S · Тормоз　 A D · Руль　 C · Задний ход</div>'+
+    '<button class="drive-skip" data-drive="skip">К палатке　↵</button>'+
+    '<div class="drive-touch"><button data-drive="Left">◀</button><button data-drive="Right">▶</button>'+
+    '<button data-drive="Brake">Тормоз</button><button data-drive="Throttle">Газ</button></div>';
+  document.body.appendChild(dash);
+  const assist=dash.querySelector('[data-drive="assist"]');
+  const speedGear=dash.querySelector('.gear');
+  function setGear(n){
+    gear=n;speedGear.textContent=ranges[n];
+    buttons.Shifter.lastChild.textContent='Режим '+ranges[gear];
+    rig.set('Shifter',gear/5);
+  }
+  function driveAction(key){
+    if(key==='skip'){endDrive();return;}
+    if(!trip||trip.cut>=0)return;
+    if(key==='assist'){trip.toggleAssist();return;}
+    if(key==='Shifter'||key==='Reverse'||key==='PrevRange'){
+      if(Math.abs(trip.state.speed)>.4){toast('Сначала остановитесь');return;}
+      setGear(key==='Reverse'?(gear===1?3:1):(gear+(key==='PrevRange'?5:1))%6);
+    }else if(key==='Engine'){
+      if(Math.abs(trip.state.speed)<.4){engine=!engine;rig.set('Engine',+engine);}
+    }else if(['Radio','Headlights','Dome','Glass_FL','Cassette'].includes(key)){
+      if(key==='Cassette'){
+        tape=tape?0:1;if(tape)rig.set('Radio',1);rig.selectTape(tape);panel(false);
+      }else rig.toggle(key);
+    }
+  }
+  for(const b of dash.querySelectorAll('button')){
+    const k=b.dataset.drive;
+    b.onpointerdown=e=>{
+      e.preventDefault();e.stopPropagation();b.setPointerCapture(e.pointerId);
+      if(k==='Left'||k==='Right')manual=k==='Left'?1:-1;
+      else if(k==='Brake'||k==='Throttle')pedal=k;
+      else driveAction(k);
+    };
+    b.onlostpointercapture=()=>{if(k===pedal)pedal=null;if(k==='Left'||k==='Right')manual=0;};
+    b.onclick=e=>{if(!e.detail)driveAction(k);};
+  }
+  function closeRoad(){
+    trip?.dispose();trip=null;travelling=false;dash.hidden=true;
+    document.body.classList.remove('impala-driving','impala-loading','impala-shot');
+    manual=0;pedal=null;
+  }
+  function endDrive(){
+    if(!travelling)return;
+    const parked=!!trip;
+    closeRoad();
+    if(!parked)return;
+    rig.set('Steering',0);rig.set('Throttle',0);rig.set('Brake',0);
+    rig.set('Engine',0);setGear(0);rig.update(1);
+    // Restore a walkable exit location rather than the highway start.
+    seat={x:car.position.x-2.03,y:1.65,z:car.position.z-.39,yaw:1.25,
+      pitch:-.12,flashOn:false,crouch:false,floorY:0};
+    motion=null;l.yaw=-.2;l.pitch=-.22;
+    Object.assign(l,{x:car.position.x-.409,y:1.097,z:car.position.z+.076});
+    camera.position.set(l.x,l.y,l.z);camera.rotation.set(l.pitch,l.yaw,0,'YXZ');
+    document.body.classList.add('impala-seated');row.hidden=false;
+    toast('Штаб у особняка · X — выйти из машины');
+  }
+  function driveFrame(dt,keys,joy){
+    if(!ready||!makeTrip)return false;
+    if(!trip){
+      if(api.hands())api.hands().visible=false;
+      l.flashOn=false;l.yaw=0;l.pitch=0;
+      trip=makeTrip(THREE,api,car,group,rig,dash);
+      setGear(3);engine=true;
+      document.body.classList.remove('impala-loading');
+    }
+    const gas=+(pedal==='Throttle'||!!(keys.KeyW||keys.ArrowUp)||joy.y<-.25);
+    const brake=+(pedal==='Brake'||!!(keys.KeyS||keys.ArrowDown||keys.Space)||joy.y>.25);
+    const axis=manual||Number(!!(keys.KeyA||keys.ArrowLeft))-Number(!!(keys.KeyD||keys.ArrowRight))-joy.x;
+    const done=trip.frame(dt,gas,brake,axis,gear,engine);
+    finishMaterials?.update?.(dt,Math.abs(trip.state.speed));
+    grip?.update(dt,true,rig.get('Steering'));
+    mirrors.update(dt,trip.cut<0);
+    audio.updateSpatialFrame(dt,performance.now());
+    if(done)endDrive();
+    return true;
+  }
   const hide=()=>{
     row.hidden=true;manual=turn=0;pedal=null;panel(false);document.body.classList.remove('impala-seated');
   };
@@ -56,6 +144,7 @@ function createImpala(api) {
   }
   function reset(){
     token?.abort();token=null;
+    closeRoad();makeTrip=null;grip?.dispose();grip=null;
     restore();hide();
     mirrors?.dispose();finishMaterials?.dispose();mirrors=finishMaterials=null;
     rig?.dispose();bank?.dispose();
@@ -75,10 +164,19 @@ function createImpala(api) {
   async function mount(vehicle,fallback){
     reset();car=vehicle;
     const pending=token=new AbortController();
+    travelling=wantsDrive&&!api.rehearsal;wantsDrive=false;
+    if(travelling){
+      document.body.classList.add('impala-driving','impala-loading');
+      dash.hidden=false;assist.setAttribute('aria-pressed','true');
+      dash.querySelector('.route-cue').textContent='Загрузка дороги…';
+      dash.querySelector('.distance').textContent='';
+      import('./drive.js?v=ride1').then(m=>{if(token===pending)makeTrip=m.drive;})
+        .catch(e=>{console.warn('Impala route',e);if(token===pending){closeRoad();toast('Дорога не загрузилась · старт на базе');}});
+    }
     try{
       const [file,logic,sound,glass,look]=await Promise.all([
         new THREE.GLTFLoader().loadAsync(url+'Cinematic.glb?v=67j'),
-        import('./rig.js?v=67h'),import('./audio/controller.js?v=67h'),import('./mirrors.js?v=67h'),import('./finish.js?v=67h')
+        import('./rig.js?v=ride1'),import('./audio/controller.js?v=67h'),import('./mirrors.js?v=67h'),import('./finish.js?v=ride1')
       ]);
       if(token!==pending)return;
       const model=group=file.scene;model.name='bodywork';model.rotation.y=-Math.PI/2;
@@ -101,6 +199,10 @@ function createImpala(api) {
       }
       rig=logic.createImpalaRig(THREE,model,{audio:bus});
       mirrors=glass.createMirrors(THREE,api,model,rig);
+      import('./grip.js?v=ride1').then(m=>m.createGrip(THREE,model)).then(g=>{
+        if(token!==pending){g.dispose();return;}
+        grip=g;grip.update(0,!!seat||!!trip,0);
+      }).catch(e=>console.warn('Driver grip',e));
       ready=true;
       if(audio.ctx){
         const loaded=await sound.createImpalaAudio(audio.ctx,{destination:audio.master||audio.ctx.destination,spatial:true,signal:pending.signal});
@@ -137,6 +239,7 @@ function createImpala(api) {
   }
   const direction=v(),hit=v(),ray=new THREE.Ray(),box=new THREE.Box3();
   function aim(){
+    if(travelling)return null;
     if(!ready||!l.alive||l.cctvOpen||!match.started||match.ended||motion||api.paused())return null;
     const x=car.position.x,z=car.position.z;
     if(Math.abs(l.x-x)>4||Math.abs(l.z-z)>5.6||l.floorY>.3)return null;
@@ -220,6 +323,12 @@ function createImpala(api) {
     e.preventDefault();
   },{passive:false});
   function keydown(e){
+    if(travelling){
+      if(!e.repeat)driveAction(({Enter:'skip',KeyH:'assist',KeyC:'Reverse',
+        KeyG:e.shiftKey?'PrevRange':'Shifter',KeyF:'Headlights',KeyR:'Radio',KeyI:'Engine',
+        KeyV:'Glass_FL',KeyL:'Dome',KeyT:'Cassette'})[e.code]);
+      return true;
+    }
     if(!seat||api.paused())return false;
     if(['KeyJ','Tab'].includes(e.code))return false;
     const key=(e.shiftKey&&e.code==='KeyG'?'PrevRange':null)||actions.find(([id,k])=>'Key'+k===e.code)?.[0]||
@@ -236,6 +345,8 @@ function createImpala(api) {
     rig.set('Throttle',active&&(pedal==='Throttle'||keys.KeyW||keys.ArrowUp||joy.y<-.25)?1:0);
     rig.set('Brake',active&&(pedal==='Brake'||keys.KeyS||keys.ArrowDown||joy.y>.25)?1:0);
     rig.update(dt);
+    finishMaterials?.update?.(dt,0);
+    grip?.update(dt,!!seat&&!motion,rig.get('Steering'));
     mirrors.update(dt,!!seat&&!motion);
     if(!seat)return;
     const x=car.position.x,z=car.position.z;
@@ -270,12 +381,15 @@ function createImpala(api) {
     }
   }
   function finish(){
+    closeRoad();grip?.update(0,false,0);
     restore();hide();bank?.stopAll();
     if(!rig)return;
     for(const tag of ['FL','FR','RL','RR'])rig.set('Door_'+tag,0);
     rig.set('Headlights',1);rig.update(1.2);
     bank?.stopAll();
   }
-  return {mount,update,aim,label,act,keydown,reset,finish,get seated(){return !!seat;},get ready(){return ready;},
+  return {mount,update,aim,label,act,keydown,reset,finish,driveFrame,
+    chooseDrive(on){wantsDrive=on;},get travelling(){return travelling;},
+    get journey(){return trip;},get seated(){return !!seat||travelling;},get ready(){return ready;},
     value:key=>rig?.get(key),isVehicle:o=>ready&&o===car};
 }

@@ -781,10 +781,10 @@
   </div>
 </div>
 
-<link rel="stylesheet" href="assets_data/investigation/expedition/impala-1967/seat.css?v=67h">
-<script src="assets_data/investigation/expedition/impala-1967/seat.js?v=67h"></script>
+<link rel="stylesheet" href="assets_data/investigation/expedition/impala-1967/seat.css?v=drive1">
+<script src="assets_data/investigation/expedition/impala-1967/seat.js?v=drive1"></script>
 <script src="assets_data/investigation/expedition.js"></script>
-<script src="assets_data/investigation/field.js"></script>
+<script src="assets_data/investigation/field.js?v=drive1"></script>
 <script src="assets_data/investigation/hud.js"></script>
 <script src="assets_data/investigation/anatomy.js"></script>
 <script src="assets_data/investigation/meadow.js"></script>
@@ -14392,6 +14392,11 @@
 
     // The opaque title screen has its own backdrop. No 3D passes until play.
     if (!match.started) return;
+
+    if(field.active && impala.travelling && !match.ended){
+      if(impala.driveFrame(dt,keys,joyVec))ultraPipeline.render(dt,now,camera);
+      return;
+    }
 
     // Animate Haunted Mirror reaching shadow hands when activated
     if (worldState.cursedMirrors && worldState.cursedMirrors.length) {
