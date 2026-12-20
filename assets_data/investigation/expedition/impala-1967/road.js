@@ -1,4 +1,4 @@
-import {route,highway,surface,blend,pits} from './handling.js?v=ride1';
+import {route,highway,surface,blend,pits} from './handling.js?v=ride2';
 
 // Local road set. One strip of geometry per surface; all roadside furniture
 // is batched, including trees and the reflectors on the delineators.
@@ -64,18 +64,22 @@ export function buildRoute(T,scene){
   const roadMat=(map,dirt)=>new T.MeshPhongMaterial({map,shininess:dirt?13:42,
     specular:dirt?0x473728:0x7c8893,bumpMap:map,bumpScale:dirt?.026:.011,
     emissive:dirt?0x171209:0x080c13});
-  strip('Highway',103,529,.46,12,(d,u)=>[highway(d)+4.18*u,d<199?-.021:surface(d,4.18*u-1.86)],roadMat(asphalt,false));
-  strip('Forest track',-2.8,199,.145,32,(d,u)=>{
-    const x=2.58*u;
-    return [route(d)+x, surface(d,x)-.024*blend(d,6,-2)+.005];
+  strip('Highway',103,529,.46,12,(d,u)=>[highway(d)+4.18*u,surface(Math.max(217,d),4.18*u-1.86)*blend(d,191,217)-.021*blend(d,205,191)],roadMat(asphalt,false));
+  // Fan the mouth out from the asphalt edge. The right tyre crosses the
+  // highway verge before the car centre, especially under manual steering.
+  const exitX=(d,u)=>Math.max(route(d)+2.58*u,d>177?highway(d)+4.14:-Infinity);
+  strip('Forest track',-2.8,210,.145,32,(d,u)=>{
+    const x=exitX(d,u);
+    return [x, surface(d,x-route(d))-.024*blend(d,6,-2)+.005];
   },roadMat(soil,true));
   strip('Verge',12,530,1,6,(d,u)=>[-16+u*85,-.145],new T.MeshLambertMaterial({color:0x212620,emissive:0x070a08}));
   for(const k of [-1,1]){
-    strip('Soft shoulder',15,199,.5,4,(d,u)=>{
-      const x=k*2.58+(u+k)*.33;
+    strip('Soft shoulder',15,k<0?191:210,.5,4,(d,u)=>{
+      const x=exitX(d,k)-route(d)+(u+k)*.33;
       return [route(d)+x,surface(d,k*2.58)+.005-.086*(1+u*k)];
     },roadMat(soil,true));
-    strip('Gravel',105,523,1,3,(d,u)=>[highway(d)+k*4.18+.66*(u+k),.008-.088*(1+k*u)],roadMat(soil,true));
+    strip('Gravel',105,523,1,3,(d,u)=>[highway(d)+k*4.18+.66*(u+k),
+      .008-.088*(1+k*u)-(k>0?.14*blend(d,212,205)*blend(d,183,191):0)],roadMat(soil,true));
   }
   const batches=new Map(),unit=new T.BoxGeometry(),quad=new T.PlaneGeometry();
   const dummy=new T.Object3D();
@@ -92,8 +96,8 @@ export function buildRoute(T,scene){
     for(const [k,f] of [[0,'#ffffffff'],[.065,'#fff5d9cc'],[.24,'#ffd39545'],[1,'#ffb75900']])grd.addColorStop(k,f);
     c.fillStyle=grd;c.fillRect(0,0,128,128);
   });
-  const glow=basic(0xffe5bc,{map:glowMap,blending:T.AdditiveBlending,transparent:true,depthWrite:false,side:T.DoubleSide});
-  const stripe=basic(0xfbc178,{map:glowMap,transparent:true,opacity:.21,depthWrite:false,blending:T.AdditiveBlending});
+  const glow=basic(0xffde9c,{map:glowMap,blending:T.AdditiveBlending,transparent:true,depthWrite:false,side:T.DoubleSide,fog:false});
+  const stripe=basic(0xfbc178,{map:glowMap,transparent:true,opacity:.5,depthWrite:false,blending:T.AdditiveBlending});
   const lamps=[];
   for(let j=0;j<208;j++){
     const d=106+2*j,x=highway(d),theta=Math.atan((highway(d+1)-highway(d-1))*.5);
@@ -113,14 +117,14 @@ export function buildRoute(T,scene){
       batch(steel,X,3.43,d,.12,7.1,.12);
       batch(steel,X-side*1.41,6.89,d,2.92,.094,.112);
       batch(bulb,X-side*2.80,6.79,d,.53,.077,.39);
-      batch(glow,X-side*2.8,6.78,d,5.1,5.1,1,0,0,quad);
+      batch(glow,X-side*2.8,6.72,d,7.6,7.6,1,0,0,quad);
       lamps.push([X-side*2.8,d]);
       batch(stripe,X-side*3.58,.036,d+2,6.9,17,1,0,-PI/2,quad);
       for(let m=0;m<17;m++)batch(stripe,X-side*3.45+(random()-.5)*1.6,.038,d+random()*10,
         .31+random(),.11+random()*.71,1,0,-PI/2,quad);
     }
   }
-  const pool=new T.PointLight(0xffbd75,4.2,15,1.75);group.add(pool);
+  const pool=new T.PointLight(0xffbd75,10,17,1.75);group.add(pool);
   const ambient=new T.HemisphereLight(0x9ac4ed,0x695341,.54);group.add(ambient);
   const pine=texture(384,768,(c,w,h)=>{
     c.fillStyle='#0b141b';c.fillRect(w*.49,h*.18,7,h);

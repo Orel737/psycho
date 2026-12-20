@@ -127,7 +127,7 @@ function createImpala(api) {
     const axis=manual||Number(!!(keys.KeyA||keys.ArrowLeft))-Number(!!(keys.KeyD||keys.ArrowRight))-joy.x;
     const done=trip.frame(dt,gas,brake,axis,gear,engine);
     finishMaterials?.update?.(dt,Math.abs(trip.state.speed));
-    grip?.update(dt,true,rig.get('Steering'));
+    grip?.update(dt,trip.cut<0,rig.get('Steering'));
     mirrors.update(dt,trip.cut<0);
     audio.updateSpatialFrame(dt,performance.now());
     if(done)endDrive();
@@ -167,16 +167,16 @@ function createImpala(api) {
     travelling=wantsDrive&&!api.rehearsal;wantsDrive=false;
     if(travelling){
       document.body.classList.add('impala-driving','impala-loading');
-      dash.hidden=false;assist.setAttribute('aria-pressed','true');
+      dash.hidden=false;dash.classList.remove('moving');assist.setAttribute('aria-pressed','true');
       dash.querySelector('.route-cue').textContent='Загрузка дороги…';
       dash.querySelector('.distance').textContent='';
-      import('./drive.js?v=ride1').then(m=>{if(token===pending)makeTrip=m.drive;})
+      import('./drive.js?v=ride2').then(m=>{if(token===pending)makeTrip=m.drive;})
         .catch(e=>{console.warn('Impala route',e);if(token===pending){closeRoad();toast('Дорога не загрузилась · старт на базе');}});
     }
     try{
       const [file,logic,sound,glass,look]=await Promise.all([
         new THREE.GLTFLoader().loadAsync(url+'Cinematic.glb?v=67j'),
-        import('./rig.js?v=ride1'),import('./audio/controller.js?v=67h'),import('./mirrors.js?v=67h'),import('./finish.js?v=ride1')
+        import('./rig.js?v=ride1'),import('./audio/controller.js?v=67h'),import('./mirrors.js?v=67h'),import('./finish.js?v=ride2')
       ]);
       if(token!==pending)return;
       const model=group=file.scene;model.name='bodywork';model.rotation.y=-Math.PI/2;

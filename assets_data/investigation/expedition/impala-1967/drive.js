@@ -1,5 +1,5 @@
-import {vehicle,limit,blend,FORK,STOP} from './handling.js?v=ride1';
-import {buildRoute} from './road.js?v=ride1';
+import {vehicle,limit,blend,FORK,STOP} from './handling.js?v=ride2';
+import {buildRoute} from './road.js?v=ride2';
 import {shots} from './arrival.js?v=ride1';
 
 function tires(audio){
@@ -15,7 +15,7 @@ function tires(audio){
     update(s){
       const v=Math.abs(s.speed), gravel=s.d<FORK||s.shoulder;
       filter.frequency.setTargetAtTime((gravel?630:380)+v*24,ctx.currentTime,.08);
-      level.gain.setTargetAtTime(.024+Math.min(v,24)*(gravel?.006:.003)+s.shock*.09,ctx.currentTime,.035);
+      level.gain.setTargetAtTime(Math.min(1,v)*.024+Math.min(v,24)*(gravel?.006:.003)+s.shock*.09,ctx.currentTime,.035);
     },
     dispose(){src.stop();src.disconnect();filter.disconnect();level.disconnect();}
   };
@@ -46,9 +46,86 @@ function axles(T,model,rig){
   };
 }
 
+// The export batches both visors with the cabin trim. Fold the pads about
+// the chrome pins, keeping the rest of the shared trim in its bind pose.
+function foldVisors(T,body){
+  const pin=new T.Vector3(0,.964,.513),axis=new T.Vector3(1,0,0),v=new T.Vector3();
+  const changed=[];
+  body.traverse(mesh=>{
+    if(mesh.material?.name!=='12_Caramel')return;
+    const original=mesh.geometry;
+    const a=original.attributes.position,indices=[];
+    for(let i=0;i<a.count;i++){
+      v.fromBufferAttribute(a,i);
+      if(Math.abs(v.x)>.14&&Math.abs(v.x)<.59&&v.y>.853&&v.y<.976&&v.z>.46&&v.z<.545)indices.push(i);
+    }
+    if(!indices.length)return;
+    const g=mesh.geometry=original.clone(),{position,normal}=g.attributes;
+    for(const i of indices){
+      v.fromBufferAttribute(position,i).sub(pin).applyAxisAngle(axis,1.39).add(pin);
+      position.setXYZ(i,v.x,v.y,v.z);
+      v.fromBufferAttribute(normal,i).applyAxisAngle(axis,1.39);
+      normal.setXYZ(i,v.x,v.y,v.z);
+    }
+    g.computeBoundingSphere();
+    changed.push([mesh,original]);
+  });
+  return ()=>{for(const [mesh,original] of changed){mesh.geometry.dispose();mesh.geometry=original;}};
+}
+
+// In the exterior shot the investigator's full body replaces the isolated
+// first-person hands. Use the same avatar the mansion mirrors already load.
+function seatDriver(T,api,rig){
+  const h=api.mirrors?.hunter;
+  if(!h||!api.driverPose)return null;
+  const {avatar,bones,neck}=h,held=api.mirrors.held;
+  const heldVisible=held?.visible;
+  const up=new T.Vector3(0,1,0),anchor=new T.Vector3(),pivot=new T.Vector3();
+  const wrist=[avatar.getObjectByName('CC_Base_R_Hand'),avatar.getObjectByName('CC_Base_L_Hand')];
+  const a=new T.Vector3(),b=a.clone(),c=a.clone(),hand=a.clone(),pole=a.clone(),line=a.clone();
+  const inv=new T.Quaternion(),q=new T.Quaternion();
+  function align(bone,from,to){
+    bone.parent.getWorldQuaternion(inv).invert();
+    q.setFromUnitVectors(from.normalize().applyQuaternion(inv),to.normalize().applyQuaternion(inv));
+    bone.quaternion.premultiply(q);
+  }
+  if(held)held.visible=false;
+  avatar.visible=true;
+  return {
+    frame(car,s,t){
+      api.driverPose(h,{squat:.1,stride:0,swing:0,pitch:-.053,headYaw:.17*blend(t,.55,.93),
+        held:false,hipRX:-1.44,hipLX:-1.44,hipZ:.045,kneeR:1.08,kneeL:1.16});
+      avatar.rotation.y=Math.PI+s.yaw;
+      // CC4 names the head pivot itself; the other rigs use the base of the neck.
+      anchor.set(-.409,(h.isCC4?1.07:1.01)+s.lift,.103).applyAxisAngle(up,s.yaw).add(car.position);
+      avatar.position.add(anchor.sub(neck.getWorldPosition(pivot)));
+      for(let i=0;i<2;i++){
+        const side=i?-1:1,upper=bones[2+2*i],lower=bones[3+2*i];
+        upper.getWorldPosition(a);lower.getWorldPosition(b);
+        if(wrist[i])wrist[i].getWorldPosition(c);
+        else lower.localToWorld(c.copy(lower.position).multiplyScalar(.86));
+        rig.parts.Steering.getWorldPosition(hand);
+        hand.add(pivot.set(side*.177,.037,.056).applyAxisAngle(up,s.yaw));
+        const u=b.distanceTo(a),v=b.distanceTo(c),d=Math.max(.01,a.distanceTo(hand));
+        const reach=limit((u*u+d*d-v*v)/(2*d),0,u);
+        line.subVectors(hand,a).normalize();
+        pole.set(.37*side,-1,0).applyAxisAngle(up,s.yaw);
+        pole.addScaledVector(line,-pole.dot(line)).normalize().multiplyScalar(Math.sqrt(Math.max(0,u*u-reach*reach)));
+        align(upper,b.sub(a),pole.addScaledVector(line,reach));
+        lower.getWorldPosition(b);
+        if(wrist[i])wrist[i].getWorldPosition(c);
+        else lower.localToWorld(c.copy(lower.position).multiplyScalar(.86));
+        align(lower,c.sub(b),hand.sub(b));
+      }
+    },
+    dispose(){avatar.visible=false;if(held)held.visible=heldVisible;}
+  };
+}
+
 export function drive(T,api,car,model,rig,hud){
   const {scene,camera,local:l}=api, road=buildRoute(T,scene),wheels=axles(T,model,rig);
   const s=vehicle(), noise=tires(api.audio);
+  const restoreVisors=foldVisors(T,rig.parts.Suspension);
   const park=car.position.clone(),parkRot=car.rotation.y;
   const old={fov:camera.fov,far:camera.far,near:camera.near};
   const p=new T.Vector3(), aim=new T.Vector3(),up=new T.Vector3(0,1,0);
@@ -56,7 +133,7 @@ export function drive(T,api,car,model,rig,hud){
   const speedOut=hud.querySelector('.speed'),cue=hud.querySelector('.route-cue'),distance=hud.querySelector('.distance');
   const assist=hud.querySelector('[data-drive="assist"]');
   let cut=-1,elapsed=0,previousYaw=0,previousPitch=0,look=0,tilt=0,previousD=s.d;
-  let approachX,approachYaw,closing=0;
+  let approachX,approachYaw,closing=0,driver=null;
   camera.near=.032;camera.far=116;
   camera.updateProjectionMatrix();
   rig.set('Engine',1);rig.set('Headlights',1);rig.set('Seat',1);
@@ -73,6 +150,7 @@ export function drive(T,api,car,model,rig,hud){
       const slowing=s.speed>maximum;
       if(slowing){gas=0;brake=Math.max(.93,brake);}
       s.drive(dt,running&&elapsed>1.42?gas:0,brake,steering,gear);
+      gas=s.gas;brake=s.brake;
       if(s.d<=STOP){
         cut=0;approachX=s.x;approachYaw=s.yaw;
         closing=limit(s.speed,.2,6.4);
@@ -99,21 +177,24 @@ export function drive(T,api,car,model,rig,hud){
       if(Math.abs(l.yaw-previousYaw)<.00001)look*=Math.exp(-dt*1.24);
       if(Math.abs(l.pitch-previousPitch)<.00001)tilt*=Math.exp(-dt*1.6);
       const sway=reduced?.2:1;
-      p.set(-.409,1.104+s.lift*sway,.076).applyAxisAngle(up,s.yaw).add(car.position);
+      p.set(-.409,1.127+s.lift*sway,.045).applyAxisAngle(up,s.yaw).add(car.position);
       camera.position.copy(p);
-      camera.rotation.set(-.106+tilt+s.pitch*sway,s.yaw+look,s.roll*sway,'YXZ');
-      camera.fov=70+Math.abs(s.speed)*.12;
+      camera.rotation.set(-.17+tilt+s.pitch*sway,s.yaw+look,s.roll*sway,'YXZ');
+      camera.fov=74+Math.abs(s.speed)*.10;
       speedOut.textContent=String(Math.round(Math.abs(s.speed)*3.6));
+      hud.classList.toggle('moving',Math.abs(s.speed)>4);
       distance.textContent=Math.ceil(s.d)+' м';
       const remaining=s.d-FORK;
       cue.textContent=!running?'I   Зажигание':gear===0?'G   Выберите передачу':gear===2?'G   Включите D':
         elapsed<1.42?'Запуск двигателя':s.shoulder?'Обочина · сбросьте газ':
         remaining>80?'Р–17   /   Шоссе':remaining>0?'↗   Съезд через '+Math.ceil(remaining)+' м':
-        s.d<49?'Лагерь · притормозите':s.speed>14?'Неровности · сбросьте газ':'Просёлок   /   Морозово';
+        s.d<49?'Лагерь · притормозите':s.speed>16.5?'Неровности · сбросьте газ':'Просёлок   /   Морозово';
       if(previousD>=FORK&&s.d<FORK)hud.classList.add('dirt');
       else if(s.d>=FORK)hud.classList.remove('dirt');
       previousD=s.d;
     }else{
+      driver??=seatDriver(T,api,rig);
+      driver?.frame(car,s,cut);
       // Sample the camera track exported from the Blender arrival take.
       const t=(reduced?.97:cut)*(shots.length-1),i=Math.min(shots.length-2,Math.floor(t)),a=shots[i],b=shots[i+1];
       camera.position.fromArray(a.eye).lerp(p.fromArray(b.eye),t-i).add(car.position);
@@ -130,7 +211,7 @@ export function drive(T,api,car,model,rig,hud){
   return {frame,state:s,get cut(){return cut;},toggleAssist(){
     s.assist=!s.assist;assist.setAttribute('aria-pressed',String(s.assist));
   },dispose(){
-    wheels.dispose();road.dispose();noise?.dispose();
+    driver?.dispose();restoreVisors();wheels.dispose();road.dispose();noise?.dispose();
     car.position.copy(park);car.rotation.y=parkRot;
     Object.assign(camera,old);camera.updateProjectionMatrix();
     for(const o of hidden)o.visible=true;

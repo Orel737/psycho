@@ -44,22 +44,31 @@ export function roadHeight(d,x){
   return surface(d,x-route(d));
 }
 export function vehicle(){
-  const s={d:START,x:route(START),yaw:tangent(START),speed:0,steer:0,spin:0,
+  const s={d:START,x:route(START),yaw:tangent(START),speed:0,steer:0,spin:0,gas:0,brake:0,
     lift:0,roll:0,pitch:0,shock:0,assist:true,shoulder:false,contacts:[0,0,0,0]};
-  let vz=0,vp=0,vr=0;
+  let vz=0,vp=0,vr=0,pedal=1;
   function step(dt,gas,brake,axis,gear){
     const {speed:v,d,x,yaw}=s;
     const wet=1-blend(d,185,FORK), vel=Math.abs(v);
-    const edge=width(d), u=x-route(d);
-    const hard=d>194?x-highway(d):u;
-    const shoulder=blend(Math.abs(hard),edge-.55,edge+.35);
+    // At the fork either road can support the car. Widen the exit over 10 m.
+    const asphaltEdge=Math.abs(x-highway(d))-width(FORK);
+    const gravelEdge=Math.abs(x-route(d))-width(STOP)*blend(d,FORK,FORK-10);
+    const shoulder=blend(Math.min(asphaltEdge,gravelEdge),-.55,.35);
     s.shoulder=shoulder>.5;
     const pull=gear===1?-1:gear>=3?1:0;
     const vmax=[0,5.6,0,32,17,10][gear];
-    const drag=(.26+.00185*v*v+wet*.21+shoulder*1.8+(!gas&&pull?.43:0))*dt;
-    const force=gas*pull*(4.35-.92*wet-1.32*shoulder)*(1-(vel/(vmax||1))**1.47);
+    // Ease off the throttle before the bend, then brake if coasting is
+    // insufficient. A signed pedal keeps the two assist commands exclusive.
+    const target=16+10*blend(d,FORK,FORK+90);
+    const request=s.assist&&pull>0 ? blend(target-v,0,1.8)-.76*blend(v-target,0,1.85) : 1;
+    pedal+=(request-pedal)*(1-exp(-dt*9));
+    s.gas=gas*Math.max(0,pedal);
+    s.brake=Math.max(brake,-pedal);
+    const coasting=pull ? .43*(1-s.gas) : 0;
+    const drag=(.26+.00185*v*v+wet*.21+shoulder*1.8+coasting)*dt;
+    const force=s.gas*pull*(4.35-.92*wet-1.32*shoulder)*(1-(vel/(vmax||1))**1.47);
     let next=v+force*dt;
-    const loss=drag+(8.45-wet*2.32-shoulder*.77)*brake*dt;
+    const loss=drag+(8.45-wet*2.32-shoulder*.77)*s.brake*dt;
     next=Math.sign(next)*Math.max(0,Math.abs(next)-loss);
     s.speed=limit(next,-5.6,32);
     const accel=(s.speed-v)/dt;

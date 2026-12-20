@@ -74,6 +74,7 @@ function rainFilm(shader,glass,travel){
       vec2 glintUV=cap/radius+vec2(.34,-.37);
       wetSpark=coverage*(.62*head*max(0.,1.-5.*dot(glintUV,glintUV))+.042*wake);
     }
+    ${glass?'':'if(!gl_FrontFacing || (wetAxis.y>.72 && inverseTransformDirection(normal,viewMatrix).y<0.)){amount=0.;wetTrail=0.;wetSpark=0.;wetBend=vec3(0.);}'}
     normal=normalize(normal+wetBend);
     #ifdef USE_CLEARCOAT
       clearcoatNormal=normalize(clearcoatNormal+wetBend);

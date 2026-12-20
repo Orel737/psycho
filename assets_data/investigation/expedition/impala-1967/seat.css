@@ -16,6 +16,12 @@
 @media(pointer:fine) and (min-width:751px){
  #impala-controls .vehicle-key:is([title="Тормоз"],[title="Газ"]){display:none}
 }
+@media(pointer:fine) and (min-width:751px){
+ #drive-hud .drive-keys{top:4vh;bottom:auto;left:54%;transform:translateX(-50%);white-space:nowrap}
+ #drive-hud .drive-keys button{padding:9px 10px;font-size:12px}
+ #drive-hud .drive-hint{left:54%;top:calc(4vh + 39px);bottom:auto;transform:translateX(-50%);white-space:nowrap;font-size:12px;text-shadow:0 1px 4px black;transition:opacity .5s}
+ #drive-hud.moving .drive-hint{opacity:0}
+}
 @media(pointer:coarse),(max-width:750px){
  #impala-controls button{font-size:11px;padding:7px 8px;min-height:34px}
  #impala-controls kbd{display:none}
