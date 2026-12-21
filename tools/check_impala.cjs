@@ -66,6 +66,12 @@ const read=p=>process.argv.includes('--head')&&['index.html','assets_data/invest
   await page.keyboard.press('KeyB')
   console.log('highway',await frame(15))
   await shoot('Highway')
+  for(const on of [false,true]){
+    await page.keyboard.press('KeyF')
+    await frame(12)
+    assert.equal(await page.evaluate(()=>debug.impala.value('Headlights')>.5),on)
+    console.log('headlights',on)
+  }
   await page.keyboard.press('KeyB');await frame()
   assert(await page.evaluate(()=>!debug.impala.journey.inCabin))
   await shoot('Dashboard')
