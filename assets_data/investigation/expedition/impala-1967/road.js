@@ -1,6 +1,7 @@
-import {route,highway,surface,blend} from './handling.js?v=ride5';
-import {pavement,photo} from './pavement.js?v=ride5';
-import {landscape} from './landscape.js?v=ride5';
+import {route,highway,surface,blend} from './handling.js?v=grove1';
+import {pavement,photo} from './pavement.js?v=grove1';
+import {landscape} from './landscape.js?v=grove1';
+import {streetLamps} from './street-lamps.js?v=grove1';
 
 // Local road set. One strip of geometry per surface; all roadside furniture
 // is batched, including trees and the reflectors on the delineators.
@@ -27,7 +28,7 @@ export function buildRoute(T,scene){
   const paint=basic(0x999786),ochre=basic(0xd4a950),post=basic(0x8897a2);
   const red=basic(0xff4627),cold=basic(0xe6ded0),timber=basic(0x171a19);
   const metal=photo(T,'worn-steel',1024);
-  // The posts, long beams and lamp brackets share instanced unit boxes.
+  // The posts and long beams share instanced unit boxes.
   // Project the metal at the same physical scale on every face.
   const steel=new T.MeshPhongMaterial({color:0xb5c0cc,map:metal,emissive:0x030505,specular:0x11181f,shininess:32});
   steel.onBeforeCompile=shader=>{
@@ -39,14 +40,6 @@ export function buildRoute(T,scene){
     `);
   };
   const guard=steel;
-  const bulb=basic(0xffe6b0),lampCore=new T.SphereGeometry(.5,14,9);
-  function diffuser(name){
-    const map=photo(T,name,512);
-    return new T.MeshPhongMaterial({color:0x182431,map,emissive:0xffaf5a,emissiveMap:map,
-      emissiveIntensity:.89,bumpMap:map,bumpScale:.021,transparent:true,depthWrite:false,
-      opacity:.68,specular:0x0e1722,shininess:22});
-  }
-  const lens=diffuser('ribbed-glass'),bottom=diffuser('ripple-glass');
   const glowMap=texture(128,128,c=>{
     const grd=c.createRadialGradient(64,64,0,64,64,64);
     for(const [k,f] of [[0,'#ffffffff'],[.065,'#fff5d9cc'],[.24,'#ffd39545'],[1,'#ffb75900']])grd.addColorStop(k,f);
@@ -70,24 +63,19 @@ export function buildRoute(T,scene){
       }
     }
     if(j%14===0){
-      const side=d<225?-1:1,X=x+side*4.97;
-      batch(steel,X,3.43,d,.12,7.1,.12);
-      batch(steel,X-side*1.41,6.89,d,2.92,.094,.112);
-      const head=X-side*2.80;
-      batch(steel,head,6.817,d,.695,.105,.437);
-      for(const k of [-1,1]){
-        batch(steel,head+k*.316,6.727,d,.041,.135,.409);
-        batch(bulb,head+k*.137,6.724,d,.25,.107,.29,0,0,lampCore);
-      }
-      for(const sideZ of [-1,1])batch(lens,head,6.718,d+sideZ*.192,.602,.127,.009);
-      batch(bottom,head,6.651,d,.616,.009,.405);
-      batch(glow,head,6.69,d-.36,6.7,6.7,1,0,0,quad);
-      lamps.push([X-side*2.8,d]);
-      batch(stripe,X-side*3.58,.036,d+2,6.9,17,1,0,-PI/2,quad);
-      for(let m=0;m<17;m++)batch(stripe,X-side*3.45+(random()-.5)*1.6,.038,d+random()*10,
-        .31+random(),.11+random()*.71,1,0,-PI/2,quad);
+      // The exported arm points along local -X. Turn it inwards and
+      // anchor the halo, road glints and nearest light to the same lens.
+      const side=d<225?-1:1,angle=theta+(side<0?PI:0);
+      const matrix=new T.Matrix4().makeRotationY(angle).setPosition(x+side*4.97,0,z0+d);
+      const head=new T.Vector3(-2.8,6.69,0).applyMatrix4(matrix),along=head.z-z0;
+      lamps.push({matrix,head,along});
+      batch(glow,head.x,head.y,along-.20,6.7,6.7,1,theta,0,quad);
+      batch(stripe,head.x-side*.78,.036,along+2,6.9,17,1,theta,-PI/2,quad);
+      for(let m=0;m<17;m++)batch(stripe,head.x-side*.65+(random()-.5)*1.6,.038,along+random()*10,
+        .31+random(),.11+random()*.71,1,theta,-PI/2,quad);
     }
   }
+  const updateLamps=streetLamps(T,group,lamps,metal,photo);
   const pool=new T.PointLight(0xffbd75,10,17,1.75);group.add(pool);
   const ambient=new T.HemisphereLight(0x9ac4ed,0x695341,.54);group.add(ambient);
   const scenery=landscape(T,group);
@@ -142,11 +130,10 @@ export function buildRoute(T,scene){
   const spray=wheelSpray(T,group,z0,random);
   function update(dt,d,camera,speed,events){
     spray(dt,events);
-    let nearest=lamps[0];
-    for(const l of lamps)if(Math.abs(l[1]-d)<Math.abs(nearest[1]-d))nearest=l;
-    pool.position.set(nearest[0],5.67,z0+nearest[1]);
-    pool.intensity=10*blend(d,118,143)*blend(Math.abs(d-nearest[1]),14,9);
-    scenery(dt,d,camera,speed);water(dt,pool);
+    const nearest=updateLamps(d);
+    pool.position.copy(nearest.head);pool.position.y-=1.02;
+    pool.intensity=10*blend(d,118,143)*blend(Math.abs(d-nearest.along),14,9);
+    scenery(dt,d,camera,speed);water(dt,pool,events);
     ambient.intensity=.22+.37*blend(d,2,38);
     scene.fog.density=.018+.021*blend(d,55,5);
     rain.position.copy(camera.position);
@@ -160,6 +147,7 @@ export function buildRoute(T,scene){
     rain.geometry.attributes.position.needsUpdate=true;
   }
   function dispose(){
+    scenery.release();
     scene.fog=fog;scene.background=background;scene.remove(group);
     const assets=new Set();
     group.traverse(o=>{

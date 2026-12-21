@@ -1,3 +1,5 @@
+import {relief} from './potholes.js?v=grove1';
+
 // Metres, seconds, radians. d is distance along the map's Z axis from camp.
 // Shared by the road, the four contact patches and the route cue.
 export const START=465, FORK=217, STOP=13;
@@ -16,30 +18,47 @@ export function route(d){
 }
 export const tangent=d=>atan((route(d+.25)-route(d-.25))*2);
 export const width=d=>2.45+1.52*blend(d,173,211);
+// d, lane offset, half-width, half-length, depth/rise, Blender profile
+// (a negative profile number mirrors the cut along the direction of travel).
 export const pits=[
-  [443,.87,.64,.91,-.058],[419,-.71,.77,1.17,-.064],
-  [385,1.22,.59,.77,-.038],[357,-.92,.62,1.06,-.049],
-  [328,.44,.94,1.12,-.052],[289,-1.25,.49,.67,-.039],
-  [263,.9,.56,.9,-.044],[239,-.39,.89,1.08,-.051],
-  [178, .96,.53,.69,-.125],[155,-.65,.48,.65,-.079],
-  [148,.38,.52,.76,.053],[126,.89,.53,.91,-.136],
-  [109,-.98,.43,.67,-.065],[92,-.84,1.11,.93,.062],
-  [80,.81,.49,.86,-.108],[72,.47,.55,.72,-.055],
-  [58,-.96,.44,.74,-.104],[41,.9,.69,.88,.059],[31,-.41,.7,.85,-.064]
+  [443,.87,.64,.91,-.058,1],[419,-.71,.77,1.17,-.064,2],
+  [385,1.22,.59,.77,-.038,3],[357,-.92,.62,1.06,-.049,4],
+  [328,.44,.94,1.12,-.052,-3],[289,-1.25,.49,.67,-.039,-1],
+  [263,.9,.56,.9,-.044,-2],[239,-.39,.89,1.08,-.051,-4],
+  [178,.96,.53,.69,-.125,5],[155,-.65,.48,.65,-.079,6],
+  [148,.38,.52,.76,.053],[126,.755,.53,.91,-.136,7],
+  [109,-.98,.43,.67,-.065,8],[92,-.84,1.11,.93,.062],
+  [80,.81,.49,.86,-.108,-6],[72,.47,.55,.72,-.055,-7],
+  [58,-.77,.44,.74,-.104,-8],[41,.9,.69,.88,.059],[31,-.41,.7,.85,-.064,-5]
 ];
 // A few exposed basins remain dry. Water height is shared by the
 // free surface and the tyre emitter, in metres from the road datum.
 export function poolLevel(p){
   return p[4]>=0||p[0]===385||p[0]===109?-Infinity:p[0]>FORK?-.021:-.045;
 }
-// A shared chipped lip and sunken bowl for the tyres and the render mesh.
+// Barycentric sampling follows the diagonal of each Blender triangle. The
+// two bytes at a vertex store height and distance from the chipped lip.
+function profile(p,d,u,channel){
+  const grid=relief[Math.abs(p[5])-1];
+  const x=24+(u-p[1])/p[2]*(p[5]<0?-16:16),z=24+(d-p[0])/p[3]*16;
+  if(x<0||x>=48||z<0||z>=48)return channel?255:200;
+  const i=Math.floor(x),j=Math.floor(z),k=2*(j*49+i)+channel;
+  const a=x-i,b=z-j;
+  return grid[k]*(1-Math.max(a,b))+grid[k+98+2]*Math.min(a,b)
+    +grid[k+(a>b?2:98)]*Math.abs(a-b);
+}
 export function pitRadius(p,d,u){
+  if(p[5])return profile(p,d,u,1)*.01;
   const a=(d-p[0])/p[3],b=(u-p[1])/p[2];
   return hypot(a,b)*(1+.105*sin(6*b+4*a+p[0])+.073*cos(9*a-3*b)+.053*sin(16*b-13*a));
 }
 export function pitOffset(p,d,u){
+  if(p[5]){
+    const h=(profile(p,d,u,0)-200)/200;
+    return h*(h<0?-p[4]:.059);
+  }
   const r=pitRadius(p,d,u);
-  return p[4]*(1-blend(r,.19,1))+(p[4]<0?.012*exp(-((r-.95)**2)/.016):0);
+  return p[4]*(1-blend(r,.19,1));
 }
 export function surface(d,u){
   if(d<16)return 0;

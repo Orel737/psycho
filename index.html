@@ -786,12 +786,12 @@
 </div>
 
 <link rel="stylesheet" href="assets_data/investigation/expedition/impala-1967/seat.css?v=drive3">
-<script src="assets_data/investigation/expedition/impala-1967/seat.js?v=ride5"></script>
+<script src="assets_data/investigation/expedition/impala-1967/seat.js?v=grove1"></script>
 <script src="assets_data/investigation/expedition.js?v=ride4"></script>
 <script src="assets_data/investigation/field.js?v=drive1"></script>
 <script src="assets_data/investigation/hud.js"></script>
 <script src="assets_data/investigation/anatomy.js?v=ride4"></script>
-<script src="assets_data/investigation/meadow.js"></script>
+<script src="assets_data/investigation/meadow.js?v=grove1"></script>
 <script src="assets_data/investigation/grip.js"></script>
 <script src="assets_data/investigation/camp.js"></script>
 <script src="assets_data/investigation/mansion-surfaces.js"></script>
@@ -8386,7 +8386,10 @@
     ground.position.y = mapId === 'warehouse' ? -0.03 : -0.09;
     ground.receiveShadow = true;
     scene.add(ground);
-    if(mapId==='mansion')MansionGrass.add(scene);
+    if(mapId==='mansion'){
+      MansionGrass.add(scene);
+      return;
+    }
 
     // Distant Silhouette Pines framing yard skyline (keep clear of Van & Mansion footprint)
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x1e1612 });
@@ -8396,7 +8399,6 @@
       const rad = 22 + Math.random() * 10;
       const tx = Math.cos(ang) * rad, tz = -6 + Math.sin(ang) * rad;
       if (Math.abs(tx) < 5.5 && tz > 4) continue;
-      if (mapId === 'mansion' && Math.abs(tx) < 19.5 && tz > -22 && tz < 13.5) continue;
       const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, 3.2, 6), trunkMat);
       tr.position.set(tx, 1.6, tz); scene.add(tr);
       const cn = new THREE.Mesh(new THREE.ConeGeometry(1.6, 5.2, 7), leafMat);
@@ -12801,7 +12803,7 @@
 
     // Player SpotLight
     const isUV = local.alive && !local.cctvOpen && tId === 'uv' && sl.active;
-    const lightOn = local.alive && !local.cctvOpen && (local.flashOn || isUV);
+    const lightOn = !impala.seated && local.alive && !local.cctvOpen && (local.flashOn || isUV);
     const ghostClose = !match.banished && match.ghostVisible && dist2D(local.x, local.z, match.ghostPos.x, match.ghostPos.z) < 5.5;
     const isScareFlicker = match.huntActive || local.flashStutterTimer > 0 || ghostClose;
     const flicker = (isScareFlicker && lightOn && Math.random() < 0.34)
@@ -14404,6 +14406,9 @@
     if (!match.started) return;
 
     if(field.active && impala.travelling && !match.ended){
+      // Driving bypasses the on-foot light update. Keep the player's switch for exit.
+      if(playerSpotLight)playerSpotLight.intensity=0;
+      if(playerSpillLight)playerSpillLight.intensity=0;
       if(impala.driveFrame(dt,keys,joyVec))ultraPipeline.render(dt,now,camera);
       return;
     }

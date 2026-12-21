@@ -52,7 +52,7 @@ function createImpala(api) {
   dash.innerHTML='<div class="route-guide"><b class="route-cue">Загрузка дороги…</b><span class="distance"></span></div>'+
     '<div class="instrument"><span class="gear">D</span><b class="speed">0</b> км/ч</div>'+
     '<div class="drive-keys"><button data-drive="assist" aria-pressed="true">H · Помощь рулю</button>'+
-    '<button data-drive="Shifter">G · Режим</button><button data-drive="Headlights">F · Свет</button>'+
+    '<button data-drive="Shifter">G · Режим</button><button data-drive="Headlights">F · Фары</button>'+
     '<button data-drive="Radio">R · FM</button><button data-drive="Camera" aria-pressed="false">B · Камера</button></div>'+
     '<div class="drive-hint">W · Газ　 S · Тормоз　 A D · Руль　 C · Задний ход</div>'+
     '<button class="drive-skip" data-drive="skip">К палатке　↵</button>'+
@@ -79,7 +79,10 @@ function createImpala(api) {
     }else if(['Radio','Headlights','Dome','Glass_FL','Cassette'].includes(key)){
       if(key==='Cassette'){
         tape=tape?0:1;if(tape)rig.set('Radio',1);rig.selectTape(tape);panel(false);
-      }else rig.toggle(key);
+      }else{
+        rig.toggle(key);
+        if(key==='Headlights')dash.querySelector('[data-drive=Headlights]').setAttribute('aria-pressed',String(!!rig.get(key)));
+      }
     }
   }
   for(const b of dash.querySelectorAll('button')){
@@ -173,13 +176,13 @@ function createImpala(api) {
       dash.querySelector('[data-drive=Camera]').textContent='B · Камера';
       dash.querySelector('.route-cue').textContent='Загрузка дороги…';
       dash.querySelector('.distance').textContent='';
-      import('./drive.js?v=ride5').then(m=>{if(token===pending)makeTrip=m.drive;})
+      import('./drive.js?v=grove1').then(m=>{if(token===pending)makeTrip=m.drive;})
         .catch(e=>{console.warn('Impala route',e);if(token===pending){closeRoad();toast('Дорога не загрузилась · старт на базе');}});
     }
     try{
       const [file,logic,sound,glass,look]=await Promise.all([
         new THREE.GLTFLoader().loadAsync(url+'Cinematic.glb?v=67j'),
-        import('./rig.js?v=ride5'),import('./audio/controller.js?v=67h'),import('./mirrors.js?v=67h'),import('./finish.js?v=ride5')
+        import('./rig.js?v=grove1'),import('./audio/controller.js?v=67h'),import('./mirrors.js?v=67h'),import('./finish.js?v=grove1')
       ]);
       if(token!==pending)return;
       const model=group=file.scene;model.name='bodywork';model.rotation.y=-Math.PI/2;
@@ -202,7 +205,7 @@ function createImpala(api) {
       }
       rig=logic.createImpalaRig(THREE,model,{audio:bus});
       mirrors=glass.createMirrors(THREE,api,model,rig);
-      import('./grip.js?v=ride5').then(m=>m.createGrip(THREE,model)).then(g=>{
+      import('./grip.js?v=grove1').then(m=>m.createGrip(THREE,model)).then(g=>{
         if(token!==pending){g.dispose();return;}
         grip=g;grip.update(0,!!seat||!!trip,0);
       }).catch(e=>console.warn('Driver grip',e));
