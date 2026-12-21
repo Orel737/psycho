@@ -210,15 +210,15 @@ function buildFieldCamp(api,root,box,sign){
     const c=laptop.image.getContext('2d');c.fillStyle='#0c2021';c.fillRect(0,0,512,292);
     c.font='bold 17px Segoe UI';c.fillStyle='#b5e2d2';c.fillText('ГРУППА    /    РАСПОЛОЖЕНИЕ',17,26);
     for(const r of api.rooms().filter(r=>r.inside)){
-      c.strokeStyle='#53827a';c.strokeRect(17+(r.floor?249:0)+(r.minX+9)*12,48+(r.minZ+13.5)*12,(r.maxX-r.minX)*12,(r.maxZ-r.minZ)*12);
+      c.strokeStyle='#53827a';c.strokeRect(17+(r.floor+1)*164+(r.minX+9)*8,74+(r.minZ+13.5)*8,(r.maxX-r.minX)*8,(r.maxZ-r.minZ)*8);
     }
-    c.fillStyle='#80b597';c.fillText('01',16,246);c.fillText('02',266,246);
+    c.fillStyle='#80b597';c.fillText('−01',16,221);c.fillText('01',180,221);c.fillText('02',344,221);
     let i=0;
     for(const [id,p] of api.match.players){
       if(!p.alive)continue;
       const here=api.getRoomAt(p.x,p.z,p.y);
       c.fillStyle=id===api.net.myId?'#f8db91':'#a2ddd7';
-      if(here.inside){c.beginPath();c.arc(17+(here.floor?249:0)+(p.x+9)*12,48+(p.z+13.5)*12,6,0,pi*2);c.fill();}
+      if(here.inside){c.beginPath();c.arc(17+(here.floor+1)*164+(p.x+9)*8,74+(p.z+13.5)*8,6,0,pi*2);c.fill();}
       c.fillText(here.name.split(' (')[0],17+i*119,275,110);i++;
     }
     laptop.needsUpdate=true;

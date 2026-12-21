@@ -9,6 +9,32 @@ const Wardrobes=(()=>{
     [4.24,-9.20,'pz',3.25,.97,true]      // archive, away from the hall door
   ];
 
+  // The scan has a few normals from the back of the recessed panels welded
+  // into their fronts. Repair only the large, front-facing field triangles,
+  // leaving the bevels and hardware alone. All instances share the geometry.
+  const repaired=new WeakSet();
+  function finish(model,door){
+    model.traverse(part=>{
+      if(!part.isMesh)return;
+      const g=part.geometry;
+      if(g.index&&!repaired.has(g)){
+        const {position:p,normal:n}=g.attributes;
+        const idx=g.index.array;
+        for(let i=0;i<idx.length;i+=3){
+          const a=idx[i],b=idx[i+1],c=idx[i+2];
+          const x=p.getX(a),y=p.getY(a);
+          const area=(p.getX(b)-x)*(p.getY(c)-y)-(p.getX(c)-x)*(p.getY(b)-y);
+          if(area<.003||Math.min(p.getZ(a),p.getZ(b),p.getZ(c))<.13)continue;
+          for(const j of [a,b,c])n.setXYZ(j,0,0,1);
+        }
+        n.needsUpdate=true;
+        repaired.add(g);
+      }
+      part.material=part.material.clone();
+      part.material.color.multiplyScalar(door.pos.y<0?.53:door.pos.y>3?.68:.77);
+    });
+  }
+
   function install({scene,worldState,createCloset}){
     for(const [x,z,facing,y,depth,reverse] of placements){
       createCloset(x,z,facing,y,depth);
@@ -111,5 +137,5 @@ const Wardrobes=(()=>{
       g.setAttribute(key,new THREE.Float32BufferAttribute(data,key==='uv'?2:3));
     return g;
   }
-  return {install};
+  return {install,finish};
 })();

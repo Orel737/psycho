@@ -241,7 +241,8 @@ function createMansionDetails(api) {
       scaleVec:[.87,1.045,.18],rotY:alongZ?sign*Math.PI/2:0,
       pos:alongZ?[sign*.018,.004,.65]:[.65,.004,.018],
       hideMeshes:door.pivot.children.slice(),
-      onAttach:()=>{
+      onAttach:inst=>{
+        Wardrobes.finish(inst,door);
         // Line the interior face so the back of the door is solid even from the hiding spot.
         const panel=new THREE.Mesh(new THREE.BoxGeometry(alongZ?.018:1.32,2.17,alongZ?1.32:.018),wood);
         panel.position.set(alongZ?-.05*sign:.65,1.1,alongZ?.65:-.05);
@@ -338,11 +339,11 @@ function createMansionDetails(api) {
       c.fillStyle='#15202a';c.fillRect(0,0,1024,640);c.fillStyle='#c7d3d4';c.font='26px Segoe UI';
       c.fillText('ПЛАН ОСОБНЯКА',55,72);c.fillStyle='#cf9e65';c.fillRect(55,91,910,2);
       for(const r of api.rooms().filter(r=>r.inside)){
-        const x=56+(r.minX+9)*24+(r.floor?478:0),y=139+(r.minZ+13.5)*24,dx=(r.maxX-r.minX)*24,dy=(r.maxZ-r.minZ)*24;
+        const x=56+(r.minX+9)*16+(r.floor+1)*312,y=194+(r.minZ+13.5)*16,dx=(r.maxX-r.minX)*16,dy=(r.maxZ-r.minZ)*16;
         c.strokeStyle='#92adb9';c.lineWidth=2;c.strokeRect(x,y,dx,dy);
         c.fillStyle='#d3dce0';c.font='15px Segoe UI';c.fillText(r.name.split(' (')[0].split(' /')[0],x+6,y+dy*.53,dx-12);
       }
-      c.font='21px Segoe UI';c.fillText('01    /    ПЕРВЫЙ ЭТАЖ',56,539);c.fillText('02    /    ВТОРОЙ ЭТАЖ',534,539);
+      c.font='21px Segoe UI';c.fillText('−01    /    ПОДВАЛ',56,470);c.fillText('01    /    ПЕРВЫЙ ЭТАЖ',368,470);c.fillText('02    /    ВТОРОЙ ЭТАЖ',680,470);
     });
     const panel=new THREE.Mesh(new THREE.PlaneGeometry(2.24,1.4),new THREE.MeshBasicMaterial({map}));
     panel.position.set(2.848,1.55,11.49);panel.rotation.y=-Math.PI/2;hull.add(panel);
