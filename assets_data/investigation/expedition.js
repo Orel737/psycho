@@ -5,12 +5,12 @@ function createExpedition(api){
   const pi=Math.PI,v=(...args)=>new THREE.Vector3(...args);
   const url='assets_data/investigation/expedition/';
   const sizes={car:4.88,bike:2.31,cell:.143,box:.66,medicine:.52,generator:.94,detector:1.19,mask:.37};
-  const heights={angel:2.29,rack:1,window:1,portrait:.99,woman:1.73,tree:5.8,camera:1.78};
+  const heights={angel:2.29,rack:1,window:1,portrait:.99,woman:1.73,tree:5.8,camera:1.78,skeleton:1.72};
   for(const key of Object.keys({...sizes,...heights})){
     models.ASSET_MANIFEST['ex_'+key]={url:url+key+'.glb',targetMax:sizes[key],targetHeight:heights[key],
       anchor:['window','portrait','detector','mask'].includes(key)?'center':'bottom'};
   }
-  const pick={avatar:prefs.get('avatar')==='woman'?'woman':'man',ride:prefs.get('ride')==='bike'?'bike':'car'};
+  const pick={avatar:prefs.get('avatar')==='woman'?'woman':'man',ride:prefs.get('ride')==='bike'?'bike':'car',coat:prefs.get('coat')==='on'?'on':'off'};
   function menu(){
     for(const key of Object.keys(pick)){
       const choices=document.querySelectorAll('#expedition [data-'+key+']');
@@ -228,9 +228,62 @@ function createExpedition(api){
       c.fillStyle='#5a4531';c.fillRect(0,0,128,128);c.fillStyle='#e3cb90';c.font='italic 50px Georgia';c.textAlign='center';
       c.fillText(match.ghostName.split(' ').map(a=>a[0]).join(''),64,80);
     })}));
-    o.add(rim,loop,face);o.position.copy(spot);o.position.y=.042;o.rotation.x=-pi/2;
+    o.add(rim,loop,face);o.position.copy(spot);o.position.y=.092;o.rotation.x=-pi/2;o.scale.setScalar(1.12);
     scene.add(o);register(o,'locket');o.visible=false;
-    lamp(o,0,0,.21,0xffc18b,.34,.86);
+    lamp(o,0,0,.22,0xffc18b,.38,.92);
+  }
+  function makeSoilMaterial(){
+    const tex=api.makeCanvasTex(256,256,c=>{
+      c.fillStyle='#2a2019';c.fillRect(0,0,256,256);
+      for(let i=0;i<1600;i++){
+        const x=Math.random()*256,y=Math.random()*256,r=1+Math.random()*4.5;
+        const v=22+Math.floor(Math.random()*36);
+        c.fillStyle=`rgba(${v+10},${v+2},${v-4},${.25+Math.random()*.45})`;
+        c.beginPath();c.arc(x,y,r,0,pi*2);c.fill();
+      }
+      for(let i=0;i<180;i++){
+        const x=Math.random()*256,y=Math.random()*256,r=.8+Math.random()*2.2;
+        c.fillStyle=`rgba(95,84,72,${.18+Math.random()*.28})`;
+        c.beginPath();c.arc(x,y,r,0,pi*2);c.fill();
+      }
+    });
+    tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(2,2);
+    return new THREE.MeshStandardMaterial({map:tex,roughness:.98,metalness:.0});
+  }
+  function buriedGrave(variation){
+    const g=new THREE.Group();
+    g.position.copy(spot);
+    g.rotation.y=.38+variation*.45;
+    const dirt=makeSoilMaterial();
+    // Main shallow soil bed covering the buried skeleton
+    const bedGeo=new THREE.SphereGeometry(1,20,12);
+    const bp=bedGeo.attributes.position;
+    for(let i=0;i<bp.count;i++){
+      const x=bp.getX(i),y=bp.getY(i),z=bp.getZ(i);
+      const lump=.9+.18*Math.sin(x*5.2+z*4.7)*Math.cos(z*6.1);
+      bp.setXYZ(i,x*.62*lump,Math.max(-.02,y*.11*lump),z*1.08*lump);
+    }
+    bedGeo.computeVertexNormals();
+    const bed=new THREE.Mesh(bedGeo,dirt);bed.position.y=-.008;bed.receiveShadow=true;g.add(bed);
+    // Scattered dirt mounds partially burying skull, ribs, pelvis, and legs
+    for(const [mx,my,mz,sx,sy,sz] of [
+      [-.22,.022,-.48,.24,.09,.28],
+      [.20,.025,-.18,.26,.10,.30],
+      [-.08,.018,.22,.34,.11,.36],
+      [.16,.02,.52,.28,.095,.34],
+      [-.18,.015,.68,.25,.085,.28],
+      [.04,.012,-.72,.22,.075,.20]
+    ]){
+      const m=new THREE.Mesh(new THREE.DodecahedronGeometry(1,1),dirt);
+      m.position.set(mx,my,mz);m.scale.set(sx,sy,sz);
+      m.rotation.set(mx*2,mz*3,my*5);m.receiveShadow=true;m.castShadow=false;g.add(m);
+    }
+    // Buried human skeleton lying flat on its back with bones emerging through dirt
+    models.attach(g,'ex_skeleton',{pos:[0,-.028,.86],rotX:-pi/2,castShadow:false,receiveShadow:true});
+    // Slightly dim bone sheen so it blends organically into damp earth at night
+    scene.add(g);
+    g.visible=false;
+    return g;
   }
   function begin(cfg){
     const file=cfg.caseFile||api.field.offer;
@@ -253,9 +306,10 @@ function createExpedition(api){
       object('tree',x,-.13,z,yaw).scale.setScalar(scale);solid(x,z,.64*scale,.64*scale);
     }
     spot=v(...[[-5.12,0,-18.35],[-7.76,0,-18.79],[-5.21,0,-20.95]][variation]);
+    objects.grave=buriedGrave(variation);
     pendant();
-    const soil=new THREE.Mesh(new THREE.CircleGeometry(.385,24),new THREE.MeshStandardMaterial({color:0x3e3129,roughness:.98}));
-    soil.rotation.x=-pi/2;soil.position.copy(spot);soil.position.y=.012;soil.scale.x=1.21;
+    const soil=new THREE.Mesh(new THREE.CircleGeometry(.48,24),makeSoilMaterial());
+    soil.rotation.x=-pi/2;soil.position.copy(spot);soil.position.y=.012;soil.scale.x=1.28;
     scene.add(soil);register(soil,'dig');soil.visible=false;
     // Never block the investigation behind the order of exploration.
     if(!api.rehearsal)toast('В мастерской остался ящик. Зацепки — в журнале дела.');
@@ -264,8 +318,8 @@ function createExpedition(api){
     if(!caseId)return '';
     const notes=[quest.portrait?'Надпись на портрете «Она стояла спиной к дому. Ищи по её взгляду».':'На портрете в гостиной видна надпись.',
       quest.box?'На обрывке фотографии — ангел и сухое дерево за домом.':'В мастерской под окном остался ржавый ящик.',
-      quest.locket?'Инициалы медальона совпали с подписью на фотографии. Личность установлена.':
-      quest.dug?'В земле что-то блестит. Подберите находку.':quest.powered?'Проверьте землю у сухого дерева за ангелом. Частые щелчки означают, что цель близко.':
+      quest.locket?'Инициалы медальона со скелета совпали с подписью на фотографии. Личность установлена.':
+      quest.dug?'В разрытой земле показался скелет. На костях блестит медальон.':quest.powered?'Проверьте землю у сухого дерева за ангелом. Частые щелчки означают, что цель близко.':
       quest.cell?'Включите металлоискатель со стеллажа штаба, чтобы вставить ячейку.':'Металлоискатель в штабе разряжен. Поищите ячейку в мастерской.'];
     return '<h3>Медальон · задний двор</h3>'+notes.map(n=>'<p class="ink">'+n+'</p>').join('');
   }
@@ -305,7 +359,7 @@ function createExpedition(api){
   }
   const messages={portrait:'«Она стояла спиной к дому. Ищи по её взгляду».',box:'На снимке ангел и сухое дерево. Возьмите ячейку из ящика.',
     cell:'Энергоячейка в сумке. Включите металлоискатель.',powered:'Ячейка установлена. Ищите за особняком.',
-    dug:'На цепочке что-то блестит. Подберите медальон.',locket:'Инициалы совпали с подписью на снимке.'};
+    dug:'В земле показался скелет — на костях блестит медальон.',locket:'Инициалы совпали с подписью на снимке.'};
   function sync(state){
     if(!caseId||!state)return false;
     const changes=Object.keys(quest).filter(k=>state[k]&&!quest[k]);
@@ -313,6 +367,7 @@ function createExpedition(api){
     for(const k of changes)quest[k]=true;
     objects.box.getObjectByName('fragment').visible=quest.box;
     objects.cell.visible=quest.box&&!quest.cell;
+    if(objects.grave)objects.grave.visible=quest.dug;
     objects.locket.visible=quest.dug&&!quest.locket;
     if(quest.dug)objects.dig.userData.action='locket';
     if(changes.includes('powered')){
@@ -412,6 +467,6 @@ function createExpedition(api){
   const targets=()=>!caseId?[]:Object.values(objects).filter(o=>!api.impala.isVehicle(o)&&o.visible&&o.userData.action&&Math.abs(l.floorY-o.position.y)<2.15&&
     Math.hypot(o.position.x-l.x,o.position.z-l.z)<(o===vehicle?5.5:3.7)&&
     (o.userData.action!=='dig'||!quest.dug)&&!api.isSegmentBlocked(l.x,l.z,o.position.x,o.position.z,'sight',l.floorY));
-  return {get avatar(){return pick.avatar;},get ride(){return pick.ride;},menu,pose,grip,racks,tripod,detector,
+  return {get avatar(){return pick.avatar;},get ride(){return pick.ride;},get coat(){return pick.coat==='on';},menu,pose,grip,racks,tripod,detector,
     begin,reset,finish,establishingShot,targets,interact,advance,label,pack,sync,equip,power,tick,journal};
 }

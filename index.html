@@ -452,6 +452,10 @@
         <button data-ride="car" title="Chevrolet Impala 1967"><img src="assets_data/investigation/expedition/impala-1967/impala.png" alt="">Impala ’67</button>
         <button data-ride="bike"><img src="assets_data/investigation/expedition/bike.webp" alt="">Мотоцикл</button>
       </div></div>
+      <div role="group" aria-label="Плащ"><span class="pick-title">Одежда</span><div class="pick-row">
+        <button data-coat="off">Без плаща</button>
+        <button data-coat="on">Плащ</button>
+      </div></div>
     </aside>
     <nav id="main-menu" aria-label="Главное меню">
       <header>
@@ -920,6 +924,7 @@
     book: { id: 'book', name: 'Блокнот', fullName: 'Блокнот для записей', icon: '📖', maxStock: 2, desc: 'Положи в комнате призрака (ЛКМ), чтобы он оставил знаки' },
     crucifix: { id: 'crucifix', name: 'Распятие', fullName: 'Распятие', icon: '✝️', maxStock: 2, defaultCharges: 2, desc: 'Блокирует Охоту. ЛКМ: святой удар по ослабленному призраку!' },
     smudge: { id: 'smudge', name: 'Благов.', fullName: 'Благовония (Smudge)', icon: '🌿', maxStock: 4, desc: 'Зажги (ЛКМ), чтобы ослепить и ослабить призрака (16с)' },
+    lantern: { id: 'lantern', name: 'Фонарь', fullName: 'Винтажный фонарь', icon: '🏮', maxStock: 2, defaultCharges: 1, desc: 'Тёплый живой огонь за матовым стеклом (ЛКМ — вкл/выкл)' },
     shotgun: { id: 'shotgun', name: 'Ружьё', fullName: 'Ружьё с солью', icon: '🔫', maxStock: 1, defaultCharges: 2, desc: 'Залп солью: срывает Охоту и наносит урон для Изгнания [R]' }
   };
 
@@ -3477,6 +3482,11 @@
       heavyCrossbow:          { url: './assets_data/equipment/heavy_crossbow.glb',                 category: 'equipment',  targetMax:    0.76, anchor: 'bottom', maxTex: 512 },
       crossbowArrow:          { url: './assets_data/equipment/crossbow_arrow.glb',                 category: 'equipment',  targetMax:    0.44, anchor: 'center', maxTex: 512 },
       weatheredChefKnife:     { url: './assets_data/equipment/weathered_chef_knife.glb',           category: 'equipment',  targetMax:    0.30, anchor: 'bottom', maxTex: 512 },
+      emfSignalModule:        { url: './assets_data/equipment/emf_signal_module.glb',              category: 'equipment',  targetHeight: 0.17, anchor: 'center', maxTex: 512 },
+      saltRidge:              { url: './assets_data/equipment/salt_ridge.glb',                     category: 'equipment',  targetMax:    1.0,  anchor: 'bottom', maxTex: 512 },
+      saltPile:               { url: './assets_data/equipment/salt_pile.glb',                      category: 'equipment',  targetMax:    0.26, anchor: 'bottom', maxTex: 512 },
+      vintageLantern:         { url: './assets_data/equipment/vintage_lantern.glb',                category: 'equipment',  targetHeight: 0.30, anchor: 'center', maxTex: 512 },
+      vintageToggleSwitch:    { url: './assets_data/equipment/vintage_toggle_switch.glb',          category: 'equipment',  targetHeight: 0.24, anchor: 'center', maxTex: 512 },
       // 3. Furniture
       hearth:                 { url: './assets_data/furniture/forgotten_hearth.glb',                category: 'furniture', targetMax: 1.72, anchor: 'bottom', maxTex: 1024 },
       antiqueBed:             { url: './assets_data/furniture/forgotten_rest.glb',                  category: 'furniture', targetMax: 2.16, anchor: 'bottom', maxTex: 1024 },
@@ -3502,22 +3512,25 @@
       oldMedievalBooks:       { url: './assets_data/decor/old_medieval_books.glb',               category: 'decor',      targetMax:    0.38, anchor: 'bottom', maxTex: 512 },
       forgottenSignalsTV:     { url: './assets_data/decor/forgotten_signals_tv.glb',             category: 'decor',      targetHeight: 0.56, anchor: 'bottom', maxTex: 512 },
       forgottenReflectionHQ:  { url: './assets_data/decor/forgotten_reflection_hq.glb',          category: 'decor',      targetHeight: 1.48, anchor: 'center', maxTex: 512 },
+      agedSocket:             { url: './assets_data/decor/aged_socket.glb',                      category: 'decor',      targetHeight: 0.115, anchor: 'center', maxTex: 512 },
+      weatheredSkillet:       { url: './assets_data/decor/weathered_skillet.glb',                category: 'decor',      targetMax:    0.48, anchor: 'bottom', maxTex: 512 },
       // 6. Appliances & Sanitary
       rustyBreakerBox:        { url: './assets_data/appliances_sanitary/rusty_breaker_box.glb',    category: 'appliances_sanitary', targetHeight: 0.58, anchor: 'center', maxTex: 512 },
       rustyRetroFridge:       { url: './assets_data/appliances_sanitary/rusty_retro_refrigerator.glb', category: 'appliances_sanitary', targetHeight: 1.88, anchor: 'bottom', maxTex: 512 },
       rustyPorcelainSink:     { url: './assets_data/appliances_sanitary/rusty_porcelain_sink.glb', category: 'appliances_sanitary', targetMax:    0.78, anchor: 'bottom', maxTex: 512 },
       grimyOldToilet:         { url: './assets_data/appliances_sanitary/grimy_old_toilet.glb',     category: 'appliances_sanitary', targetHeight: 0.78, anchor: 'bottom', maxTex: 512 },
       // 7. Nature
-      solitaryEvergreen:      { url: './assets_data/nature/solitary_evergreen.glb',                category: 'nature',     targetHeight: 5.8,  anchor: 'bottom', maxTex: 512 }
+      solitaryEvergreen:      { url: './assets_data/nature/solitary_evergreen.glb',                category: 'nature',     targetHeight: 5.8,  anchor: 'bottom', maxTex: 512 },
+      wildGrassClump:         { url: './assets_data/nature/wild_grass_clump.glb',                  category: 'nature',     targetHeight: 0.42, anchor: 'bottom', maxTex: 512 }
     },
     ASSET_CATEGORIES: {
       characters: ['hunterBlackTpose'],
-      equipment: ['forgedIronCross', 'rustwornDoubleBarrel', 'tacticalThermalScanner', 'closedLeatherJournal', 'weatheredSovietRadio', 'heavyCrossbow', 'crossbowArrow', 'weatheredChefKnife', 'barbedKey', 'fadedIdCard', 'handheldRadio', 'cameraTripod', 'saltJar', 'camcorder', 'tacticalFlashlight', 'doublePistol', 'fieldJournal'],
+      equipment: ['forgedIronCross', 'rustwornDoubleBarrel', 'tacticalThermalScanner', 'closedLeatherJournal', 'weatheredSovietRadio', 'heavyCrossbow', 'crossbowArrow', 'weatheredChefKnife', 'emfSignalModule', 'saltRidge', 'saltPile', 'vintageLantern', 'vintageToggleSwitch', 'barbedKey', 'fadedIdCard', 'handheldRadio', 'cameraTripod', 'saltJar', 'camcorder', 'tacticalFlashlight', 'doublePistol', 'fieldJournal'],
       furniture: ['hearth', 'antiqueBed', 'diningChair', 'wardrobe', 'fadedParlorSofa', 'forgottenArmchair', 'industrialLeatherSofa', 'antiqueWoodenChest', 'weatheredWorkbench', 'workshopStool', 'libraryShelf', 'plasticChair', 'survivalChest'],
       lighting: ['dustyChandelier', 'antiqueWallSconce', 'vintageFloorLamp', 'chandelier', 'candleBrass', 'candelabra', 'lightSwitch'],
-      decor: ['frayedPersianRug', 'fadedFrontierPainting', 'archedVintageMirror', 'timelessPendulumClock', 'vintageWallClock', 'forgottenTomes', 'oldMedievalBooks', 'forgottenSignalsTV', 'forgottenMirror', 'forgottenReflectionHQ', 'porcelainPlate', 'weatheredHands'],
+      decor: ['frayedPersianRug', 'fadedFrontierPainting', 'archedVintageMirror', 'timelessPendulumClock', 'vintageWallClock', 'forgottenTomes', 'oldMedievalBooks', 'forgottenSignalsTV', 'forgottenMirror', 'forgottenReflectionHQ', 'porcelainPlate', 'weatheredHands', 'agedSocket', 'weatheredSkillet'],
       appliances_sanitary: ['rustyBreakerBox', 'rustyRetroFridge', 'rustyPorcelainSink', 'grimyOldToilet', 'gasStove', 'vanitySink', 'clawfootBathtub'],
-      nature: ['solitaryEvergreen']
+      nature: ['solitaryEvergreen', 'wildGrassClump']
     },
     TEXTURE_CATEGORIES: {
       wallpapers: [
@@ -4785,6 +4798,7 @@
       book: 'pose_book',
       crucifix: 'pose_cross',
       smudge: 'pose_smudge',
+      lantern: 'pose_lantern',
       shotgun: 'pose_shotgun'
     },
     phys: {
@@ -5605,6 +5619,7 @@
         book:        { pos: [-0.078, 0.038, -0.016], rot: [0.30, 0.04, 0] },
         crucifix:    { pos: [0.006, 0.082, -0.024], rot: [0.06, 0, 0] },
         smudge:      { pos: [0.008, 0.032, -0.016], rot: [0.16, 0.08, 0.20] },
+        lantern:     { pos: [0.008, -0.072, -0.030], rot: [1.32, 0, -0.10] },
         shotgun:     { pos: [-0.045, 0.028, -0.045], rot: [0, 0, 1.15] }
       };
       this.defaultToolMounts = {};
@@ -5685,6 +5700,7 @@
                                  [-0.015, -0.255, -0.355], [-1.28, -0.48, -0.36], cradleCurlsL);
       regIdleSpec('pose_salt',   [0.158, -0.145, -0.360], [-1.34, 0.28, 0.08], jarCurls);
       regIdleSpec('pose_smudge', [0.148, -0.145, -0.365], [-1.18, 0.30, 0.18], smudgeCurls);
+      regIdleSpec('pose_lantern', [0.175, -0.115, -0.365], [-1.30, 0.18, 0.08], gripCurls, offHandDown, offHandRot, relaxCurls, 0.005);
       regIdleSpec('pose_empty',  [0.145, -0.165, -0.320], [-1.22, 0.30, 0.16], relaxCurls,
                                  [-0.145, -0.170, -0.320], [-1.22, -0.30, -0.16], relaxCurls, 0);
       regIdleSpec('pose_cross',  [0.095, -0.145, -0.360], [-1.34, 0.30, 0.10], crossCurls,
@@ -5970,6 +5986,28 @@
         smg.userData.emberLight.intensity = burning ? (0.45 + Math.sin(now * 0.022) * 0.15) : 0;
       }
 
+      // Vintage lantern live flame flicker behind frosted glass
+      const lnt = this.toolObjects.lantern;
+      if (lnt && this.activeToolId === 'lantern' && lnt.userData.lanternFlame) {
+        const slL = (typeof getActiveSlot === 'function') ? getActiveSlot() : null;
+        const lit = !!(slL && slL.toolId === 'lantern' && slL.active !== false);
+        const ft = now * 0.001;
+        const flick = 0.86 + 0.14 * Math.sin(ft * 15.3) + 0.09 * Math.sin(ft * 29.7 + 1.3);
+        const swayX = Math.sin(ft * 11.4) * 0.08 + Math.cos(ft * 19.2) * 0.04;
+        const swayZ = Math.cos(ft * 13.7) * 0.06;
+        lnt.userData.lanternFlame.visible = lit;
+        if (lit) {
+          lnt.userData.lanternFlame.scale.set(0.92 + 0.12 * Math.sin(ft * 18.0), 0.82 + 0.34 * flick, 0.92 + 0.12 * Math.cos(ft * 16.5));
+          lnt.userData.lanternFlame.rotation.set(swayX, ft * 1.4, swayZ);
+        }
+        if (lnt.userData.lanternLight) {
+          lnt.userData.lanternLight.intensity = lit ? (1.45 * flick) : 0;
+        }
+        if (lnt.userData.lanternGlassMat) {
+          lnt.userData.lanternGlassMat.emissiveIntensity = lit ? (0.58 + 0.32 * flick) : 0.0;
+        }
+      }
+
       // --- SPRING-DAMPER VIEWMODEL INERTIA, WEIGHTED STRIDE BOB & USE IMPULSES ---
       const p = this.phys;
       const prof = TOOL_HAND_PROFILES[this.activeToolId || 'empty'] || TOOL_HAND_PROFILES._default;
@@ -6148,79 +6186,35 @@
     const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a64a, roughness: 0.25, metalness: 0.9 });
 
     if (toolId === 'emf') {
-      // Detailed Tactical K-II EMF Detector (chamfered casing + rubber side grips + coil loop + backlit scale plate + glowing LEDs)
-      const bodyShape = new THREE.Shape();
-      bodyShape.moveTo(-0.044, -0.088); bodyShape.lineTo(0.044, -0.088);
-      bodyShape.lineTo(0.040, 0.072);  bodyShape.lineTo(0.026, 0.095);
-      bodyShape.lineTo(-0.026, 0.095); bodyShape.lineTo(-0.040, 0.072);
-      bodyShape.closePath();
-      const bodyGeo = new THREE.ExtrudeGeometry(bodyShape, { depth: 0.032, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.004, bevelSegments: 2 });
-      bodyGeo.rotateX(-Math.PI / 2);
-      bodyGeo.translate(0, -0.014, 0.005);
-      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1a1f28, roughness: 0.48, metalness: 0.28 });
-      const body = new THREE.Mesh(bodyGeo, bodyMat);
-      g.add(body);
-
-      const gripMat = new THREE.MeshStandardMaterial({ color: 0x0f1217, roughness: 0.88, metalness: 0.06 });
-      [-0.045, 0.045].forEach(gx => {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.026, 0.135), gripMat);
-        rail.position.set(gx, 0.0, 0.012);
-        g.add(rail);
-      });
-
-      // Top EMF inductive copper-coil sensor loop & protective tip bumper
-      const arch = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.0055, 8, 16, Math.PI), steelMat);
-      arch.rotation.x = Math.PI / 2; arch.position.set(0, 0.002, -0.096);
-      g.add(arch);
-      const coil = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.012, 0.042, 12), brassMat);
-      coil.rotation.x = Math.PI / 2; coil.position.set(0, 0.003, -0.095);
-      g.add(coil);
-
-      // Detailed K-II Meter face plate (printed mG markings, scale & status label)
-      const fc = document.createElement('canvas'); fc.width = 256; fc.height = 192;
-      const fctx = fc.getContext('2d');
-      fctx.fillStyle = '#11161e'; fctx.fillRect(0, 0, 256, 192);
-      fctx.strokeStyle = '#334155'; fctx.lineWidth = 4; fctx.strokeRect(8, 8, 240, 176);
-      fctx.fillStyle = '#94a3b8'; fctx.font = 'bold 20px monospace'; fctx.textAlign = 'center';
-      fctx.fillText('K-II EMF METER', 128, 36);
-      fctx.fillStyle = '#475569'; fctx.font = '14px monospace';
-      fctx.fillText('MAGNETIC FIELD (mG)', 128, 152);
-      const scaleLbl = ['1.5', '2.5', '10', '20', '30+'];
-      const scaleCol = ['#2ecc71', '#a3e635', '#facc15', '#f97316', '#ef4444'];
-      scaleLbl.forEach((txt, idx) => {
-        const sx = 38 + idx * 45;
-        fctx.fillStyle = scaleCol[idx];
-        fctx.fillRect(sx - 14, 102, 28, 6);
-        fctx.fillStyle = '#cbd5e1'; fctx.font = 'bold 14px monospace';
-        fctx.fillText(txt, sx, 126);
-      });
-      const faceTex = new THREE.CanvasTexture(fc);
-      const facePlate = new THREE.Mesh(new THREE.PlaneGeometry(0.072, 0.088), new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.35, metalness: 0.15 }));
-      facePlate.rotation.x = -Math.PI / 2; facePlate.position.set(0, 0.0235, -0.015);
-      g.add(facePlate);
-
+      // Rugged Signal Module GLB (#5) replacing primitive K-II box (targetHeight=0.17m => scale=1.0 for real size!)
+      const emfHit = new THREE.Mesh(new THREE.BoxGeometry(0.098, 0.045, 0.170), darkPlastic);
+      g.add(emfHit);
       const leds = [];
       const ledColors = [0x2ecc71, 0xa3e635, 0xfacc15, 0xf97316, 0xef4444];
+      const scEmf = isViewmodel ? 1.0 : 1.25;
       for (let i = 0; i < 5; i++) {
-        const lx = -0.025 + i * 0.0125;
-        const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.0058, 0.0064, 0.005, 10), steelMat);
-        bezel.position.set(lx, 0.024, -0.022);
-        g.add(bezel);
+        // Aligned directly over the 5 horizontal colored dots on emf_signal_module.glb (front rotated to +Y, top to -Z)
+        const lx = (-0.0245 + i * 0.01225) * scEmf;
         const lm = new THREE.MeshBasicMaterial({ color: 0x1a1e26 });
-        const led = new THREE.Mesh(new THREE.SphereGeometry(0.0052, 10, 10), lm);
-        led.position.set(lx, 0.0265, -0.022);
+        const led = new THREE.Mesh(new THREE.SphereGeometry(0.0052 * scEmf, 10, 10), lm);
+        led.position.set(lx, 0.0232 * scEmf, -0.051 * scEmf);
         g.add(led);
         leds.push({ mesh: led, onColor: ledColors[i] });
       }
-      const pwrBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0095, 0.007, 10), new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.4 }));
-      pwrBtn.position.set(0, 0.024, 0.052);
-      g.add(pwrBtn);
+      ModularArchLoader.attach(g, 'emfSignalModule', {
+        scale: scEmf,
+        rotX: -Math.PI / 2,
+        castShadow: !isViewmodel,
+        receiveShadow: !isViewmodel,
+        persistAcrossReset: isViewmodel,
+        hideMeshes: [emfHit],
+        keepRaycastHitOnHidden: !isViewmodel
+      });
       if (isViewmodel) {
         const emfGlow = new THREE.PointLight(0x2ecc71, 0, 1.8);
-        emfGlow.position.set(0, 0.055, -0.02);
+        emfGlow.position.set(0, 0.055, -0.04);
         g.add(emfGlow);
         g.userData.emfGlowLight = emfGlow;
-        // Slight roll toward eyes so K-II meter & LEDs read clearly over fingers
         const emfWrap = new THREE.Group();
         emfWrap.rotation.set(0.08, 0, 0.24);
         while (g.children.length) emfWrap.add(g.children[0]);
@@ -6458,45 +6452,128 @@
         receiveShadow: !isViewmodel,
         persistAcrossReset: isViewmodel
       });
+    } else if (toolId === 'lantern') {
+      // vintageLantern manifest already normalizes targetHeight=0.30m => scale multiplier ~0.92..1.10!
+      const lMult = isViewmodel ? 0.92 : 1.10;
+      const lH = 0.30 * lMult;
+      const hitCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.055 * lMult, 0.068 * lMult, lH, 10), brassMat);
+      g.add(hitCyl);
+      // Animated live fire nested strictly INSIDE the frosted matte glass globe (Blender Z in [-0.32..-0.02] * lH)
+      const flameGrp = new THREE.Group();
+      flameGrp.position.set(0, -0.195 * lH, 0);
+      const outerFlame = new THREE.Mesh(
+        new THREE.ConeGeometry(0.044 * lH, 0.165 * lH, 10),
+        new THREE.MeshBasicMaterial({ color: 0xff7a18, transparent: true, opacity: 0.90, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      outerFlame.position.y = 0.08 * lH;
+      const innerFlame = new THREE.Mesh(
+        new THREE.ConeGeometry(0.024 * lH, 0.105 * lH, 8),
+        new THREE.MeshBasicMaterial({ color: 0xfff0aa, transparent: true, opacity: 0.96, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      innerFlame.position.y = 0.055 * lH;
+      const wickGlow = new THREE.Mesh(
+        new THREE.SphereGeometry(0.048 * lH, 10, 10),
+        new THREE.MeshBasicMaterial({ color: 0xff9d38, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      wickGlow.position.y = 0.045 * lH;
+      flameGrp.add(outerFlame, innerFlame, wickGlow);
+      g.add(flameGrp);
+      g.userData.lanternFlame = flameGrp;
+      if (isViewmodel) {
+        const lLight = new THREE.PointLight(0xffa44a, 1.45, 7.6, 1.65);
+        lLight.position.set(0, -0.14 * lH, 0.04);
+        g.add(lLight);
+        g.userData.lanternLight = lLight;
+      }
+      ModularArchLoader.attach(g, 'vintageLantern', {
+        scale: lMult,
+        castShadow: !isViewmodel,
+        receiveShadow: !isViewmodel,
+        persistAcrossReset: isViewmodel,
+        hideMeshes: [hitCyl],
+        keepRaycastHitOnHidden: !isViewmodel,
+        onAttach: inst => {
+          inst.traverse(ch => {
+            if (!ch.isMesh) return;
+            const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
+            const patched = mats.map(m => {
+              if (!m || !/LanternGlass/i.test(m.name)) return m;
+              const gm = new THREE.MeshStandardMaterial({
+                color: 0xf7ecd8,
+                roughness: 0.58,
+                metalness: 0.04,
+                transparent: true,
+                opacity: 0.42,
+                emissive: 0xff8b24,
+                emissiveIntensity: 0.72,
+                depthWrite: false,
+                side: THREE.DoubleSide
+              });
+              g.userData.lanternGlassMat = gm;
+              return gm;
+            });
+            ch.material = Array.isArray(ch.material) ? patched : patched[0];
+          });
+        }
+      });
     }
     return g;
   }
 
   function spawnSaltBarrierMesh(id, x, z, dirX, dirZ, halfLen = 0.78, charges = 4, maxCharges = 4, y = 0) {
     const group = new THREE.Group();
-    group.position.set(x, y + 0.015, z);
+    group.position.set(x, y + 0.006, z);
     const angle = Math.atan2(dirX, dirZ);
     group.rotation.y = angle;
     const saltMat = new THREE.MeshStandardMaterial({
       color: 0xf4f8ff,
       emissive: 0x162436,
-      emissiveIntensity: 0.35,
-      roughness: 0.65,
-      metalness: 0.08
+      emissiveIntensity: 0.28,
+      roughness: 0.72,
+      metalness: 0.04
     });
     const crystals = [];
-    const span = Math.max(0.42, halfLen - 0.06);
-    const moundCount = clamp(Math.round(halfLen * 11), 7, 17);
-    for (let i = 0; i < moundCount; i++) {
-      const t = (moundCount === 1) ? 0 : (i / (moundCount - 1)) * 2 - 1;
-      const mound = new THREE.Mesh(new THREE.DodecahedronGeometry(0.105 - Math.abs(t) * 0.018, 1), saltMat);
-      mound.scale.set(1.15, 0.36, 1.38);
-      mound.position.set((Math.random() - 0.5) * 0.05, 0.012, t * span);
-      mound.rotation.y = Math.random() * Math.PI;
-      mound.receiveShadow = true;
-      mound.userData = { interactType: 'saltPile', saltId: id, baseZ: t * span };
-      group.add(mound);
-      crystals.push(mound);
-    }
-    const granCount = clamp(Math.round(halfLen * 24), 16, 36);
-    for (let i = 0; i < granCount; i++) {
-      const gMesh = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.014, 0.028), saltMat);
-      const gz = randRange(-span - 0.04, span + 0.04);
-      gMesh.position.set(randRange(-0.18, 0.18), 0.008, gz);
-      gMesh.rotation.y = Math.random() * 3.14;
-      gMesh.userData = { baseZ: gz };
-      group.add(gMesh);
-      crystals.push(gMesh);
+    // Raycast collider proxy hidden once high-detail salt ridge GLB attaches
+    const hitBar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.28, 0.09, Math.max(0.6, halfLen * 2.0)),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    );
+    hitBar.position.y = 0.035;
+    hitBar.userData = { interactType: 'saltPile', saltId: id };
+    group.add(hitBar);
+
+    // #4 Salt Powder Ridge GLB stretched seamlessly across the doorway/corridor span (Blender Y => glTF Z)
+    ModularArchLoader.attach(group, 'saltRidge', {
+      scaleVec: [1.0, 1.35, Math.max(0.85, halfLen * 2.05)],
+      castShadow: false,
+      receiveShadow: true,
+      interactData: { interactType: 'saltPile', saltId: id },
+      onAttach: inst => {
+        inst.traverse(ch => {
+          if (ch.isMesh) { ch.userData.baseScaleY = ch.scale.y; crystals.push(ch); }
+        });
+      }
+    });
+    // #10 White Crystal Powder Pile mounds scattered naturally beside the poured ridge (targetMax=0.26m)
+    const moundSpecs = [
+      [-0.17, -halfLen * 0.52, 0.72, 0.4],
+      [ 0.18,  halfLen * 0.22, 0.62, 1.7],
+      [-0.14,  halfLen * 0.68, 0.80, 2.8]
+    ];
+    for (const [mx, mz, msc, mrot] of moundSpecs) {
+      ModularArchLoader.attach(group, 'saltPile', {
+        pos: [mx, 0, mz],
+        rotY: mrot,
+        scale: msc,
+        castShadow: false,
+        receiveShadow: true,
+        interactData: { interactType: 'saltPile', saltId: id },
+        onAttach: inst => {
+          inst.traverse(ch => {
+            if (ch.isMesh) { ch.userData.baseScaleY = ch.scale.y; crystals.push(ch); }
+          });
+        }
+      });
     }
     scene.add(group);
     const rec = {
@@ -6780,6 +6857,10 @@
 
     updateFromState(st, dt, voiceLevel) {
       this.loadHunter(st.avatar==='woman');
+      if (this.rig && this.rig.coatMeshes) {
+        const showCoat = !!st.coat;
+        this.rig.coatMeshes.forEach(cm => { cm.visible = showCoat; });
+      }
       this.targetPos.set(st.x, st.y || 0, st.z);
       const moveDist = this.root.position.distanceTo(this.targetPos);
       this.root.position.lerp(this.targetPos, Math.min(1, dt * 14));
@@ -7448,7 +7529,8 @@
     GHOST_VARIANT_URLS: {
       ashen: './Meshy_Wraith_Animated.glb',
       bride: './assets_data/wraith_bride_animated.glb',
-      void:  './assets_data/wraith_void_animated.glb'
+      void:  './assets_data/wraith_void_animated.glb',
+      ghoul: './assets_data/wraith_ghoul_animated.glb'
     },
     meshyGlbBufMap: new Map(),
 
@@ -7456,6 +7538,7 @@
       const gid = (typeof match !== 'undefined' && match.ghostType && match.ghostType.id) ? match.ghostType.id : 'spirit';
       if (['mourner', 'banshee', 'mare', 'yurei', 'myling', 'hantu'].includes(gid)) return this.GHOST_VARIANT_URLS.bride;
       if (['demon', 'revenant', 'oni', 'raiju', 'jinn', 'shade'].includes(gid)) return this.GHOST_VARIANT_URLS.void;
+      if (['poltergeist', 'phantom'].includes(gid)) return this.GHOST_VARIANT_URLS.ghoul;
       return this.GHOST_VARIANT_URLS.ashen;
     },
 
@@ -8014,16 +8097,20 @@
     if (hasSkinned) {
       const avatar = cloneSkinnedHierarchy(proto);
       let skel = null;
+      const coatMeshes = [];
       avatar.traverse(o => {
         if (!o.isMesh) return;
         o.frustumCulled = false;
         o.castShadow = true;
         o.receiveShadow = true;
         const mats = Array.isArray(o.material) ? o.material : [o.material];
+        let isCoat = /WandererCoat/i.test(o.name || '');
         mats.forEach(m => {
           if (!m) return;
+          if (/WandererCoat/i.test(m.name || '')) isCoat = true;
           if (/Std_Eye_/i.test(m.name)) { m.envMapIntensity = 0.28; m.roughness = Math.max(m.roughness ?? 0.26, 0.28); }
         });
+        if (isCoat) { o.visible = false; coatMeshes.push(o); }
         if (!skel && o.isSkinnedMesh) skel = o.skeleton;
       });
       const findBone = name => skel.bones.find(b => b.name === name) || skel.bones[0];
@@ -8046,7 +8133,7 @@
       });
       if(currentMapId==='mansion')FieldSkin.dress?.(avatar, female);
       avatar.visible = false;
-      return { avatar, neck, bones, clavR, clavL, handR, female, isCC4: true };
+      return { avatar, neck, bones, clavR, clavL, handR, coatMeshes, female, isCC4: true };
     }
     const avatar = proto.clone();
     const source = avatar.getObjectByProperty('isMesh', true);
@@ -8129,6 +8216,10 @@
       if (this.hunter) {
         const { avatar, bones } = this.hunter;
         avatar.visible = local.alive&&(!active||!haunt.mirror('empty',active));
+        if (this.hunter.coatMeshes) {
+          const showCoat = !!expedition.coat;
+          this.hunter.coatMeshes.forEach(cm => { cm.visible = showCoat; });
+        }
         const headYaw=active?haunt.headTurn(active):0;
         const squat=clamp((local.floorY+1.65-local.y)/.6,0,1);
         const stride=Math.sin(local.walkBob)*.43*(local.gait||0);
@@ -8369,6 +8460,7 @@
     worldState.cctvIRLight = null;
     worldState.vanCctvMesh = null;
     worldState.vanCctvMat = null;worldState.refreshCamp=null;
+    worldState.vanFloodlight = { on: false, spot: null, target: null, bulbMat: null, lever: null };
     worldState.breaker.on = true;
     worldState.breaker.mesh = null;
     worldState.breaker.ledMat = null;
@@ -9020,13 +9112,55 @@
     if(currentMapId==='mansion')rackTools.push('detector');
     rackTools.forEach((tid, idx) => {
       const m = createToolMesh(tid, false);
-      const tz = 9.25 + idx * 0.41;
+      const tz = 9.20 + idx * 0.36;
       m.position.set(-2.35, 0.98, tz);
       m.rotation.y = Math.PI / 2;
       m.scale.setScalar(1.12);
       m.traverse(ch => { ch.userData = { interactType: 'vanTool', toolId: tid }; });
       scene.add(m);
       worldState.vanRackItems.push({ toolId: tid, mesh: m, pos: new THREE.Vector3(-2.35, 0.98, tz) });
+    });
+
+    // #7 Vintage Toggle Switch in Field Base Van -> toggles exterior yard/porch floodlight ("Прожектор двора")
+    const floodGrp = new THREE.Group();
+    floodGrp.position.set(2.96, 1.42, 10.65);
+    floodGrp.rotation.y = -Math.PI / 2;
+    floodGrp.userData = { interactType: 'vanFloodlight' };
+    const floodHit = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.24, 0.14),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    );
+    floodHit.userData = { interactType: 'vanFloodlight' };
+    floodGrp.add(floodHit);
+    scene.add(floodGrp);
+
+    // Exterior floodlight fixture mounted above front edge of Van facing the mansion walkway
+    const floodBulbMat = new THREE.MeshBasicMaterial({ color: 0x3b4048 });
+    const floodLamp = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.16), floodBulbMat);
+    floodLamp.position.set(0, 2.75, 7.52);
+    scene.add(floodLamp);
+    const floodSpot = new THREE.SpotLight(0xffe7bd, 0, 28, 0.86, 0.56, 1.35);
+    floodSpot.position.set(0, 2.72, 7.42);
+    const floodTarget = new THREE.Object3D();
+    floodTarget.position.set(0, 0.0, -0.5);
+    scene.add(floodTarget);
+    floodSpot.target = floodTarget;
+    scene.add(floodSpot);
+    worldState.vanFloodlight = { on: false, spot: floodSpot, target: floodTarget, bulbMat: floodBulbMat, lever: null };
+
+    ModularArchLoader.attach(floodGrp, 'vintageToggleSwitch', {
+      scale: 1.0,
+      castShadow: false,
+      receiveShadow: true,
+      interactData: { interactType: 'vanFloodlight' },
+      onAttach: inst => {
+        const lever = inst.getObjectByName('SwitchLever');
+        if (lever) {
+          lever.userData.baseRotX = lever.rotation.x;
+          worldState.vanFloodlight.lever = lever;
+          lever.rotation.x = worldState.vanFloodlight.on ? (lever.userData.baseRotX + 0.92) : lever.userData.baseRotX;
+        }
+      }
     });
 
     // Supply point at the ramp.
@@ -9236,6 +9370,66 @@
     ModularArchLoader.placeGLB('weatheredSovietRadio', 4.05, 0.53, -12.91);
     ModularArchLoader.placeGLB('weatheredWorkbench', 4.17, 3.265, -12.69, 0, true);
     ModularArchLoader.placeGLB('survivalChest', 7.7, 3.265, -10.5, Math.PI, true, null, { scale: 1.25 });
+
+    // Aged wall power sockets flush on solid interior walls (baseboard 0.36/3.58m, counters/benches 1.16/4.38m)
+    const sockets = [
+      // 1F — Foyer
+      [2.48, 0.36, -1.05, -Math.PI / 2],
+      [-2.48, 0.36, -0.95, Math.PI / 2],
+      [1.55, 0.36, -0.12, Math.PI],
+      // 1F — Living
+      [-2.72, 0.36, -1.35, -Math.PI / 2],
+      [-3.32, 0.36, -4.98, 0],
+      [-3.55, 0.36, -0.12, Math.PI],
+      // 1F — Dining
+      [-2.72, 0.36, -6.20, -Math.PI / 2],
+      [-8.88, 0.36, -7.80, Math.PI / 2],
+      // 1F — Kitchen (backsplash above counter + fridge/entry walls)
+      [-4.85, 1.16, -13.38, 0],
+      [-8.88, 0.36, -11.40, Math.PI / 2],
+      [-1.52, 0.36, -9.80, -Math.PI / 2],
+      // 1F — Study
+      [7.85, 0.36, -0.12, Math.PI],
+      [2.72, 0.36, -1.25, Math.PI / 2],
+      [4.65, 0.36, -5.78, 0],
+      // 1F — Hall, Utility, Workshop & Bathroom
+      [2.48, 0.36, -7.55, -Math.PI / 2],
+      [1.35, 1.16, -9.22, 0],
+      [8.88, 1.18, -10.35, -Math.PI / 2],
+      [2.72, 0.36, -9.85, Math.PI / 2],
+      [5.65, 1.18, -8.98, 0],
+      // 2F — Upper Hall, Bedrooms, Kids, Archive & Attic
+      [-2.48, 3.58, -5.65, Math.PI / 2],
+      [2.48, 3.58, -5.85, -Math.PI / 2],
+      [-2.72, 3.58, -2.55, -Math.PI / 2],
+      [-5.18, 3.58, -6.38, 0],
+      [-2.72, 3.58, -10.15, -Math.PI / 2],
+      [2.72, 3.58, -2.85, Math.PI / 2],
+      [5.60, 3.58, -1.42, Math.PI],
+      [2.72, 3.58, -6.85, Math.PI / 2],
+      [4.15, 4.38, -13.38, 0]
+    ];
+    for (const [sx, sy, sz, srot] of sockets) {
+      ModularArchLoader.placeGLB('agedSocket', sx, sy, sz, srot, false, null, { castShadow: false });
+    }
+
+    // #8 Weathered cast-iron skillet resting on kitchen gasStove burner + 2nd hanging flat on backsplash wall (targetMax=0.48m)
+    ModularArchLoader.placeGLB('weatheredSkillet', -7.30, 0.935, -12.88, 0.55, false, null, { scale: 1.0, castShadow: true });
+    ModularArchLoader.placeGLB('weatheredSkillet', -6.42, 1.52, -13.34, 0, false, null, { scale: 0.90, rotX: Math.PI / 2, castShadow: false });
+
+    // #11 Wild grass clumps scattered naturally around yard corners, porch flanks, evergreens & angel (clear of walkway & dig sites)
+    const grassSpots = [
+      [-2.55, 1.25, 0.3, 0.92], [2.45, 1.15, 1.4, 1.04], [-3.85, 2.35, 2.1, 1.15], [3.65, 2.10, -0.6, 0.96],
+      [-5.60, 1.45, 0.8, 1.12], [5.85, 1.55, 1.9, 1.06], [-8.40, 2.40, -1.2, 1.22], [8.55, 2.60, 2.7, 1.10],
+      [-10.85, 4.95, 0.5, 1.28], [11.20, 5.45, 1.8, 1.24], [-13.65, 11.95, 2.4, 1.32], [13.60, 11.20, -0.9, 1.18],
+      [-7.20, 8.80, 1.1, 1.05], [7.40, 9.10, -1.5, 1.08], [-4.85, 12.20, 0.2, 1.02], [4.95, 11.80, 2.6, 0.98],
+      [-15.80, -4.10, 0.7, 1.25], [15.90, -5.90, 2.0, 1.22], [-10.40, -14.80, 1.5, 1.15], [10.60, -14.40, -0.8, 1.12],
+      [-2.90, -15.60, 0.4, 0.96], [2.85, -15.80, 2.2, 1.04], [-9.20, -19.50, 1.2, 1.18], [-3.10, -21.20, -0.5, 1.08],
+      [-6.55, -17.35, 2.9, 0.86], [0.85, -18.90, 1.7, 1.14]
+    ];
+    for (const [gx, gz, grot, gsc] of grassSpots) {
+      ModularArchLoader.placeGLB('wildGrassClump', gx, 0.01, gz, grot, false, null, { scale: gsc, castShadow: false });
+    }
   }
 
   function rebuildMapWorld(mapId) {
@@ -9819,7 +10013,7 @@
     worldState.vanSupply[toolId] = Math.max(0, stock - 1);
 
     slot.toolId = toolId;
-    slot.active = (toolId === 'emf' || toolId === 'thermometer');
+    slot.active = (toolId === 'emf' || toolId === 'thermometer' || toolId === 'lantern');
     if(toolId==='detector')expedition.equip(slot);
     slot.charges = (def.defaultCharges || 1)+(toolId==='cctv'?field.gear('cctv'):0);
     slot.written = false;
@@ -10172,7 +10366,7 @@
     const tId = sl.toolId;
     if(tId==='detector'&&field.active){expedition.power(sl);return;}
 
-    if (tId === 'uv' || tId === 'spiritBox' || tId === 'camera') {
+    if (tId === 'uv' || tId === 'spiritBox' || tId === 'camera' || tId === 'lantern') {
       sl.active = !sl.active;
       audio.flashClick();
       FirstPersonRigSystem.triggerUseImpulse(tId);
@@ -10340,7 +10534,7 @@
     worldState.clueProps.forEach(c => { if (!c.collected && c.grp) targets.push(c.grp); });
     worldState.candles.forEach(c => { if (c.hitGrp) targets.push(c.hitGrp); });
     scene.children.forEach(ch => {
-      if (ch.userData && ['vanSalt', 'vanBoard', 'vanCctv', 'vanDepart', 'clueProp', 'cursedMirror', 'candle'].includes(ch.userData.interactType) && ch.visible) {
+      if (ch.userData && ['vanSalt', 'vanBoard', 'vanCctv', 'vanDepart', 'vanFloodlight', 'clueProp', 'cursedMirror', 'candle'].includes(ch.userData.interactType) && ch.visible) {
         targets.push(ch);
       }
     });
@@ -10397,6 +10591,8 @@
           label = field.active?'[E] Снаряжение штаба':'🚐 [E] Открыть стеллаж фургона';
         } else if (u.interactType === 'vanDepart') {
           label = '🚐 [E] Уехать и завершить контракт';
+        } else if (u.interactType === 'vanFloodlight') {
+          label = (worldState.vanFloodlight && worldState.vanFloodlight.on) ? '[E] Выключить прожектор двора' : '[E] Включить прожектор двора';
         } else if (u.interactType === 'clueProp') {
           label = '[E] Осмотреть · '+u.title;
         } else if (u.interactType === 'cursedMirror') {
@@ -10475,6 +10671,8 @@
       openVanModal();
     } else if (u.interactType === 'vanDepart') {
       attemptDepart();
+    } else if (u.interactType === 'vanFloodlight') {
+      emitAction({ t: 'toggleVanFloodlight' });
     } else if (u.interactType === 'clueProp') {
       const targetObj = u._hitObj;
       if (targetObj && targetObj.visible) {
@@ -10694,6 +10892,18 @@
         audio.breakerTripSting(worldState.breaker.pos);
       }
       showToast(ev.on ? '⚡ Электричество восстановлено' : '⚡ Призрак выбил электрощиток!', !ev.on);
+    } else if (ev.t === 'vanFloodlightUpdate') {
+      const fl = worldState.vanFloodlight;
+      if (fl) {
+        fl.on = !!ev.on;
+        if (fl.spot) fl.spot.intensity = fl.on ? 3.2 : 0;
+        if (fl.bulbMat) fl.bulbMat.color.setHex(fl.on ? 0xffe4aa : 0x3b4048);
+        if (fl.lever) fl.lever.rotation.x = (fl.lever.userData.baseRotX ?? fl.lever.rotation.x) + (fl.on ? 0.92 : 0);
+        const vanRm = worldState.roomLights.get('van');
+        if (vanRm && vanRm.light) vanRm.light.intensity = fl.on ? 1.38 : 1.05;
+        if (audio && audio.lightSwitch) audio.lightSwitch({ x: 2.96, y: 1.42, z: 10.65 });
+        showToast(fl.on ? '💡 Прожектор двора: ВКЛ' : '💡 Прожектор двора: ВЫКЛ');
+      }
     } else if (ev.t === 'candleUpdate') {
       const c = worldState.candles.find(x => x.id === ev.candleId);
       if (c) {
@@ -10783,7 +10993,7 @@
         const perpX = -sb.dirZ, perpZ = sb.dirX;
         const windSide = (ev.wx * perpX + ev.wz * perpZ) >= 0 ? 1 : -1;
         sb.crystals.forEach((c, ci) => {
-          c.scale.y = 0.36 * ratio;
+          c.scale.y = (c.userData.baseScaleY ?? 0.36) * ratio;
           c.position.x += windSide * randRange(0.08, 0.34);
           if (sb.charges <= 0 && ci % 2 === 0) c.visible = false;
         });
@@ -11336,6 +11546,9 @@
       if (rl) broadcastWorldEvent({ t: 'lightUpdate', roomId: pkt.roomId, on: !rl.on });
     } else if (pkt.t === 'toggleBreaker') {
       broadcastWorldEvent({ t: 'breakerUpdate', on: !worldState.breaker.on });
+    } else if (pkt.t === 'toggleVanFloodlight') {
+      const fl = worldState.vanFloodlight;
+      if (fl) broadcastWorldEvent({ t: 'vanFloodlightUpdate', on: !fl.on });
     } else if (pkt.t === 'toggleCandle') {
       const c = worldState.candles.find(x => x.id === pkt.candleId);
       if (c) broadcastWorldEvent({ t: 'candleUpdate', candleId: c.id, lit: !c.lit });
@@ -12462,7 +12675,7 @@
           sb.integrity = sb.charges / Math.max(1, sb.maxCharges);
           const ratio = Math.max(0.14, sb.integrity);
           sb.crystals.forEach((c, ci) => {
-            c.scale.y = 0.36 * ratio;
+            c.scale.y = (c.userData.baseScaleY ?? 0.36) * ratio;
             if (sb.charges <= 0 && ci % 2 === 0) c.visible = false;
           });
           if (sb.charges <= 0) { sb.saltMat.color.setHex(0x8fa0b0); sb.saltMat.emissiveIntensity = 0.04; }
@@ -14560,6 +14773,7 @@
       flashOn: local.flashOn && !local.cctvOpen,
       toolId: sl ? sl.toolId : null,
       avatar:field.active?expedition.avatar:undefined,
+      coat: !!expedition.coat,
       uvOn: !!(sl && sl.toolId === 'uv' && sl.active && !local.cctvOpen),
       crucifixCharges: (sl && sl.toolId === 'crucifix') ? sl.charges : 0,
       coldBreath: local.currentTemp <= 1.8,
