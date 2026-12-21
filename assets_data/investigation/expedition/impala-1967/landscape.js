@@ -1,4 +1,4 @@
-import {route,highway,blend} from './handling.js?v=ride4';
+import {route,highway,blend} from './handling.js?v=ride5';
 
 // A periodic cloud field. Build the octaves once, then drift two layers of
 // it at different speeds. The other channels randomize the stars and maria.

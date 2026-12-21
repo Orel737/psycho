@@ -1,5 +1,5 @@
-import {vehicle,limit,blend,FORK,STOP} from './handling.js?v=ride4';
-import {buildRoute} from './road.js?v=ride4';
+import {vehicle,limit,blend,FORK,STOP} from './handling.js?v=ride5';
+import {buildRoute} from './road.js?v=ride5';
 import {shots} from './arrival.js?v=ride1';
 
 function tires(audio){
@@ -24,6 +24,7 @@ function tires(audio){
 // The rear rims are batched around a common axle in the game GLB.
 function axles(T,model,rig){
   const root=model.getObjectByName('Impala1967'),rear=new T.Group();
+  rear.name='Live rear axle';rear.rotation.order='ZXY';
   rear.position.set(0,.341,-1.21);
   for(const o of [...root.children])if(o.isMesh&&o.material?.name.startsWith('Wheel |')){
     o.position.sub(rear.position);rear.add(o);
@@ -36,6 +37,7 @@ function axles(T,model,rig){
       // rig.update restores the body and both knuckle orientations each frame.
       left.rotateX(s.spin);right.rotateX(s.spin);rear.rotation.x=s.spin;
       left.position.y=.341+fl;right.position.y=.341+fr;rear.position.y=.341+(rl+rr)/2;
+      rear.rotation.z=Math.atan2(rl-rr,1.758);
       body.position.y+=s.lift;body.rotateX(-s.pitch);body.rotateZ(-s.roll);
     },
     dispose(){
@@ -187,7 +189,7 @@ export function drive(T,api,car,model,rig,hud){
   const speedOut=hud.querySelector('.speed'),cue=hud.querySelector('.route-cue'),distance=hud.querySelector('.distance');
   const assist=hud.querySelector('[data-drive="assist"]');
   let cut=-1,elapsed=0,previousYaw=0,previousPitch=0,look=0,tilt=0,previousD=s.d;
-  let approachX,approachYaw,closing=0,driver=null,dash=false;
+  let approachX,approachYaw,closing=0,driver=null,view=0,followYaw=s.yaw;
   camera.near=.032;camera.far=116;
   camera.updateProjectionMatrix();
   rig.set('Engine',1);rig.set('Headlights',1);rig.set('Seat',1);
@@ -226,14 +228,23 @@ export function drive(T,api,car,model,rig,hud){
     rig.set('Steering',s.steer);rig.set('Throttle',gas);rig.set('Brake',brake);
     rig.update(dt);rig.roadFeedback(s.roll,s.pitch,s.speed,s.shock);wheels.animate(s);noise?.update(s);
     driver??=seatDriver(T,api,rig);
-    driver?.frame(car,s,cut,dash);
+    driver?.frame(car,s,cut,view!==0);
+    followYaw+=(s.yaw-followYaw)*(1-Math.exp(-dt*6));
     if(cut<0){
       look=limit(look+(l.yaw-previousYaw),-1.42,1.42);
       tilt=limit(tilt+(l.pitch-previousPitch),-.58,.64);
       if(Math.abs(l.yaw-previousYaw)<.00001)look*=Math.exp(-dt*1.24);
       if(Math.abs(l.pitch-previousPitch)<.00001)tilt*=Math.exp(-dt*1.6);
       const sway=reduced?.2:1;
-      if(dash){
+      if(view===2){
+        // Chase from above with yaw lag. Keep the suspension visible below
+        // the camera, without feeding the wheel impacts back into this view.
+        const yaw=followYaw+look,range=7.05+limit((1.35-camera.aspect)*3,0,3);
+        camera.position.set(0,3.72+tilt*2.5,range).applyAxisAngle(up,yaw).add(car.position);
+        aim.set(0,.4,-2.82).applyAxisAngle(up,yaw).add(car.position);
+        camera.lookAt(aim);
+        camera.fov=56+Math.abs(s.speed)*.18;
+      }else if(view===1){
         camera.position.set(.26,1.06+s.lift,-.526).applyAxisAngle(up,s.yaw).add(car.position);
         aim.set(-.402,.974+s.lift,.078).applyAxisAngle(up,s.yaw).add(car.position);
         camera.lookAt(aim);
@@ -265,15 +276,21 @@ export function drive(T,api,car,model,rig,hud){
     camera.updateProjectionMatrix();camera.updateMatrixWorld();
     previousYaw=l.yaw=camera.rotation.y;previousPitch=l.pitch=camera.rotation.x;
     l.x=camera.position.x;l.y=camera.position.y;l.z=camera.position.z;
-    road.update(dt,s.d,camera,s.speed);
+    road.update(dt,s.d,camera,s.speed,cut<0?s.sprays:null);
     return cut>=1;
   }
   return {frame,state:s,get cut(){return cut;},
   get showHands(){return cut<0;},
-  get inCabin(){return cut<0&&!dash;},
+  get inCabin(){return cut<0&&view===0;},
+  get chase(){return cut<0&&view===2;},
   toggleCamera(){
-    if(cut<0&&driver){dash=!dash;look=tilt=0;}
-    return dash;
+    if(cut<0){
+      view=(view+1)%3;
+      if(!driver&&view===1)view=2;
+      hud.querySelector('[data-drive=Camera]').textContent=['B · Камера','B · Водитель','B · Сверху'][view];
+      look=tilt=0;
+    }
+    return view!==0;
   },
   toggleAssist(){
     s.assist=!s.assist;assist.setAttribute('aria-pressed',String(s.assist));

@@ -1,4 +1,4 @@
-import {route,highway,surface,pits,pitRadius,blend} from './handling.js?v=ride4';
+import {route,highway,surface,pits,pitRadius,blend,poolLevel} from './handling.js?v=ride5';
 
 // Metre-scaled base layers. The supplied photographs carry colour; the
 // small normal and roughness tiles keep fine relief visible in the headlights.
@@ -112,7 +112,7 @@ export function pavement(T,group,z0){
           if(row&&i)idx.push(a-n-2,a-1,a,a-n-2,a,a-n-1);
         }
         if(d===end)break;
-        d=Math.min(end,d+(pit?.073:step));row++;
+        d=Math.min(end,d+(pit?.059:step));row++;
       }
       const g=new T.BufferGeometry();
       for(const [slot,data,size] of [['position',pos,3],['color',color,3],['uv',uv,2],['lane',lane,2]])
@@ -121,12 +121,12 @@ export function pavement(T,group,z0){
       const o=new T.Mesh(g,mat);o.name=name;group.add(o);
     }
   }
-  strip('Highway',103,529,.53,53,(d,u)=>{
+  strip('Highway',103,529,.53,89,(d,u)=>{
     const x=highway(d)+4.18*u;
     return [x,surface(d,x-route(d))*blend(d,199,217)-.021*blend(d,205,191)];
   },asphalt,true);
   const exitX=(d,u)=>Math.max(route(d)+2.58*u,d>177?highway(d)+4.14:-Infinity);
-  strip('Forest track',-2.8,210,.224,46,(d,u)=>{
+  strip('Forest track',-2.8,210,.224,66,(d,u)=>{
     const x=exitX(d,u);
     return [x,surface(d,x-route(d))-.024*blend(d,6,-2)+.005];
   },dirt,true);
@@ -178,8 +178,9 @@ function puddles(T,group,z0){
       #include <output_fragment>
     `);
   };
-  for(const [d,x,w,l,depth] of pits){
-    if(depth>=0)continue;
+  for(const pit of pits){
+    const [d,x,w,l]=pit,level=poolLevel(pit);
+    if(!Number.isFinite(level))continue;
     const g=new T.CircleGeometry(1,56);
     g.rotateX(-Math.PI/2);
     const a=g.attributes.position;
@@ -192,7 +193,7 @@ function puddles(T,group,z0){
     g.computeBoundingSphere();
     const water=new T.Mesh(g,m);
     water.name='Rain pool '+d;
-    water.position.set(route(d)+x,d>217?-.009:-.022,z0+d);
+    water.position.set(route(d)+x,level,z0+d);
     group.add(water);
   }
   return (dt,light)=>{clock.value+=dt;lamp.value.copy(light.position);};

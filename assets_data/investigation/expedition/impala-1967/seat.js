@@ -170,15 +170,16 @@ function createImpala(api) {
       document.body.classList.add('impala-driving','impala-loading');
       dash.hidden=false;dash.classList.remove('moving');assist.setAttribute('aria-pressed','true');
       dash.querySelector('[data-drive=Camera]').setAttribute('aria-pressed','false');
+      dash.querySelector('[data-drive=Camera]').textContent='B · Камера';
       dash.querySelector('.route-cue').textContent='Загрузка дороги…';
       dash.querySelector('.distance').textContent='';
-      import('./drive.js?v=ride4').then(m=>{if(token===pending)makeTrip=m.drive;})
+      import('./drive.js?v=ride5').then(m=>{if(token===pending)makeTrip=m.drive;})
         .catch(e=>{console.warn('Impala route',e);if(token===pending){closeRoad();toast('Дорога не загрузилась · старт на базе');}});
     }
     try{
       const [file,logic,sound,glass,look]=await Promise.all([
         new THREE.GLTFLoader().loadAsync(url+'Cinematic.glb?v=67j'),
-        import('./rig.js?v=ride4'),import('./audio/controller.js?v=67h'),import('./mirrors.js?v=67h'),import('./finish.js?v=ride4')
+        import('./rig.js?v=ride5'),import('./audio/controller.js?v=67h'),import('./mirrors.js?v=67h'),import('./finish.js?v=ride5')
       ]);
       if(token!==pending)return;
       const model=group=file.scene;model.name='bodywork';model.rotation.y=-Math.PI/2;
@@ -201,7 +202,7 @@ function createImpala(api) {
       }
       rig=logic.createImpalaRig(THREE,model,{audio:bus});
       mirrors=glass.createMirrors(THREE,api,model,rig);
-      import('./grip.js?v=ride4').then(m=>m.createGrip(THREE,model)).then(g=>{
+      import('./grip.js?v=ride5').then(m=>m.createGrip(THREE,model)).then(g=>{
         if(token!==pending){g.dispose();return;}
         grip=g;grip.update(0,!!seat||!!trip,0);
       }).catch(e=>console.warn('Driver grip',e));

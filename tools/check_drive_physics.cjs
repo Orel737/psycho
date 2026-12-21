@@ -1,10 +1,11 @@
 // Run with Node 22.12+ using node tools/check_drive_physics.cjs
 'use strict'
 const assert = require('node:assert/strict')
-const { vehicle, route, START, FORK, STOP, pits, roadHeight } = require('../assets_data/investigation/expedition/impala-1967/handling.js')
+const { vehicle, route, START, FORK, STOP, pits, roadHeight, poolLevel, pitRadius } = require('../assets_data/investigation/expedition/impala-1967/handling.js')
 for(const [d,x,w,l,depth] of pits){
   if(depth>=0)continue
-  const level=d>FORK?-.009:-.027
+  const level=poolLevel([d,x,w,l,depth])
+  if(!Number.isFinite(level))continue
   assert(roadHeight(d,route(d)+x)<level,'puddle must cover the floor at '+d)
 }
 const [P, R, N, D] = [0, 1, 2, 3]
@@ -48,12 +49,19 @@ function controls(fps) {
 // Hold W without steering from the highway to the camera handoff at STOP.
 function assistedRun(fps) {
   const s = vehicle(), dt = 1 / fps
+  let splashes=0
   let frames = 0, peak = 0, deviation = 0, travel = 0, lift = 0
   let asphalt = 0, gravel = 0, forkFrame = 0, maxBrake = 0
   assert.equal(s.assist, true)
   while (s.d > STOP && frames < 60 * fps) {
     const { d, speed, gas, brake } = s
     s.drive(dt, 1, 0, 0, D)
+    for(const hit of s.sprays){
+      assert(pits.some(p=>poolLevel(p)===hit.y && pitRadius(p,hit.z,hit.x-route(hit.z))<.85),
+        'spray should originate inside a wet pothole')
+      assert(hit.depth>.005 && Math.abs(hit.speed)>1.4)
+      splashes++
+    }
     const at = `${fps} fps, ${s.d.toFixed(2)} m from camp`
     assert(s.d < d && speed - s.speed < 6 * dt, `stall or impact at ${at}`)
     assert(!s.shoulder, `false shoulder warning at ${at}`)
@@ -74,6 +82,7 @@ function assistedRun(fps) {
       gravel += s.shock
     }
   }
+  assert(splashes>12,'expected multiple tyre splashes on the way to camp')
   assert(s.d <= STOP && deviation < 1.25, 'reach the handoff while following the road')
   assert(peak > 20 && maxBrake > .1, 'reach highway speed and brake before the exit')
   assert(s.contacts.length === 4 && travel > .05 && lift > .01, 'suspension follows uneven ground')

@@ -17,16 +17,21 @@ export function route(d){
 export const tangent=d=>atan((route(d+.25)-route(d-.25))*2);
 export const width=d=>2.45+1.52*blend(d,173,211);
 export const pits=[
-  [443,.87,.64,.91,-.043],[419,-.71,.77,1.17,-.054],
+  [443,.87,.64,.91,-.058],[419,-.71,.77,1.17,-.064],
   [385,1.22,.59,.77,-.038],[357,-.92,.62,1.06,-.049],
   [328,.44,.94,1.12,-.052],[289,-1.25,.49,.67,-.039],
   [263,.9,.56,.9,-.044],[239,-.39,.89,1.08,-.051],
-  [178, .96,.53,.69,-.087],[155,-.65,.48,.65,-.079],
-  [148,.38,.52,.76,.053],[126,.89,.53,.91,-.091],
+  [178, .96,.53,.69,-.125],[155,-.65,.48,.65,-.079],
+  [148,.38,.52,.76,.053],[126,.89,.53,.91,-.136],
   [109,-.98,.43,.67,-.065],[92,-.84,1.11,.93,.062],
-  [80,.81,.49,.86,-.083],[72,.47,.55,.72,-.055],
-  [58,-.96,.44,.74,-.067],[41,.9,.69,.88,.059],[31,-.41,.7,.85,-.064]
+  [80,.81,.49,.86,-.108],[72,.47,.55,.72,-.055],
+  [58,-.96,.44,.74,-.104],[41,.9,.69,.88,.059],[31,-.41,.7,.85,-.064]
 ];
+// A few exposed basins remain dry. Water height is shared by the
+// free surface and the tyre emitter, in metres from the road datum.
+export function poolLevel(p){
+  return p[4]>=0||p[0]===385||p[0]===109?-Infinity:p[0]>FORK?-.021:-.045;
+}
 // A shared chipped lip and sunken bowl for the tyres and the render mesh.
 export function pitRadius(p,d,u){
   const a=(d-p[0])/p[3],b=(u-p[1])/p[2];
@@ -34,7 +39,7 @@ export function pitRadius(p,d,u){
 }
 export function pitOffset(p,d,u){
   const r=pitRadius(p,d,u);
-  return p[4]*(1-blend(r,.19,1))+(p[4]<0?.006*exp(-((r-.95)**2)/.015):0);
+  return p[4]*(1-blend(r,.19,1))+(p[4]<0?.012*exp(-((r-.95)**2)/.016):0);
 }
 export function surface(d,u){
   if(d<16)return 0;
@@ -54,7 +59,8 @@ export function roadHeight(d,x){
 }
 export function vehicle(){
   const s={d:START,x:route(START),yaw:tangent(START),speed:0,steer:0,spin:0,gas:0,brake:0,
-    lift:0,roll:0,pitch:0,shock:0,assist:true,shoulder:false,contacts:[0,0,0,0]};
+    lift:0,roll:0,pitch:0,shock:0,assist:true,shoulder:false,contacts:[0,0,0,0],sprays:[]};
+  const sprayDistance=[0,0,0,0];
   let vz=0,vp=0,vr=0,pedal=1;
   function step(dt,gas,brake,axis,gear){
     const {speed:v,d,x,yaw}=s;
@@ -108,7 +114,23 @@ export function vehicle(){
     const c=s.contacts;
     for(let i=0;i<4;i++){
       const side=(i%2?1:-1)*.879,f=i<2?1.814:-1.21;
-      c[i]=roadHeight(s.d-f*cos(s.yaw)+side*sin(s.yaw),s.x-f*sin(s.yaw)+side*cos(s.yaw));
+      const z=s.d-f*cos(s.yaw)-side*sin(s.yaw),wx=s.x-f*sin(s.yaw)+side*cos(s.yaw);
+      const u=wx-route(z),height=surface(z,u);
+      const drop=c[i]-height;
+      // A loaded suspension can extend only so quickly over a sharp lip.
+      c[i]=Math.max(height,c[i]-dt*2.75);
+      // Use vertical wheel speed so the kick is identical at 60 and 240 Hz.
+      if(vel>1&&wet>0)s.shock=Math.max(s.shock,wet*Math.min(1,Math.abs(drop)/dt*.143));
+      sprayDistance[i]-=vel*dt;
+      if(vel>1.4&&height<-.02&&sprayDistance[i]<=0){
+        for(const p of pits){
+          const line=poolLevel(p);
+          if(Math.abs(z-p[0])>=p[3]||height+.005>=line||pitRadius(p,z,u)>.84)continue;
+          sprayDistance[i]=.16;
+          s.sprays.push({x:wx,z,y:line,side:Math.sign(side),yaw:s.yaw,speed:v,depth:line-height});
+          break;
+        }
+      }
     }
     const lift=(c[0]+c[1]+c[2]+c[3])*.25;
     const pitch=(c[0]+c[1]-c[2]-c[3])/6.048+.0044*accel;
@@ -119,6 +141,7 @@ export function vehicle(){
     s.shock=Math.max(s.shock*exp(-dt*11),Math.min(1,Math.abs(vz)*4+Math.abs(vp)));
   }
   s.drive=(dt,gas,brake,axis,gear)=>{
+    s.sprays.length=0;
     for(let t=dt;t>0;t-=1/120)step(Math.min(t,1/120),gas,brake,axis,gear);
   };
   return s;

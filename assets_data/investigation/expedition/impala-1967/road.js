@@ -1,6 +1,6 @@
-import {route,highway,surface,blend} from './handling.js?v=ride4';
-import {pavement,photo} from './pavement.js?v=ride4';
-import {landscape} from './landscape.js?v=ride4';
+import {route,highway,surface,blend} from './handling.js?v=ride5';
+import {pavement,photo} from './pavement.js?v=ride5';
+import {landscape} from './landscape.js?v=ride5';
 
 // Local road set. One strip of geometry per surface; all roadside furniture
 // is batched, including trees and the reflectors on the delineators.
@@ -139,7 +139,9 @@ export function buildRoute(T,scene){
   const fog=scene.fog,background=scene.background;
   scene.fog=new T.FogExp2(0x293b4a,.023);
   scene.background=new T.Color(0x293b4a);
-  function update(dt,d,camera,speed){
+  const spray=wheelSpray(T,group,z0,random);
+  function update(dt,d,camera,speed,events){
+    spray(dt,events);
     let nearest=lamps[0];
     for(const l of lamps)if(Math.abs(l[1]-d)<Math.abs(nearest[1]-d))nearest=l;
     pool.position.set(nearest[0],5.67,z0+nearest[1]);
@@ -167,4 +169,46 @@ export function buildRoute(T,scene){
     assets.forEach(o=>o.dispose());
   }
   return {update,dispose};
+}
+
+// A fixed pool of drops in world space, emitted at the four tyre contacts.
+// Lower speed makes a shorter fan and shallower water releases fewer drops.
+function wheelSpray(T,group,z0,random){
+  const capacity=380,drops=Array.from({length:capacity},()=>({life:0}));
+  const g=new T.SphereGeometry(1,5,3);
+  const m=new T.MeshBasicMaterial({color:0xa5c2d0,transparent:true,opacity:.52,depthWrite:false});
+  const mesh=new T.InstancedMesh(g,m,capacity),dummy=new T.Object3D();
+  mesh.name='Tyre spray';mesh.count=0;mesh.frustumCulled=false;group.add(mesh);
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  const v=new T.Vector3(),up=new T.Vector3(0,1,0);
+  let cursor=0;
+  return (dt,events)=>{
+    if(events)for(const e of events){
+      const energy=Math.min(1,Math.abs(e.speed)/18),num=Math.ceil(6+15*energy*Math.min(1,e.depth*22));
+      const c=Math.cos(e.yaw),s=Math.sin(e.yaw);
+      for(let j=0;j<num;j++){
+        const p=drops[cursor++%capacity];
+        const side=e.side*(.7+random()*4.4)*energy,trail=e.speed*(random()*.4-.15);
+        p.x=e.x+e.side*.066;p.y=e.y+.045;p.z=e.z+z0;
+        p.vx=side*c+trail*s;p.vz=trail*c-side*s;
+        p.vy=(1.1+random()*4.6)*energy;
+        p.radius=.005+.019*random();p.life=.48+random()*.34;
+      }
+    }
+    let n=0;
+    for(const p of drops){
+      if(p.life<=0)continue;
+      p.life-=dt;p.vy-=9.81*dt;
+      p.x+=p.vx*dt;p.z+=p.vz*dt;p.y+=p.vy*dt;
+      if(p.y<-.04){p.life=0;continue;}
+      dummy.position.set(p.x,p.y,p.z);
+      v.set(p.vx,p.vy,p.vz);
+      const r=p.radius*blend(p.life,0,.37);
+      dummy.scale.set(r,r*(1+v.length()*.53),r);
+      dummy.quaternion.setFromUnitVectors(up,v.normalize());
+      dummy.updateMatrix();mesh.setMatrixAt(n++,dummy.matrix);
+    }
+    mesh.count=n;
+    if(n)mesh.instanceMatrix.needsUpdate=true;
+  };
 }
