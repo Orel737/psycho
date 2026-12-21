@@ -1,5 +1,5 @@
-import {vehicle,limit,blend,FORK,STOP} from './handling.js?v=ride3';
-import {buildRoute} from './road.js?v=ride3';
+import {vehicle,limit,blend,FORK,STOP} from './handling.js?v=ride4';
+import {buildRoute} from './road.js?v=ride4';
 import {shots} from './arrival.js?v=ride1';
 
 function tires(audio){

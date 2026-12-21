@@ -1,57 +1,80 @@
-import {route,highway,surface,pits,pitRadius,blend} from './handling.js?v=ride3';
+import {route,highway,surface,pits,pitRadius,blend} from './handling.js?v=ride4';
 
-// World units are metres. Reuse the dirt set on both road shoulders.
-const decoded=new Map();
-function image(name){
-  if(!decoded.has(name)){
-    const img=new Image();
-    img.decoding='async';
-    img.src=new URL('./terrain/'+name+'.jpg',import.meta.url).href;
-    decoded.set(name,img);
-  }
-  return decoded.get(name);
+// Metre-scaled base layers. The supplied photographs carry colour; the
+// small normal and roughness tiles keep fine relief visible in the headlights.
+export function photo(T,name,size=2048){
+  const url=new URL('../../../materials/'+name+'.jpg',import.meta.url);
+  const t=new T.Texture();
+  t.name=name;
+  t.wrapS=t.wrapT=T.MirroredRepeatWrapping;
+  t.encoding=T.sRGBEncoding;t.anisotropy=8;
+  let gone=false;
+  t.addEventListener('dispose',()=>{gone=true;t.image?.close?.();});
+  new T.ImageLoader().load(url.href,async img=>{
+    if(gone)return;
+    let source=img;
+    if(img.width>size&&window.createImageBitmap){
+      try{
+        source=await createImageBitmap(img,{resizeWidth:size,resizeHeight:size,resizeQuality:'high',imageOrientation:'flipY'});
+        t.flipY=false;
+      }catch{/* The original JPEG also works on older WebViews. */}
+    }
+    if(gone){source.close?.();return;}
+    t.image=source;t.needsUpdate=true;
+  });
+  return t;
 }
-for(const kind of ['asphalt','dirt','grass'])for(const map of ['color','normal','rough'])image(kind+'-'+map);
 
 function ground(T,kind){
   const dirt=kind==='dirt',grass=kind==='grass',paved=kind==='asphalt';
-  const m=new T.MeshStandardMaterial({vertexColors:true,roughness:grass?.98:dirt?.82:.73,
-    normalScale:new T.Vector2().setScalar(paved?.38:grass?.7:.62),metalness:0});
-  m.color.setHex(paved?0x36373a:dirt?0x523f2b:0x343921);
-  let disposed=false;
-  m.addEventListener('dispose',()=>{disposed=true;});
-  for(const [map,slot] of [['color','map'],['normal','normalMap'],['rough','roughnessMap']]){
-    const img=image(kind+'-'+map);
-    const attach=()=>{
-      if(disposed||!img.naturalWidth)return;
-      const tex=new T.Texture(img);
-      tex.wrapS=tex.wrapT=T.RepeatWrapping;
-      tex.anisotropy=8;
-      if(slot==='map'){
-        tex.encoding=T.sRGBEncoding;
-        if(paved)m.color.setRGB(1.15,1.77,2.16);
-        else m.color.setScalar(dirt?1.22:.93);
-      }
-      tex.needsUpdate=true;m[slot]=tex;m.needsUpdate=true;
-    };
-    if(img.complete)attach();else img.addEventListener('load',attach,{once:true});
-  }
-  if(!grass){
-    // A continuous wet film is shinier in the ruts and fractured at the edges.
-    m.customProgramCacheKey=()=>kind+'-wet3';
-    m.onBeforeCompile=shader=>{
-      shader.vertexShader='attribute vec2 lane; varying vec2 roadUV;\n'+shader.vertexShader.replace(
-        '#include <begin_vertex>','#include <begin_vertex>\nroadUV=lane;');
-      shader.fragmentShader='varying vec2 roadUV;\n'+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
-        #include <roughnessmap_fragment>
-        float wheelPath=abs(abs(roadUV.x)-.88);
-        float runoff=sin(roadUV.y*.79+sin(roadUV.x*7.))*sin(roadUV.x*3.7+roadUV.y*.38);
-        float film=clamp(.37+.27*runoff+.47*(1.-smoothstep(.07,.38,wheelPath)),0.,1.);
-        roughnessFactor=clamp(roughnessFactor*(1.-.62*film),.14,.98);
-        diffuseColor.rgb*=1.-.29*film;
-      `);
-    };
-  }
+  const tile=name=>{
+    const t=new T.TextureLoader().load(new URL('./terrain/'+kind+'-'+name+'.jpg',import.meta.url).href);
+    t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8;
+    return t;
+  };
+  const base=grass?tile('color'):photo(T,dirt?'soil':'asphalt');
+  base.encoding=T.sRGBEncoding;
+  const m=new T.MeshStandardMaterial({map:base,vertexColors:true,roughness:grass?.96:dirt?.86:.77,
+    normalMap:tile('normal'),roughnessMap:tile('rough'),
+    normalScale:new T.Vector2().setScalar(paved?.28:grass?.61:.39),metalness:0});
+  if(paved)m.color.setRGB(.63,.74,.83);
+  if(dirt)m.color.setRGB(.76,.79,.83);
+  const overlay=grass?photo(T,'leaves',1024):dirt?photo(T,'tracks'):null;
+  if(overlay)m.addEventListener('dispose',()=>overlay.dispose());
+
+  // One pair of continuous prints follows the route. Fade to bare soil at
+  // the sides and on the highway shoulders. Do not repeat tyres across U.
+  const layer=dirt?`
+    float u=roadUV.x+.032*sin(.41*roadUV.y)+.018*sin(.89*roadUV.y);
+    float tread=1.-smoothstep(.13,.36,abs(abs(u)-.88));
+    float band=1.-smoothstep(1.04,1.42,abs(u));
+    vec2 tc=vec2(.5+u/2.84,-roadUV.y/2.99);
+    vec3 mud=texture2D(fieldMap,tc).rgb;
+    float weight=band*(.46+.54*tread)*smoothstep(0.,8.,roadUV.y)*(1.-smoothstep(192.,209.,roadUV.y));
+    sampledDiffuseColor.rgb=mix(sampledDiffuseColor.rgb,mud,weight);
+  `:grass?`
+    float spread=sin(roadUV.y*.72+roadUV.x*.74)+.58*sin(.94*roadUV.x-roadUV.y*.21);
+    float fall=smoothstep(.22,2.98,roadUV.x+spread*.85);
+    vec3 litter=texture2D(fieldMap,vUv*mat2(.91,.37,-.37,.91)).rgb;
+    sampledDiffuseColor.rgb=mix(sampledDiffuseColor.rgb,litter*vec3(.83,.75,.72),fall*(.81+.095*spread));
+  `:'';
+  m.customProgramCacheKey=()=>kind+'-wet4';
+  m.onBeforeCompile=shader=>{
+    if(overlay)shader.uniforms.fieldMap={value:overlay};
+    shader.vertexShader='attribute vec2 lane; varying vec2 roadUV;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\nroadUV=lane;');
+    shader.fragmentShader='varying vec2 roadUV;\n'+shader.fragmentShader;
+    if(overlay)shader.fragmentShader='uniform sampler2D fieldMap;\n'+shader.fragmentShader.replace(
+      '#include <map_fragment>',T.ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;',layer+'\ndiffuseColor *= sampledDiffuseColor;'));
+    if(!grass)shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      float wheelPath=abs(abs(roadUV.x)-.88);
+      float runoff=sin(roadUV.y*.79+sin(roadUV.x*7.))*sin(roadUV.x*3.7+roadUV.y*.38);
+      float film=clamp(.37+.27*runoff+.47*(1.-smoothstep(.07,.38,wheelPath)),0.,1.);
+      roughnessFactor=clamp(roughnessFactor*(1.-.6*film)+.13*(sampledDiffuseColor.r-.15),.16,.97);
+      diffuseColor.rgb*=1.-.32*film;
+    `);
+  };
   return m;
 }
 
@@ -60,7 +83,7 @@ function ground(T,kind){
 export function pavement(T,group,z0){
   const asphalt=ground(T,'asphalt'),dirt=ground(T,'dirt'),grass=ground(T,'grass');
   function strip(name,from,to,step,n,point,mat,detail=false){
-    const spacing=mat===dirt?2.17:2;
+    const spacing=mat===dirt?2.32:mat===asphalt?1.68:2.21;
     for(let begin=from;begin<to;begin+=32){
       const end=Math.min(begin+32,to),pos=[],uv=[],idx=[],color=[],lane=[];
       let row=0,d=begin;
@@ -71,19 +94,20 @@ export function pavement(T,group,z0){
           const delta=x-route(d);
           pos.push(x,y,d+z0);
           uv.push((detail?delta:x)/spacing,-d/spacing);
-          lane.push(delta,d);
+          const margin=Math.min(Math.abs(x-highway(d))-4.18,d<211?Math.abs(delta)-2.58:Infinity);
+          lane.push(mat===grass?margin:detail?delta:6,d);
           const wave=.5+.5*Math.sin(x*1.66+d*.69+Math.sin(d*.4))*Math.sin(x*.73-d*.22);
           let tint=.85+.24*wave;
           if(detail){
             const ruts=Math.exp(-(((Math.abs(delta)-.87)/.22)**2));
-            tint*=1-(mat===dirt?.38:.13)*ruts;
+            tint*=1-(mat===dirt?.21:.13)*ruts;
             if(pit){
               const r=pitRadius(pit,d,delta);
               tint*=.34+.66*blend(r,.4,1.12);
             }
             if(mat===dirt)tint*=1-.44*blend(Math.abs(delta),1.76,2.61);
           }
-          color.push(tint*(mat===grass?.62:1),tint,tint*(mat===grass?.74:1));
+          color.push(tint,tint,tint*(mat===grass?.83:1));
           const a=row*(n+1)+i;
           if(row&&i)idx.push(a-n-2,a-1,a,a-n-2,a,a-n-1);
         }

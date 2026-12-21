@@ -166,6 +166,7 @@ function createExpedition(api){
         const m=part.material=part.material.clone();
         m.emissiveMap=m.map;m.emissive.setHex(key==='tree'?0x536780:0x919ea9);
         m.emissiveIntensity=key==='angel'?.065:key==='mask'?.68:.38;
+        if(key==='angel')MansionSurfaces.statue(m);
         if(key==='car'||key==='bike'){m.metalness=.34;m.roughness=.48;}
       });
     }});return o;

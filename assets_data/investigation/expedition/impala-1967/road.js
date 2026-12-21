@@ -1,6 +1,6 @@
-import {route,highway,surface,blend} from './handling.js?v=ride3';
-import {pavement} from './pavement.js?v=ride3';
-import {landscape} from './landscape.js?v=ride3';
+import {route,highway,surface,blend} from './handling.js?v=ride4';
+import {pavement,photo} from './pavement.js?v=ride4';
+import {landscape} from './landscape.js?v=ride4';
 
 // Local road set. One strip of geometry per surface; all roadside furniture
 // is batched, including trees and the reflectors on the delineators.
@@ -24,15 +24,35 @@ export function buildRoute(T,scene){
     if(!batches.has(m))batches.set(m,{g,items:[]});
     batches.get(m).items.push(dummy.matrix.clone());
   }
-  const paint=basic(0x999786),ochre=basic(0xd4a950),steel=basic(0x38454f),post=basic(0x8897a2);
+  const paint=basic(0x999786),ochre=basic(0xd4a950),post=basic(0x8897a2);
   const red=basic(0xff4627),cold=basic(0xe6ded0),timber=basic(0x171a19);
-  const bulb=basic(0xffe8ae),guard=new T.MeshPhongMaterial({color:0x17212c,emissive:0x05080a,specular:0x141f2b,shininess:38});
+  const metal=photo(T,'worn-steel',1024);
+  // The posts, long beams and lamp brackets share instanced unit boxes.
+  // Project the metal at the same physical scale on every face.
+  const steel=new T.MeshPhongMaterial({color:0xb5c0cc,map:metal,emissive:0x030505,specular:0x11181f,shininess:32});
+  steel.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`
+      #include <uv_vertex>
+      vec3 size=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+      vec3 p=position*size;
+      vUv=(abs(normal.x)>.5?p.zy:abs(normal.y)>.5?p.xz:p.xy)/1.35+instanceMatrix[3].xz*.37;
+    `);
+  };
+  const guard=steel;
+  const bulb=basic(0xffe6b0),lampCore=new T.SphereGeometry(.5,14,9);
+  function diffuser(name){
+    const map=photo(T,name,512);
+    return new T.MeshPhongMaterial({color:0x182431,map,emissive:0xffaf5a,emissiveMap:map,
+      emissiveIntensity:.89,bumpMap:map,bumpScale:.021,transparent:true,depthWrite:false,
+      opacity:.68,specular:0x0e1722,shininess:22});
+  }
+  const lens=diffuser('ribbed-glass'),bottom=diffuser('ripple-glass');
   const glowMap=texture(128,128,c=>{
     const grd=c.createRadialGradient(64,64,0,64,64,64);
     for(const [k,f] of [[0,'#ffffffff'],[.065,'#fff5d9cc'],[.24,'#ffd39545'],[1,'#ffb75900']])grd.addColorStop(k,f);
     c.fillStyle=grd;c.fillRect(0,0,128,128);
   });
-  const glow=basic(0xffde9c,{map:glowMap,blending:T.AdditiveBlending,transparent:true,depthWrite:false,side:T.DoubleSide,fog:false});
+  const glow=basic(0xffde9c,{map:glowMap,opacity:.56,blending:T.AdditiveBlending,transparent:true,depthWrite:false,side:T.DoubleSide,fog:false});
   const stripe=basic(0xfbc178,{map:glowMap,transparent:true,opacity:.24,depthWrite:false,blending:T.AdditiveBlending});
   const lamps=[];
   for(let j=0;j<208;j++){
@@ -53,8 +73,15 @@ export function buildRoute(T,scene){
       const side=d<225?-1:1,X=x+side*4.97;
       batch(steel,X,3.43,d,.12,7.1,.12);
       batch(steel,X-side*1.41,6.89,d,2.92,.094,.112);
-      batch(bulb,X-side*2.80,6.79,d,.53,.077,.39);
-      batch(glow,X-side*2.8,6.72,d,7.6,7.6,1,0,0,quad);
+      const head=X-side*2.80;
+      batch(steel,head,6.817,d,.695,.105,.437);
+      for(const k of [-1,1]){
+        batch(steel,head+k*.316,6.727,d,.041,.135,.409);
+        batch(bulb,head+k*.137,6.724,d,.25,.107,.29,0,0,lampCore);
+      }
+      for(const sideZ of [-1,1])batch(lens,head,6.718,d+sideZ*.192,.602,.127,.009);
+      batch(bottom,head,6.651,d,.616,.009,.405);
+      batch(glow,head,6.69,d-.36,6.7,6.7,1,0,0,quad);
       lamps.push([X-side*2.8,d]);
       batch(stripe,X-side*3.58,.036,d+2,6.9,17,1,0,-PI/2,quad);
       for(let m=0;m<17;m++)batch(stripe,X-side*3.45+(random()-.5)*1.6,.038,d+random()*10,

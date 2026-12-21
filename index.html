@@ -786,14 +786,15 @@
 </div>
 
 <link rel="stylesheet" href="assets_data/investigation/expedition/impala-1967/seat.css?v=drive3">
-<script src="assets_data/investigation/expedition/impala-1967/seat.js?v=drive3"></script>
-<script src="assets_data/investigation/expedition.js"></script>
+<script src="assets_data/investigation/expedition/impala-1967/seat.js?v=ride4"></script>
+<script src="assets_data/investigation/expedition.js?v=ride4"></script>
 <script src="assets_data/investigation/field.js?v=drive1"></script>
 <script src="assets_data/investigation/hud.js"></script>
-<script src="assets_data/investigation/anatomy.js"></script>
+<script src="assets_data/investigation/anatomy.js?v=ride4"></script>
 <script src="assets_data/investigation/meadow.js"></script>
 <script src="assets_data/investigation/grip.js"></script>
 <script src="assets_data/investigation/camp.js"></script>
+<script src="assets_data/investigation/mansion-surfaces.js"></script>
 <script src="assets_data/investigation/room.js"></script>
 <script src="assets_data/investigation/motion.js"></script>
 <script src="assets_data/investigation/rehearsal.js"></script>
@@ -8043,6 +8044,7 @@
         b.userData.worldQ = wq;
         b.userData.invWorldQ = wq.clone().invert();
       });
+      if(currentMapId==='mansion')FieldSkin.dress?.(avatar, female);
       avatar.visible = false;
       return { avatar, neck, bones, clavR, clavL, handR, female, isCC4: true };
     }
@@ -8115,6 +8117,7 @@
     body.frustumCulled = false;
     source.parent.add(body);
     source.removeFromParent();
+    if(currentMapId==='mansion')FieldSkin.dress?.(avatar, female);
     avatar.visible = false;
     return { avatar, neck, bones, female, isCC4: false };
   }
@@ -8454,6 +8457,7 @@
       onAttach: shell => {
         fitServiceStair(shell);
         kit.windows(shell);
+        MansionSurfaces.house(shell,ROOMS);
         fallbackFloor.visible = false;
       }
     });
@@ -8700,10 +8704,10 @@
       const knob=new THREE.Mesh(new THREE.SphereGeometry(.024,10,8),MATS.brass);
       knob.position.set(-s*.43,-.12,.044);pivot.add(knob);worldState.drawers.push({obj:pivot,hinge:s*1.35});
     }
-    // Kitchen: lower the backsplash under the window and align the appliances along the wall.
+    // The tiled kitchen wall continues behind the appliances and below the window.
     addSculptedBlock(1.80, 0.80, 0.80, -5.74, 0.43, -10.91, woodDark, true, 0.02);
     addSculptedBlock(1.86, 0.07, 0.86, -5.74, 0.865, -10.91, MATS.doorWood, false, 0.015);
-    addSculptedBlock(3.42, 0.92, 0.04, -5.94, 0.50, -13.36, MATS.tile, false, 0.005);
+
     ModularArchLoader.placeGLB('rustyRetroFridge', -8.20, 0.03, -12.86, 0, true, null, { scale: 0.9 });
     ModularArchLoader.placeGLB('gasStove', -7.15, 0.03, -12.98, 0, true);
     ModularArchLoader.placeGLB('vanitySink', -5.85, 0.03, -12.94, 0, true, null, { scale: 1.0 });

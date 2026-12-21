@@ -1,53 +1,169 @@
 'use strict';
-// Corrections for fp_hands_rigged.glb only. Keep the source and its sleeve atlas intact.
+// Mansion and Impala only. All projections use the rest pose, before skinning.
 const FieldSkin=(()=>{
-  const states=new WeakMap();
-  let texture;
-  function surface(original){
-    if(!texture){
-      texture=new THREE.TextureLoader().load('assets_data/investigation/skin4k.webp');
-      texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
-      texture.anisotropy=4;
+  const states=new WeakMap(), textures=new Map(), outfits=new WeakMap();
+  function sample(name,size=1024){
+    if(textures.has(name))return textures.get(name);
+    const map=new THREE.TextureLoader().load('assets_data/materials/'+name+'.jpg',tex=>{
+      // Share a bounded GPU copy across the two hand rigs, mirrors and teammates.
+      const canvas=document.createElement('canvas');
+      canvas.width=canvas.height=size;
+      const ctx=canvas.getContext('2d');
+      if(!ctx)return;
+      ctx.drawImage(tex.image,0,0,size,size);
+      tex.image=canvas;
+      tex.needsUpdate=true;
+    });
+    map.name=name;
+    map.encoding=THREE.sRGBEncoding;
+    map.anisotropy=4;
+    // Mirroring would reverse the twill at each tile boundary.
+    if(name!=='skin-scar')map.wrapS=map.wrapT=name==='denim'?THREE.RepeatWrapping:THREE.MirroredRepeatWrapping;
+    textures.set(name,map);
+    return map;
+  }
+  const vary='varying vec3 fieldPoint, fieldAxis;\n';
+  const detail=`
+    vec3 fieldSample(sampler2D tex,vec3 p,vec3 w){
+      return w.x*texture2D(tex,p.zy).rgb + w.y*texture2D(tex,p.xz).rgb + w.z*texture2D(tex,p.xy).rgb;
     }
+    #ifndef FIELD_OUTFIT
+      uniform sampler2D dermis, scar;
+      #ifdef FIELD_HAND
+        uniform float rightHand;
+      #endif
+    #endif
+    #if defined(FIELD_OUTFIT) || defined(FIELD_WOMAN)
+      uniform sampler2D denim;
+    #endif
+    #ifdef FIELD_OUTFIT
+      uniform sampler2D knit, bootLeather;
+    #endif
+  `;
+  const albedo=`
+    vec3 base=diffuseColor.rgb;
+    vec3 w=pow(abs(fieldAxis),vec3(4.));
+    w/=max(.001,w.x+w.y+w.z);
+    float relief=0., coverage=0., finishRoughness=0.;
+    #ifndef FIELD_OUTFIT
+      // Each rig has its own palm plane. A single projection on the back
+      // of the right hand keeps the three scars off palms, sleeves and fingers.
+      float skin,back;
+      vec2 patchUV;
+      float nail=0.;
+      #ifdef FIELD_HAND
+        skin=smoothstep(.511,.534,fieldPoint.y)*smoothstep(.012,.065,base.r-base.g);
+        patchUV=(fieldPoint.xy-vec2(-.013,.582))/vec2(.096,.103)+.5;
+        back=rightHand*smoothstep(.18,.65,fieldAxis.z)*smoothstep(.0,.019,fieldPoint.z);
+      #elif defined(FIELD_WOMAN)
+        skin=smoothstep(.125,.16,abs(fieldPoint.x))*smoothstep(.035,.12,base.r-base.g)
+             *(1.-smoothstep(.115,.152,fieldPoint.y));
+        patchUV=(vec2(-fieldPoint.z,-fieldPoint.y)+vec2(.066,.004))/vec2(.064,.095)+.5;
+        back=step(fieldPoint.x,0.)*smoothstep(.2,.7,-fieldAxis.x);
+      #else
+        skin=smoothstep(.16,.32,abs(fieldPoint.x));
+        patchUV=vec2(-fieldPoint.z-.078,dot(fieldPoint.xy-vec2(-.659,1.179),vec2(-.84,-.54)))
+                /vec2(.085,.102)+.5;
+        back=step(fieldPoint.x,0.)*smoothstep(.22,.73,dot(fieldAxis.xy,vec2(-.54,.84)));
+      #endif
+      vec3 grain=fieldSample(dermis,fieldPoint*7.6,w);
+      vec2 edges=abs(patchUV-.5);
+      back*=1.-smoothstep(.39,.5,max(edges.x,edges.y));
+      // The two photographs have the same underlying skin. Transfer the
+      // difference to preserve pore continuity and avoid a rectangular decal.
+      vec3 clean=texture2D(dermis,patchUV).rgb;
+      vec3 marked=texture2D(scar,patchUV).rgb;
+      grain+=1.45*back*(marked-clean)*step(.01,marked.r);
+      skin*=step(.01,clean.r);
+      float pores=grain.g-.404;
+      vec3 tone=base*clamp(grain*vec3(1.52,2.47,3.53),vec3(.48),vec3(1.85));
+      #ifdef FIELD_HAND
+        vec2 tip=(fieldPoint.yz-vec2(.640,-.026))*vec2(126.,143.);
+        float nailEdge=length(tip*tip);
+        float thumb=rightHand*(1.-smoothstep(-.082,-.077,fieldPoint.x));
+        nail=thumb*(1.-smoothstep(.78,1.,nailEdge));
+        float rim=thumb*(1.-smoothstep(.05,.26,abs(nailEdge-1.)));
+        float crease=exp(-pow(abs(fieldPoint.y-.615)*600.,2.))*thumb;
+        float flush=exp(-pow(abs(fieldPoint.y-.635)*65.,2.));
+        tone*=vec3(1.,1.-.13*flush,1.-.08*flush)*(1.-.19*rim-.09*crease);
+        vec3 plate=mix(vec3(.61,.31,.237),vec3(.79,.61,.48),smoothstep(.66,.82,tip.x));
+        tone=mix(tone,plate,.73*nail);
+      #endif
+      diffuseColor.rgb=mix(base,tone,skin);
+      finishRoughness=clamp(.59-.48*pores-.23*nail,.31,.78);
+      coverage=skin;
+      relief=skin*(1.-nail)*pores;
+    #endif
+    #if defined(FIELD_OUTFIT) || defined(FIELD_WOMAN)
+      // Keep the GLB's folds, seams, normal and roughness maps. Both
+      // outfits use a single atlas with separate bind-space measurements.
+      vec3 fibre=fieldSample(denim,fieldPoint*3.65+vec3(.327,.438,.15),w);
+      float amount,leather=0.;
+      #ifdef FIELD_OUTFIT
+        float shirt=smoothstep(.917,.951,fieldPoint.y);
+        leather=1.-smoothstep(.191,.215,fieldPoint.y);
+        fibre=mix(fibre,fieldSample(knit,fieldPoint*3.9,w),shirt);
+        fibre=mix(fibre,fieldSample(bootLeather,fieldPoint*5.1,w),leather);
+        amount=smoothstep(.018,.033,fieldPoint.y);
+        float shade=mix(mix(.006,.002,shirt),.009,leather);
+      #else
+        amount=smoothstep(-.859,-.825,fieldPoint.y)*(1.-smoothstep(.112,.164,fieldPoint.y));
+        amount*=1.-smoothstep(.037,.085,base.g);
+        float shade=.016;
+      #endif
+      amount*=1.-smoothstep(.078,.17,base.g);
+      amount*=step(.00001,fibre.g);
+      float fold=clamp(.63+.37*base.g/shade,.55,1.6);
+      diffuseColor.rgb=mix(diffuseColor.rgb,fibre*fold,.75*amount);
+      float thread=sqrt(max(0.,fibre.g))-.14;
+      finishRoughness=mix(finishRoughness,mix(.86,.48,leather)-.33*thread,amount);
+      coverage=max(coverage,amount*.72);
+      relief+=thread*amount;
+    #endif
+  `;
+  function surface(original,part,side){
     const mat=original.clone();
+    const maps={};
+    if(part!=='OUTFIT'){
+      maps.dermis={value:sample('skin')};
+      maps.scar={value:sample('skin-scar')};
+      if(part==='HAND')maps.rightHand={value:side==='R'?1:0};
+    }
+    if(part==='OUTFIT'||part==='WOMAN')maps.denim={value:sample('denim')};
+    if(part==='OUTFIT'){
+      maps.knit={value:sample('knit')};
+      maps.bootLeather={value:sample('black-leather',512)};
+    }
+    mat.defines={...mat.defines,['FIELD_'+part]:1};
     mat.onBeforeCompile=shader=>{
-      shader.uniforms.dermis={value:texture};
-      // Project in the bind pose so the grain follows the hand as the fingers flex.
-      const vary='varying vec3 skinPoint, skinAxis;\n';
+      Object.assign(shader.uniforms,maps);
       shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\nskinPoint=position;skinAxis=normal;');
-      shader.fragmentShader=vary+'uniform sampler2D dermis;\n'+shader.fragmentShader
-        .replace('#include <map_fragment>',`#include <map_fragment>
-          vec3 base=diffuseColor.rgb;
-          float skin=smoothstep(.511,.534,skinPoint.y)*smoothstep(.012,.065,base.r-base.g);
-          vec3 w=pow(abs(skinAxis),vec3(4.));
-          w/=max(.001,w.x+w.y+w.z);
-          vec3 p=skinPoint*4.7;
-          vec2 tip=(skinPoint.yz-vec2(.640,-.026))*vec2(126.,143.);
-          float nailEdge=length(tip*tip);
-          float thumb=1.-smoothstep(-.082,-.077,skinPoint.x);
-          float nail=thumb*(1.-smoothstep(.78,1.,nailEdge));
-          float rim=thumb*(1.-smoothstep(.05,.26,abs(nailEdge-1.)));
-          float crease=exp(-pow(abs(skinPoint.y-.615)*600.,2.))*thumb;
-          vec3 grain=w.x*texture2D(dermis,p.zy).rgb+w.y*texture2D(dermis,p.xz).rgb+w.z*texture2D(dermis,p.xy).rgb;
-          float pores=grain.g-.52;
-          float flush=exp(-pow(abs(skinPoint.y-.635)*65.,2.));
-          vec3 dermal=pow(grain,vec3(2.2))*vec3(.85,1.04,1.24);
-          dermal*=vec3(1.,1.-.13*flush,1.-.08*flush);
-          vec3 tone=mix(base,dermal,.52)*(.88+.95*pores);
-          tone*=1.-.19*rim-.09*crease;
-          vec3 plate=mix(vec3(.61,.31,.237),vec3(.79,.61,.48),smoothstep(.66,.82,tip.x));
-          diffuseColor.rgb=mix(base,mix(tone,plate,.73*nail),skin);`)
+        '#include <begin_vertex>\nfieldPoint=position;fieldAxis=normal;');
+      shader.fragmentShader=vary+detail+shader.fragmentShader
+        .replace('#include <map_fragment>','#include <map_fragment>\n'+albedo)
         .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-          roughnessFactor=mix(roughnessFactor,clamp(.59-.48*pores-.23*nail,.31,.78),skin);`)
+          roughnessFactor=mix(roughnessFactor,finishRoughness,coverage);`)
         .replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
-          metalnessFactor*=1.-skin;`)
+          metalnessFactor*=1.-coverage;`)
         .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
           vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
-          vec3 relief=dFdx(pores)*normalize(dx)+dFdy(pores)*normalize(dy);
-          normal=normalize(normal-skin*(1.-nail)*.78*relief);`);
+          normal=normalize(normal-.78*(dFdx(relief)*normalize(dx)+dFdy(relief)*normalize(dy)));`);
+      // The dashboard fill uses the hand's albedo as its emissive map.
+      if(part==='HAND'&&mat.emissiveMap===mat.map&&mat.map)
+        shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
+          'totalEmissiveRadiance*=diffuseColor.rgb;');
     };
     return mat;
+  }
+  function dress(avatar,female){
+    avatar.traverse(o=>{
+      if(!o.isSkinnedMesh)return;
+      const src=o.material;
+      const part=female?'WOMAN':src.name==='Hunter_Outfit_Mat'?'OUTFIT':src.name==='Std_Skin_Arm'?'ARM':null;
+      if(!part)return;
+      if(!outfits.has(src))outfits.set(src,surface(src,part));
+      o.material=outfits.get(src);
+    });
   }
   // Measured joint centres, in millimetres. The two meshes are asymmetric.
   const anchors={
@@ -149,7 +265,7 @@ const FieldSkin=(()=>{
           parent=pos;
         });
       }
-      s={edits,original:mesh.material,skin:surface(mesh.material),raw:mesh.geometry,refined:refine(mesh.geometry,bones,side)};
+      s={edits,original:mesh.material,skin:surface(mesh.material,'HAND',side),raw:mesh.geometry,refined:refine(mesh.geometry,bones,side)};
       states.set(mesh,s);
     }
     if(s.house===house)return;
@@ -161,5 +277,5 @@ const FieldSkin=(()=>{
       boneInverses[e.i].copy(house?e.inverse:e.bind);
     }
   }
-  return {fit};
+  return {fit,dress};
 })();

@@ -88,6 +88,95 @@ function rainFilm(shader,glass,travel){
   `);
 }
 
+// Cinematic.glb batches by material within each moving part. Isolate the
+// upholstery and pendant from the doors, key, radio and floor mats.
+function fitTrim(THREE,renderer,model,probe){
+  const jobs=new Map(), tread={value:null}, coverage={value:0};
+  function assign(file,m,apply){
+    if(!jobs.has(file))jobs.set(file,new Map());
+    jobs.get(file).set(m,apply);
+  }
+  function pigment(m,tex,r,g,b){
+    m.map=m.emissiveMap=tex;
+    m.color.setRGB(r,g,b);
+    m.emissive.copy(m.color);
+  }
+  // Project once in part space, before the visors fold or the wheels turn.
+  function project(mesh,plane){
+    const {position:p,uv}=mesh.geometry.attributes;
+    for(let i=0;i<p.count;i++)uv.setXY(i,...plane(p.getX(i),p.getY(i),p.getZ(i)));
+    uv.needsUpdate=true;
+  }
+  model.traverse(o=>{
+    let m=o.material;
+    if(!m?.isMeshStandardMaterial)return;
+    const owner=o.parent.name;
+    if(owner==='Suspension' && m.name==='11_Saddle'){
+      m=o.material=m.clone();
+      // Keep the bench's sewn UVs, normal, piping and roughness.
+      assign('black-leather.jpg',m,tex=>pigment(m,tex,.46,.48,.51));
+    }else if(owner==='Suspension' && m.name==='12_Caramel'){
+      m=o.material=m.clone();
+      // Both visors have constant UVs in the export. Follow their incline.
+      project(o,(x,y,z)=>[x*3.6,.5+3.6*(.89*(y-.915)+.46*(z-.502))]);
+      assign('grey-leather.jpg',m,tex=>pigment(m,tex,.63,.65,.68));
+    }else if(owner==='Pendant' && ['Interior | oxidised bronze','Mats | bound vinyl'].includes(m.name)){
+      m=o.material=m.clone();
+      const face=m.name==='Mats | bound vinyl';
+      project(o,(x,y,z)=>[.5+19*x,.5+19*(y+.178)+8*(z+.022)]);
+      assign('silver.jpg',m,tex=>{
+        // Blackened recess under the brighter compass rose and rolled bezel.
+        if(face)pigment(m,tex,.15,.16,.18);
+        else pigment(m,tex,.64,.69,.77);
+        m.metalness=face?.77:.91;m.roughness=face?.43:.27;
+        m.bumpMap=tex;m.bumpScale=.000009;
+      });
+    }else if(m.name==='02_Brightwork' || m.name==='Wheel | Machined alloy'){
+      const rim=m.name==='Wheel | Machined alloy';
+      project(o,rim ? (x,y,z)=>[2.2*z,2.2*y] : (x,y,z)=>[1.3*(x+.83*z),1.3*(y-.51*z)]);
+      // The JPGs contain broad highlights. Use them as linear surface data
+      // so the actual reflection still comes from the moving view and PMREM.
+      assign(rim?'scratched-chrome.jpg':'chrome.jpg',m,tex=>{
+        m.roughnessMap=m.bumpMap=tex;
+        m.roughness=rim?.25:.27;
+        m.bumpScale=rim?.000055:.00009;
+      });
+    }else if(m.name==='Wheel | Vulcanised sidewall'){
+      // The original U circles the axle, V runs across the section. Sample
+      // one of the two tracks and feather into the embossed sidewall.
+      m.onBeforeCompile=shader=>{
+        shader.uniforms.tread67=tread;
+        shader.uniforms.coverage67=coverage;
+        shader.fragmentShader='uniform sampler2D tread67;\nuniform float coverage67;\n'+
+          shader.fragmentShader.replace('#include <map_fragment>',`
+            #include <map_fragment>
+            float across67=vUv.y-.5;
+            float crown67=coverage67*(1.-smoothstep(.176,.244,abs(across67)));
+            vec2 track67=vec2(clamp(.25+1.02*across67,.008,.492),.5+5.*vUv.x);
+            vec3 block67=texture2D(tread67,track67).rgb;
+            diffuseColor.rgb=mix(diffuseColor.rgb,block67*.30,crown67);
+          `);
+      };
+      assign('tread.jpg',m,tex=>{tread.value=tex;coverage.value=.94;});
+    }
+  });
+  // Leave GLB materials visible during the asynchronous loads. seat.reset
+  // releases all standard texture slots. Only the tread is a custom uniform.
+  let disposed=false;
+  probe.addEventListener('dispose',()=>{disposed=true;tread.value?.dispose();});
+  const loader=new THREE.TextureLoader().setPath('assets_data/materials/');
+  for(const [file,materials] of jobs){
+    loader.load(file,tex=>{
+      if(disposed){tex.dispose();return;}
+      tex.name=file;
+      tex.wrapS=tex.wrapT=THREE.MirroredRepeatWrapping;
+      tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+      if(!file.endsWith('chrome.jpg'))tex.encoding=THREE.sRGBEncoding;
+      for(const [m,apply] of materials){apply(tex);m.needsUpdate=true;}
+    },undefined,()=>console.warn('Impala texture unavailable',file));
+  }
+}
+
 export function finishCar(THREE,renderer,model) {
   const travel={value:new THREE.Vector3()};
   const studio=new THREE.Scene(), sky=new THREE.Color(.065,.092,.138);
@@ -117,6 +206,7 @@ export function finishCar(THREE,renderer,model) {
     baker.dispose();panel.dispose();
     studio.children.forEach(o=>o.material.dispose());
   }
+  fitTrim(THREE,renderer,model,probe);
   const seen=new Set();
   model.traverse(o=>{
     const m=o.material;
