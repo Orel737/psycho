@@ -397,8 +397,8 @@ function createHaunting(api){
       }
       const a=unit((t-4.4)*1.6)*unit((e.duration-t)*2);
       e.door.pivot.rotation.y=e.door.swing*a*.08;
-      const pos=e.door.pos;
-      eye.visible=a>0;eye.position.set(pos.x+e.dz*.55-e.dx*.075,l.y+.045,pos.z+Math.abs(e.dx)*.55-e.dz*.075);
+      const pos=e.door.pos,edge=e.door.reverseHinge?-1:1;
+      eye.visible=a>0;eye.position.set(pos.x+edge*e.dz*.55-e.dx*.075,l.y+.045,pos.z+edge*Math.abs(e.dx)*.55-e.dz*.075);
       eye.lookAt(cam.position);eye.position.y+=(a-1)*.084;eye.scale.y=a*(1-.95*Math.exp(-(((t-6.2)*12)**2)));
       return;
     }

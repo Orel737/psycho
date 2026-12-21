@@ -32,53 +32,183 @@ const MansionSurfaces=(()=>{
     return materials.get(name);
   }
 
-  // Room walls share meshes with the facade and adjacent rooms. Clip a thin
-  // single-sided finish to each solid panel, preserving the actual openings.
-  function walls(shell,room){
-    const kitchen=room.id==='kitchen',batches=new Map();
-    shell.traverse(panel=>{
-      if(!panel.isMesh||!/^F1_(Ext_(North|West|East)|Int_(RearBand|KitUtil|UtilWork))_(p\d+|end|lin\d+|sill\d+)$/.test(panel.name))return;
-      const box=new THREE.Box3().setFromObject(panel);
-      const alongX=/_(North|RearBand)_/.test(panel.name);
-      const axis=alongX?'x':'z',depth=alongX?'z':'x';
-      const [left,right,near,far]=alongX?[room.minX,room.maxX,room.minZ,room.maxZ]:[room.minZ,room.maxZ,room.minX,room.maxX];
-      const mid=(box.min[depth]+box.max[depth])/2;
-      const sign=Math.abs(mid-near)<.01?1:Math.abs(mid-far)<.01?-1:0;
-      const a=Math.max(left,box.min[axis]),b=Math.min(right,box.max[axis]);
-      if(!sign||b-a<.001)return;
-      // The exposed ends of the workshop have more spalling around the door and window.
-      const name=kitchen?'kitchen-tile':alongX?'plaster':'plaster-broken';
-      if(!batches.has(name))batches.set(name,{xyz:[],uv:[],index:[]});
-      const {xyz,uv,index}=batches.get(name),start=xyz.length/3;
-      const d=(sign>0?box.max[depth]:box.min[depth])+sign*(kitchen ? .007 : .003);
-      const dir=alongX?sign:-sign,[u0,u1]=dir>0?[a,b]:[b,a];
-      // Continuous metre-based UVs keep grout aligned across the lintels and sills.
-      const period=kitchen?2:3.3,origin=alongX?-8.9:-13.4;
-      for(const [u,y] of [[u0,box.min.y],[u1,box.min.y],[u1,box.max.y],[u0,box.max.y]]){
-        xyz.push(alongX?u:d,y,alongX?d:u);
-        uv.push(dir*(u-origin)/period,y/period);
+  // Each field describes the upper finish, its tint and an optional dado.
+  // The principal rooms share oak trim. Service rooms, baths and bedrooms
+  // use simpler painted plaster or paper instead of the reception panelling.
+  const hall=['limewash',0x969473,'oak'];
+  const bath=['limewash',0xc7c6ac,'mint'];
+  const roomsByFinish={
+    foyer:hall,hall,passage:hall,upper_hall:hall,
+    living:['damask',0xc5beb0,'oak'],
+    dining:['limewash',0xb69977,'oak'],
+    study:['limewash',0x4a6259,'oak'],
+    bathroom:bath,master_bath:bath,
+    utility:['limewash',0x827d69],
+    kitchen:['kitchen-tile',0x96928b],
+    workshop:['workshop-plaster',0x605d55],
+    master_bed:['linen',0xc39489],
+    walkin_closet:['limewash',0x977f70],
+    guest_bed:['limewash',0x7c8583],
+    kids_room:['limewash',0x839da1],
+    archive:['limewash',0x937052,'oak'],
+    attic:['boards',0xa49a8b]
+  };
+  // Tiling periods in metres. Reuse the GLB maps and the player's finish
+  // textures. GLTFLoader uses a top-left origin, TextureLoader bottom-left.
+  const wallMaps={
+    limewash:['Ceiling_Plaster_Cracked',3.96],
+    damask:['Wallpaper_Damask_Aged',2.52],
+    linen:['Wallpaper_Damask_Beige',3.24],
+    nursery:['Wallpaper_Kids_Clean',2.8],
+    boards:['Floor_Worn_Planks',2.65],
+    oak:['Wall_Wood_Wainscoting',1.92],
+    mint:['Tile_Cracked_Mint',1.6],
+    trim:['Wood_DarkOak_Trim',1.47],
+    'kitchen-tile':['Tile_Cracked_Mint',2,'kitchen-tile'],
+    'workshop-plaster':['Ceiling_Plaster_Cracked',3.3,'plaster'],
+    'workshop-plaster-broken':['Ceiling_Plaster_Peeling',3.3,'plaster-broken']
+  };
+
+  // Recessed timber returns behind the separate scanned sash. The panes in
+  // the GLB use local XY, including the two side elevations rotated about Y.
+  function windowTrim(pane,{xyz,uv,indices,colors}){
+    pane.geometry.computeBoundingBox();
+    const {x:w,y:h}=pane.geometry.boundingBox.max;
+    const sign=/_Ext_(North|West)_/.test(pane.name)?1:-1;
+    const corners=[[-1,-1],[1,-1],[1,1],[-1,1]];
+    const profile=[[-.001,.014],[-.001,.113],[.008,.121],[.049,.121],[.058,.115],[.058,.103]];
+    for(let i=0;i<4;i++){
+      const start=xyz.length/3;
+      for(const [rim,z] of profile){
+        for(const [x,y] of [corners[i],corners[(i+1)%4]]){
+          const p=new THREE.Vector3(x*(w+rim),y*(h+rim),sign*z).applyMatrix4(pane.matrixWorld);
+          xyz.push(p.x,p.y,p.z);
+          uv.push((i%2?y*h:x*w)/1.47,z+rim+i*.2);
+          colors.push(.96,.83,.72);
+        }
+        const j=xyz.length/3-2;
+        if(j>start){
+          if(sign>0)indices.push(j-2,j,j-1,j-1,j,j+1);
+          else indices.push(j-2,j-1,j,j-1,j+1,j);
+        }
       }
-      index.push(start,start+1,start+2,start,start+2,start+3);
+    }
+  }
+
+  function walls(shell,rooms){
+    const sources=new Map(),batches=new Map(),panels=[];
+    shell.traverse(obj=>{
+      if(!obj.isMesh)return;
+      if(/^F[12]_Ext_\w+_glass\d+$/.test(obj.name))windowTrim(obj,batch('trim'));
+      if(obj.material?.map)sources.set(obj.material.name,obj.material.map);
+      // The export has an extra pair of nursery jambs and several two-sided
+      // dado boxes that would protrude through the new room-specific finishes.
+      if(/^F2_Kids_AccentW_|^F1_Int_\w+_ws(\d+|end)$/.test(obj.name)){
+        obj.visible=false;
+        obj.raycast=()=>{};
+      }
+      if(/^F[12]_(Int|Ext)_\w+_(p\d+|end|sill\d+|lin\d+)$/.test(obj.name))panels.push(obj);
     });
-    for(const [name,{xyz,uv,index}] of batches){
-      const material=kitchen?finish(name,0x96928b,.43,.0022):finish(name,0x605d55,.89,.004);
-      material.then(mat=>{
-        if(!mat)return;
-        const geo=new THREE.BufferGeometry();
-        geo.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
-        geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-        geo.setIndex(index);geo.computeVertexNormals();
-        const lining=new THREE.Mesh(geo,mat);
-        lining.name=kitchen?name:'workshop-'+name;
-        lining.receiveShadow=true;
-        shell.add(lining);
+    const oak=shell.getObjectByName('F1_Ext_South_jT2')?.material;
+    function batch(id){
+      if(!batches.has(id))batches.set(id,{xyz:[],uv:[],colors:[],indices:[]});
+      return batches.get(id);
+    }
+
+    // Clip both sides independently. A long, uninterrupted exterior panel can
+    // adjoin several rooms, including rooms with different window or door trim.
+    for(const panel of panels){
+      const alongX=Math.abs(panel.matrixWorld.elements[0])>.5;
+      const axis=alongX?'x':'z',depth=alongX?'z':'x';
+      const box=new THREE.Box3().setFromObject(panel),mid=(box.min[depth]+box.max[depth])*.5;
+      const floor=Number(panel.name[1])-1,base=floor?3.25:0,height=floor?2.8:3.1;
+      // Keep a solid core for shadows and raycasts. Tiny end faces in door
+      // reveals should read as timber even next to the archive's dividing wall.
+      if(oak&&panel.name.includes('_Int_'))panel.material=oak;
+      for(const room of rooms){
+        if(room.floor!==floor||!roomsByFinish[room.id])continue;
+        const [left,right,near,far]=alongX?[room.minX,room.maxX,room.minZ,room.maxZ]:[room.minZ,room.maxZ,room.minX,room.maxX];
+        const sign=Math.abs(mid-near)<.01?1:Math.abs(mid-far)<.01?-1:0;
+        const a=Math.max(left,box.min[axis]),b=Math.min(right,box.max[axis]);
+        if(!sign||b-a<.001)continue;
+        const wall=sign>0?box.max[depth]:box.min[depth],dir=alongX?sign:-sign;
+        const bottom=Math.max(0,box.min.y-base),top=Math.min(height,box.max.y-base);
+        let [field,paint,dado]=roomsByFinish[room.id];
+        // The toy paper is one feature wall, facing into the nursery only.
+        if(room.id==='kids_room'&&alongX&&sign===1){field='nursery';paint=0xc5b897;}
+        if(room.id==='dining'&&alongX&&sign===1){field='linen';paint=0xcbb198;}
+        if(room.id==='workshop'&&!alongX)field='workshop-plaster-broken';
+
+        // Construct the bevels and their two shadow lines in the same batch
+        // as the rails. The displacement (d) is measured from the wall face.
+        function strip(id,tint,y0,y1,d0=.004,d1=d0,shade0=1,shade1=shade0){
+          const lo=Math.max(bottom,y0),hi=Math.min(top,y1);
+          if(hi-lo<.0001)return;
+          const {xyz,uv,colors,indices}=batch(id);
+          const [,period,custom]=wallMaps[id],c=new THREE.Color(tint);
+          const cut=[a,left+.31,right-.31,b].filter(u=>u>=a&&u<=b);
+          if(dir<0)cut.reverse();
+          for(let j=0;j<cut.length;j++){
+            const u=cut[j],s=xyz.length/3;
+            const corner=.68+.32*Math.min(1,Math.min(right-u,u-left)/.31);
+            for(const y of [lo,hi]){
+              const t=(y-y0)/(y1-y0);
+              const d=wall+sign*(d0+(d1-d0)*t),shade=corner*(shade0+(shade1-shade0)*t);
+              xyz.push(alongX?u:d,y+base,alongX?d:u);
+              // UVs span piers, lintels and sills without restarting at each box.
+              const v=id==='oak' ? .034+(.79-y)*.83:1-y/period;
+              const origin=custom?(alongX?-8.9:-13.4):left;
+              // Shift the aged plaster between walls. The offsets stay
+              // constant across all panels belonging to the same wall.
+              const shift=(id==='linen'||id==='limewash')?mid*.37+floor*.13:0;
+              uv.push(dir*(u-origin)/period+shift,custom?1-v:v);
+              colors.push(c.r*shade,c.g*shade,c.b*shade);
+            }
+            if(j)indices.push(s-2,s,s+1,s-2,s+1,s-1);
+          }
+        }
+        const line=dado==='mint'?1.4:dado ? .79 : .14;
+        const end=height-.074;
+        strip(field,paint,line,line+.085,.004,.004,.64,1);
+        strip(field,paint,line+.085,end-.15);
+        strip(field,paint,end-.15,end,.004,.004,1,.63);
+        if(dado){
+          strip(dado,dado==='mint'?0xbdbfb5:0xddc4ae,.14,line,.008,.008,.79,1);
+          strip('trim',0x967862,line-.043,line-.024,.008,.015);
+          strip('trim',0xead7bf,line-.024,line-.006,.015);
+          strip('trim',0xe5d7bc,line-.006,line,.015,.004);
+        }
+        strip('trim',0xb89e8b,0,.117,.013,.013,.53,1);
+        strip('trim',0xe3c8a3,.117,.14,.013,dado ? .008 : .004);
+        strip('trim',0xcbb199,end,end+.017,.004,.02);
+        strip('trim',0xe3d0b8,end+.017,height,.02,.039);
+      }
+    }
+    // One mesh per finish for the whole building. No changes to the shared
+    // shell prototype, glass, doors, floor, exterior siding or collision mesh.
+    for(const [id,{xyz,uv,colors,indices}] of batches){
+      const [name,,custom]=wallMaps[id],map=sources.get('Mat_'+name);
+      const tile=id==='mint'||id==='kitchen-tile';
+      const material=new THREE.MeshStandardMaterial({name:id,vertexColors:true,map,bumpMap:map,
+        roughness:tile ? .43 : id==='trim' ? .65 : .89,bumpScale:tile ? .0022 : .004});
+      if(custom)texture(custom).then(tex=>{
+        if(tex){material.map=material.bumpMap=tex;material.needsUpdate=true;}
       });
+      const geo=new THREE.BufferGeometry();
+      geo.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
+      geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+      geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+      geo.setIndex(indices);geo.computeVertexNormals();
+      const lining=new THREE.Mesh(geo,material);
+      lining.name=custom?id:'Interior | '+id;
+      lining.receiveShadow=true;
+      shell.add(lining);
     }
   }
 
   function house(shell,rooms){
     shell.updateWorldMatrix(true,true);
-    for(const room of rooms)if(room.id==='kitchen'||room.id==='workshop')walls(shell,room);
+    walls(shell,rooms);
 
     const stack=shell.getObjectByName('West_Chimney');
     if(stack)finish('brick',0xc8bbb1,.87,.006).then(mat=>{

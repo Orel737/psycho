@@ -798,7 +798,10 @@
 <script src="assets_data/investigation/meadow.js?v=grove1"></script>
 <script src="assets_data/investigation/grip.js"></script>
 <script src="assets_data/investigation/camp.js"></script>
-<script src="assets_data/investigation/mansion-surfaces.js"></script>
+<script src="assets_data/investigation/cellar.js?v=estate1"></script>
+<script src="assets_data/investigation/farmhouse.js?v=estate1"></script>
+<script src="assets_data/investigation/wardrobes.js?v=estate1"></script>
+<script src="assets_data/investigation/mansion-surfaces.js?v=estate1"></script>
 <script src="assets_data/investigation/room.js"></script>
 <script src="assets_data/investigation/motion.js"></script>
 <script src="assets_data/investigation/rehearsal.js"></script>
@@ -1050,7 +1053,7 @@
   const MAP_CONFIGS = {
     mansion: {
       id: 'mansion',
-      title: 'Особняк Теней (2 эт.)',
+      title: 'Особняк Теней (2 этажа и подвал)',
       shortTitle: 'Особняк Теней',
       breakerPos: [-1.045, 1.55, -12.4],
       bounds: { minX: -8.6, maxX: 8.6, minZ: -13.1, maxZ: -0.4 },
@@ -1098,6 +1101,8 @@
       ]
     }
   };
+  Cellar.register(MAP_CONFIGS.mansion,NAV_GRAPHS.mansion);
+  const roomHeight=r=>(r.floor||0)*3.25;
   let currentMapId = 'mansion';
   let ROOMS = MAP_CONFIGS.mansion.rooms;
   let GHOST_ROOMS = ROOMS.filter(r => r.inside && r.id !== 'foyer' && r.id !== 'wh_entry');
@@ -1142,6 +1147,8 @@
 
   function getFloorBaseY(x, z, curBaseY = 0) {
     if (currentMapId !== 'mansion') return 0;
+    const basement=Cellar.height(x,z,curBaseY);
+    if(basement!==null)return basement;
     if (x >= -1.55 && x <= 1.55 && z >= 2.52 && z <= 3.65) {
       return clamp((3.65 - z) / (3.65 - 2.52), 0, 1) * 0.24;
     }
@@ -1169,7 +1176,7 @@
 
   function getRoomAt(x, z, yBase = null) {
     const refY = yBase != null ? yBase : (typeof local !== 'undefined' ? (local.floorY || 0) : 0);
-    const floorIdx = refY >= 2.15 ? 1 : 0;
+    const floorIdx = refY < -1.6 ? -1 : refY >= 2.15 ? 1 : 0;
     let fallbackMatch = null;
     for (const r of ROOMS) {
       if (r.id === 'yard') continue;
@@ -7753,7 +7760,7 @@
     update(gh, dt, now, lookTargetPos = camera.position) {
       if (!gh || !gh.bones) return;
       const g=match.ghostPos;
-      const onStairs=field.active && ((Math.abs(g.x)<=1.25 && g.z<=-2.35 && g.z>=-5.6)||
+      const onStairs=field.active && ((g.y<0&&g.y> -3.25)||(Math.abs(g.x)<=1.25 && g.z<=-2.35 && g.z>=-5.6)||
         (Math.abs(g.x-SERVICE_STAIR.x)<SERVICE_STAIR.halfWidth&&g.z<=SERVICE_STAIR.bottomZ&&g.z>=SERVICE_STAIR.topZ));
       const crawlMode = onStairs?'ground':match.ghostCrawlMode || 'ground';
       if(onStairs)gh.crawlY=gh.crawlFlip=0;
@@ -7762,7 +7769,7 @@
       // Smoothly transition into Floor (0, firmly planted!) or Ceiling Spider-Crawl (180deg inverted)
       const baseFloorY = onStairs ? getFloorBaseY(g.x,g.z,g.y) : match.ghostPos ? (match.ghostPos.y || 0) : 0;
       const ceilRel = currentMapId === 'mansion'
-        ? (baseFloorY >= 2.2 ? 2.75 : 3.04)
+        ? (baseFloorY< -1.6 ? 2.72 : baseFloorY >= 2.2 ? 2.75 : 3.04)
         : (typeof getActiveMapConfig === 'function' ? getActiveMapConfig().ceilingY : 3.74);
       const targetY = crawlMode === 'ceiling' ? ceilRel : 0.0;
       const targetFlip = crawlMode === 'ceiling' ? Math.PI : 0;
@@ -8477,6 +8484,7 @@
     // Drop procedural grass below both warehouse apron (-0.03) and mansion Yard_Ground (-0.09)
     ground.position.y = mapId === 'warehouse' ? -0.03 : -0.09;
     ground.receiveShadow = true;
+    if(mapId==='mansion')Cellar.cut(ground);
     scene.add(ground);
     if(mapId==='mansion'){
       MansionGrass.add(scene);
@@ -8542,6 +8550,7 @@
     fallbackFloor.rotation.x = -Math.PI / 2;
     fallbackFloor.position.set(0, -0.02, -6.75);
     fallbackFloor.receiveShadow = true;
+    Cellar.cut(fallbackFloor);
     scene.add(fallbackFloor);
 
     ModularArchLoader.placeGLB('mansionShell', 0, 0, 0, 0, false, null, {
@@ -8551,6 +8560,9 @@
       onAttach: shell => {
         fitServiceStair(shell);
         kit.windows(shell);
+        Cellar.cut(shell.getObjectByName('F1_Floor_Kitchen'));
+        Cellar.cut(shell.getObjectByName('Yard_Ground'));
+        for(const c of Farmhouse.exterior(shell,()=>worldState.breaker.on))addWallCol(c.minX,c.maxX,c.minZ,c.maxZ,0,1.22);
         MansionSurfaces.house(shell,ROOMS);
         fallbackFloor.visible = false;
       }
@@ -8655,19 +8667,20 @@
     createDoor('x', -2.6, -8.55, -7.45, false, false, null, 3.25);
     createDoor('x', -2.6, -11.85, -10.75, false, false, null, 3.25);
     createDoor('x', 2.6, -4.88, -3.72, false, false, null, 3.25);
-    createDoor('x', 2.6, -8.68, -7.52, false, false, null, 3.25);
+    createDoor('x', 2.6, -8.68, -7.52, false, false, null, 3.25).swing=-1;
     createDoor('x', 2.6, -12.25, -11.15, false, false, null, 3.25).swing = -1;
     createDoor('z', -6.5, -7.15, -6.05, false, false, null, 3.25);
-    createDoor('z', -6.5, -4.33, -3.27, false, false, null, 3.25);
-    createDoor('x', -5.0, -8.50, -7.50, false, false, null, 3.25);
+    createDoor('z', -6.5, -4.33, -3.27, false, false, null, 3.25).swing=-1;
+    {const d=createDoor('x', -5.0, -8.50, -7.50, false, false, null, 3.25);d.pivot.position.z=-7.50;d.pivot.scale.z=-1;}
     createDoor('z', -6.3, 5.25, 6.35, false, false, null, 3.25);
     createDoor('z', -9.9, 5.25, 6.35, false, false, null, 3.25);
 
     // --- 4 HIDING CLOSETS (2 on 1F, 2 on 2F) ---
     createCloset(-8.1, -0.95, 'px', 0);
-    createCloset(8.1, -12.55, 'nx', 0);
-    createCloset(-8.1, -12.55, 'px', 3.25);
-    createCloset(8.1, -12.55, 'nx', 3.25);
+    createCloset(7.96,-12.56,'nx',0,.98);
+    createCloset(-7.73,-12.74,'pz',3.25,1.04);
+    createCloset(7.72,-12.67,'pz',3.25,.98);
+    Cellar.build({scene,addWallCol,createDoor,createCloset,MATS});
 
     // --- CHANDELIERS & WET/BLOOD FLOOR PUDDLES ---
     addChandelier(0, -1.10, 'dustyChandelier', 3.10);
@@ -8802,8 +8815,8 @@
     addSculptedBlock(1.80, 0.80, 0.80, -5.74, 0.43, -10.91, woodDark, true, 0.02);
     addSculptedBlock(1.86, 0.07, 0.86, -5.74, 0.865, -10.91, MATS.doorWood, false, 0.015);
 
-    ModularArchLoader.placeGLB('rustyRetroFridge', -8.20, 0.03, -12.86, 0, true, null, { scale: 0.9 });
-    ModularArchLoader.placeGLB('gasStove', -7.15, 0.03, -12.98, 0, true);
+    ModularArchLoader.placeGLB('rustyRetroFridge', -2.13, 0.03, -12.86, 0, true, null, { scale: 0.9 });
+    ModularArchLoader.placeGLB('gasStove', -6.93, 0.03, -12.98, 0, true);
     ModularArchLoader.placeGLB('vanitySink', -5.85, 0.03, -12.94, 0, true, null, { scale: 1.0 });
     addThrowableProp('cup', -5.09, 0.90, -11.13, 0x3b82f6);
     addThrowableProp('plate', -6.12, 0.90, -10.91, 0xeeeeee);
@@ -8811,8 +8824,8 @@
     ModularArchLoader.placeGLB('vintageWallClock', -3.6, 1.91, -13.32, 0);
 
     // Study and bathroom. Keep tall pieces on solid walls instead of covering the windows.
-    ModularArchLoader.placeGLB('libraryShelf', 6.64, 0.03, -5.46, 0, true, () => {
-      createSculptedBookshelf(2.38, 1.87, 0.52, 6.64, -5.46, woodDark);
+    ModularArchLoader.placeGLB('libraryShelf', 6.34, 0.03, -5.46, 0, true, () => {
+      createSculptedBookshelf(2.38, 1.87, 0.52, 6.34, -5.46, woodDark);
     }, { scale: 2.38 });
     createSculptedTable(1.75, 0.78, 0.88, 5.95, -2.95, woodDark);
     ModularArchLoader.placeGLB('doublePistol', 6.51, 0.81, -2.93, 0.65, false, null, {
@@ -9017,10 +9030,10 @@
       const bulb = new THREE.Mesh(bulbGeo, bulbMat);
       bulb.position.set(r.lightPos[0], r.lightPos[1], r.lightPos[2]);
       if (currentMapId === 'mansion' && r.inside) {
-        const ceiling = r.floor ? 6.04 : 3.08;
+        const ceiling = r.floor===-1 ? Cellar.ceiling : r.floor ? 6.04 : 3.08;
         fixture = worldState.chandeliers.find(ch =>
           Math.abs(ch.group.position.y - ceiling) < 0.15 &&
-          getRoomAt(ch.group.position.x, ch.group.position.z, r.floor ? 3.25 : 0)?.id === r.id);
+          getRoomAt(ch.group.position.x, ch.group.position.z, roomHeight(r))?.id === r.id);
         if (fixture) {
           fixture.group.localToWorld(bulb.position.copy(fixture.light.position));
         } else {
@@ -9036,6 +9049,7 @@
       const pt = new THREE.PointLight(r.id === 'van' ? 0xbbe8ff : 0xffe4b3, r.id === 'van' ? 1.05 : 0, 9.5, 1.9);
       pt.position.copy(bulb.position);
       if(currentMapId==='warehouse')pt.position.y -= .15;
+      if(r.floor===-1)pt.distance=5.8;
       if(!fixture)scene.add(pt);
       const light=fixture?.light||pt;
       worldState.roomLights.set(r.id, { light, bulbMat, on: r.id === 'van', flickerTimer: 0 });
@@ -9359,6 +9373,7 @@
     ModularArchLoader.placeGLB('antiqueWallSconce', 2.33, 5.24, -6.36, Math.PI);
     ModularArchLoader.placeGLB('fadedFrontierPainting', -1.62, 4.98, -13.33, 0);
     createCloset(-3.83,-8.868,'pz',3.25,.96);
+    Wardrobes.install({scene,worldState,createCloset});
 
     // Workshop & attic
     ModularArchLoader.placeGLB('weatheredWorkbench', 7.8, 0.03, -10.38, -Math.PI / 2, true);
@@ -9414,7 +9429,7 @@
     }
 
     // #8 Weathered cast-iron skillet resting on kitchen gasStove burner + 2nd hanging flat on backsplash wall (targetMax=0.48m)
-    ModularArchLoader.placeGLB('weatheredSkillet', -7.30, 0.935, -12.88, 0.55, false, null, { scale: 1.0, castShadow: true });
+    ModularArchLoader.placeGLB('weatheredSkillet', -7.08, 0.935, -12.88, 0.55, false, null, { scale: 1.0, castShadow: true });
     ModularArchLoader.placeGLB('weatheredSkillet', -6.42, 1.52, -13.34, 0, false, null, { scale: 0.90, rotX: Math.PI / 2, castShadow: false });
 
     // #11 Wild grass clumps scattered naturally around yard corners, porch flanks, evergreens & angel (clear of walkway & dig sites)
@@ -11750,7 +11765,7 @@
 
     match.cctvHauntCooldown = 10.5;
     if (shouldBreak) match.cctvBreakCooldown = 38.0;
-    match.ghostPos.set(spot.x, camFloorY >= 2.2 ? 3.25 : 0, spot.z);
+    match.ghostPos.set(spot.x, getFloorBaseY(spot.x,spot.z,camFloorY), spot.z);
     match.ghostYaw = Math.atan2(cam.x - spot.x, cam.z - spot.z);
     match.ghostVisible = true;
     match.manifestTimer = shouldBreak ? 1.45 : 1.95;
@@ -12242,7 +12257,7 @@
     if (!match.huntActive) {
       if (match.ghostStunTimer <= 0) {
         const r = match.ghostRoom;
-        const rY = r.floor ? 3.25 : 0;
+        const rY = roomHeight(r);
         if (!match.roamTarget || dist2D(match.ghostPos.x, match.ghostPos.z, match.roamTarget.x, match.roamTarget.z) < 0.65 || Math.random() < dt * 0.2) {
           if (match.soundTarget) {
             match.aiState = 'stalk';
@@ -12260,7 +12275,7 @@
             // Brief excursion into adjacent hallway/room before returning to ghostRoom
             const adj = randPick(ROOMS.filter(rm => rm.inside));
             match.aiState = 'roam';
-            match.roamTarget = { x: (adj.minX + adj.maxX) / 2, y: adj.floor ? 3.25 : 0, z: (adj.minZ + adj.maxZ) / 2 };
+            match.roamTarget = { x: (adj.minX + adj.maxX) / 2, y: roomHeight(adj), z: (adj.minZ + adj.maxZ) / 2 };
           } else {
             match.aiState = 'roam';
             match.roamTarget = { x: randRange(r.minX + 0.9, r.maxX - 0.9), y: rY, z: randRange(r.minZ + 0.9, r.maxZ - 0.9) };
@@ -12370,7 +12385,7 @@
       // Search around house hallways/closets if everyone is hiding
       if (!match.roamTarget || dist2D(match.ghostPos.x, match.ghostPos.z, match.roamTarget.x, match.roamTarget.z) < 0.7 || Math.random() < dt * 0.25) {
         const rm = randPick(ROOMS.filter(x => x.inside));
-        match.roamTarget = { x: (rm.minX + rm.maxX) / 2, y: rm.floor ? 3.25 : 0, z: (rm.minZ + rm.maxZ) / 2 };
+        match.roamTarget = { x: (rm.minX + rm.maxX) / 2, y: roomHeight(rm), z: (rm.minZ + rm.maxZ) / 2 };
       }
       GhostNav.stepMove(match.roamTarget.x, match.roamTarget.z, speed * 0.75, dt, match.roamTarget.y);
     } else {
@@ -12507,7 +12522,7 @@
     GhostRigSystem.refreshVariant();
     match.ghostRoom = ROOMS.find(r => r.id === cfg.ghostRoomId) || GHOST_ROOMS[0];
     match.bansheeTargetId = cfg.bansheeTarget || null;
-    match.ghostPos.set((match.ghostRoom.minX + match.ghostRoom.maxX) / 2, match.ghostRoom.floor ? 3.25 : 0, (match.ghostRoom.minZ + match.ghostRoom.maxZ) / 2);
+    match.ghostPos.set((match.ghostRoom.minX + match.ghostRoom.maxX) / 2, roomHeight(match.ghostRoom), (match.ghostRoom.minZ + match.ghostRoom.maxZ) / 2);
     match.huntActive = false;
     match.ghostVisible = false;
     match.anchorHp = 100;
@@ -12562,7 +12577,7 @@
     if (worldState.orbGroup) {
       worldState.orbGroup.position.set(
         (match.ghostRoom.minX + match.ghostRoom.maxX) / 2,
-        match.ghostRoom.floor ? 3.25 : 0,
+        roomHeight(match.ghostRoom),
         (match.ghostRoom.minZ + match.ghostRoom.maxZ) / 2
       );
     }
@@ -13217,6 +13232,10 @@
     // Flickering ceiling lights ONLY when breaker & room switch are actually ON (never light up dark rooms on spawn!)
     worldState.roomLights.forEach((rl, rid) => {
       if (rid === 'van') return;
+      // Prevent the unshadowed cellar lights from shining through the kitchen floor.
+      if(currentMapId==='mansion'&&Math.abs(rl.light.position.y-camera.position.y)>3.75){
+        rl.light.intensity=0;return;
+      }
       if (rl.flickerTimer > 0) rl.flickerTimer = Math.max(0, rl.flickerTimer - dt);
       if (worldState.breaker.on && rl.on) {
         if (rl.flickerTimer > 0 || match.huntActive) {
