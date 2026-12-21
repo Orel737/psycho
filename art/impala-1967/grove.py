@@ -122,7 +122,7 @@ def simplify(tree, count, seed):
     rand.shuffle(islands)
     # A uniform sample preserves the density gradient all the way to the tip.
     size=min(3.25,.96*math.sqrt(len(islands)/count))
-    size=max(1.04,size)
+    size=max(1.02,size*.85)
     vs,fs,uvs=[],[],[]
     for group in islands[:count]:
         pts=xyz[list(group.keys())]
@@ -186,7 +186,12 @@ def simplify(tree, count, seed):
     trunk=bpy.data.objects.new(tree.name+'_Stem',bark)
     sc.collection.objects.link(trunk)
     mod=trunk.modifiers.new('Preserve forks','DECIMATE')
-    mod.ratio=min(1,1260/sum(len(f.vertices)-2 for f in bark.polygons))
+    # Weight simplification towards fine twigs. Keep the trunk and root flare.
+    twigs=trunk.vertex_groups.new(name='Crown')
+    twigs.add([v.index for v in bark.vertices if v.co.z>.21],1.0,'REPLACE')
+    mod.vertex_group=twigs.name
+    mod.vertex_group_factor=100
+    mod.ratio=min(1,3200/sum(len(f.vertices)-2 for f in bark.polygons))
     mod.use_collapse_triangulate=True
     bpy.context.view_layer.objects.active=trunk
     bpy.ops.object.modifier_apply(modifier=mod.name)
@@ -196,7 +201,7 @@ def simplify(tree, count, seed):
 
 def export():
     for i,tree in enumerate(list(trees)):
-        simplify(tree,[520,690,775,635,278,815][i],1900+i)
+        simplify(tree,[655,840,870,770,420,950][i],1900+i)
     bpy.ops.export_scene.gltf(filepath=str(OUT/'Woodland.glb'),export_format='GLB',export_yup=True,
                               export_animations=False, export_cameras=False, export_lights=False,
                               export_apply=True, export_extras=False)

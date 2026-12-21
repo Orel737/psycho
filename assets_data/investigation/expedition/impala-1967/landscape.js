@@ -164,7 +164,7 @@ export function landscape(T,group){
     if(!verge){
       const type=Math.floor(rnd()*6);
       tint.multiply(new T.Color().setRGB(.8+.47*rnd(),.68+.21*rnd(),.61+.29*rnd()));
-      trees.push({x,d,m:dummy.matrix.clone(),tint,type,full:kind!=='far'&&h>3.9});
+      trees.push({x,d,m:dummy.matrix.clone(),tint,type,full:kind!=='far'||Math.abs(x-route(d))<13});
       return;
     }
     plants[kind].push({x,d,m:dummy.matrix.clone(),tint});
@@ -186,7 +186,7 @@ export function landscape(T,group){
         const h=(tall?10:5.4)+rnd()*8;
         plant(tall?'scots':'fir',x,d,h*(.75+.46*rnd()),h,
           new T.Color(0xb9dbdc).multiplyScalar(.68+.55*rnd()));
-        if(rnd()<.42)plant('fir',x+.69,d+1.37,2.8+rnd()*2,1.36+2.4*rnd(),new T.Color(0xcee7af));
+        if(rnd()<.69)plant('fir',x+.69,d+1.37,1.6+rnd()*1.4,1.58+2.7*rnd(),new T.Color(0xcee7af));
       }
       for(let d=start;d<end;d+=.38+.63*rnd()){
         const x=axis(d)+k*(10+rnd()*27);

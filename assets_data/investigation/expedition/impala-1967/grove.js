@@ -12,6 +12,7 @@ function resources(T){
   function material(map,leaf,far=false){
     const m=far?new T.MeshBasicMaterial({map,side:T.DoubleSide,alphaTest:.29}):
       new T.MeshLambertMaterial({map,side:leaf?T.DoubleSide:T.FrontSide,alphaTest:leaf?.34:0});
+    if(!far)m.color.setRGB(...(leaf?[.53,.54,.47]:[.31,.34,.39]));
     m.customProgramCacheKey=()=>far?'backwoods':leaf?'foliage':'bole';
     m.onBeforeCompile=s=>{
       s.uniforms.groveWind=time;
@@ -32,13 +33,20 @@ function resources(T){
           vFogDepth*=1.-.35*smoothstep(1.,13.,position.y*instanceMatrix[1][1]);
         #endif
       `);
+      // Blue atmospheric scatter separates successive ranks even in the garden.
+      s.fragmentShader=s.fragmentShader.replace('#include <fog_fragment>',`
+        #include <fog_fragment>
+        #ifdef USE_FOG
+          gl_FragColor.rgb+=vec3(.041,.062,.089)*smoothstep(5.,38.,vFogDepth);
+        #endif
+      `);
       if(far)s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`
         #include <map_fragment>
         diffuseColor.rgb=diffuseColor.rgb*vec3(.12,.17,.21)+vec3(.0018,.0037,.0053);
       `);
       else s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>',`
         #include <emissivemap_fragment>
-        totalEmissiveRadiance+=diffuseColor.rgb*vec3(.048,.092,.134)+vec3(.0017,.0031,.0048);
+        totalEmissiveRadiance+=diffuseColor.rgb*vec3(.11,.17,.24)+vec3(.0017,.0031,.0048);
       `);
     };
     return m;
@@ -84,7 +92,7 @@ export function forest(T,parent,locations,yard=false){
   root.name=yard?'Estate woodland':'Roadside woodland';parent.add(root);
   for(const p of locations)byType[p.type].push(p);
   let closed=false,last=Infinity,near=null;
-  const detail=matchMedia('(pointer:coarse)').matches?23:37;
+  const detail=matchMedia('(pointer:coarse)').matches?26:43;
   function batch(geometry,mat,count,name){
     const mesh=new T.InstancedMesh(geometry,mat,count);
     mesh.name=name;mesh.count=0;mesh.frustumCulled=false;mesh.raycast=()=>{};
@@ -163,7 +171,7 @@ export function estate(T,parent){
         const b=20.4+k*5.8+rnd()*3.8;
         const x=[a,b,-a,-b][i],z=[-b-2.6,a-4,b-3,-a-4][i];
         add(x,z,10+rnd()*10,k===0);
-        if(rnd()<.81)add(x-1,z+.5,2+rnd()*5,false);
+        if(rnd()<.81)add(x-1,z+.5,2+rnd()*5,k===0);
       }
     }
   }

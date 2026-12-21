@@ -81,7 +81,6 @@ function createImpala(api) {
         tape=tape?0:1;if(tape)rig.set('Radio',1);rig.selectTape(tape);panel(false);
       }else{
         rig.toggle(key);
-        if(key==='Headlights')dash.querySelector('[data-drive=Headlights]').setAttribute('aria-pressed',String(!!rig.get(key)));
       }
     }
   }
@@ -130,6 +129,9 @@ function createImpala(api) {
     const brake=+(pedal==='Brake'||!!(keys.KeyS||keys.ArrowDown||keys.Space)||joy.y>.25);
     const axis=manual||Number(!!(keys.KeyA||keys.ArrowLeft))-Number(!!(keys.KeyD||keys.ArrowRight))-joy.x;
     const done=trip.frame(dt,gas,brake,axis,gear,engine);
+    const beam=dash.querySelector('[data-drive=Headlights]');
+    const on=String(rig.get('Headlights')>.5);
+    if(beam.getAttribute('aria-pressed')!==on)beam.setAttribute('aria-pressed',on);
     finishMaterials?.update?.(dt,Math.abs(trip.state.speed));
     grip?.update(dt,trip.showHands??(trip.cut<0),rig.get('Steering'));
     mirrors.update(dt,trip.inCabin??(trip.cut<0));

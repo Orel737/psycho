@@ -18,10 +18,14 @@ async function build(){
     if(!n.getName().endsWith('_Stem'))continue
     const p=n.getMesh().listPrimitives()[0],a=p.getIndices(),count=a.getCount()/3
     const [idx]=simplifier.simplify(a.getArray(),p.getAttribute('POSITION').getArray(),3,
-      Math.min(1450,count)*3,.011,['Permissive'])
+      Math.min(2200,count)*3,.004,['Permissive'])
     a.setArray(idx)
     compactPrimitive(p)
-    console.log(n.getName(),count,'->',idx.length/3)
+    const pos=p.getAttribute('POSITION').getArray()
+    let base=1
+    for(let i=1;i<pos.length;i+=3)base=Math.min(base,pos[i])
+    if(base>.01)throw Error(n.getName()+' floating base '+base)
+    console.log(n.getName(),base,count,'->',idx.length/3)
   }
   await doc.transform(prune())
   doc.createExtension(EXTTextureWebP).setRequired(true)
