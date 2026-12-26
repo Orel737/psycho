@@ -8,6 +8,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
   const { THREE, scene, camera, local, match, worldState, audio, showToast, getRoomAt, emitAction, isSegmentBlocked } = api;
 
   const KINDS = [
+    'foyerLeftPeek',
     'redWindow',
     'sconceBlackout',
     'paleFaceTurn',
@@ -16,6 +17,8 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     'phoneRingTurn',
     'doorKnockSlam'
   ];
+  const AUTO_POOL = KINDS.filter(k => k !== 'foyerLeftPeek');
+  let foyerPeekDone = false;
 
   // Lightweight full-screen flash/blackout/red overlay (auto-clears, pointer-events: none)
   let overlay = null;
@@ -45,7 +48,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
   function ensureGhostProto() {
     if (scareGhostScene || loadingGhost || !THREE.GLTFLoader) return;
     loadingGhost = true;
-    new THREE.GLTFLoader().load('./assets_data/characters/ghost_girl_animated.glb?v=4', g => {
+    new THREE.GLTFLoader().load('./assets_data/wraith_bride_animated.glb?v=2', g => {
       const m = g.scene;
       scareGhostMats = [];
       scareHeadBone = null;
@@ -100,8 +103,8 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       grp.position.y += (desiredWorldY - wp.y);
       grp.updateMatrixWorld(true);
     } else {
-      // Exact measured fallback: WraithMesh head center = 1.255m
-      grp.position.y = desiredWorldY - 1.255;
+      // Exact measured fallback: wraith_bride head center = 1.61m (1.82m tall!)
+      grp.position.y = desiredWorldY - 1.61;
     }
   }
 
@@ -173,7 +176,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     if (ip && ip.dataset.hdHid) { ip.style.visibility = ''; delete ip.dataset.hdHid; }
     setOverlay('#000', 0, 120);
     active = null;
-    if (window.__GHOST_ARBITER === 'horrorDir') window.__GHOST_ARBITER = null;
+    if (window.__GHOST_ARBITER === 'horrorDir' || window.__GHOST_ARBITER === 'foyerPeek') window.__GHOST_ARBITER = null;
     suppressOtherGhosts(false);
   }
 
@@ -199,7 +202,51 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     const fwdX = -Math.sin(local.yaw), fwdZ = -Math.cos(local.yaw);
     const s = { kind, t: 0, dur: 4.0, step: 0, lights: [], meshes: [], actor: null, cleanup: null };
 
-    if (kind === 'redWindow') {
+    if (kind === 'foyerLeftPeek') {
+      // 0. Signature first-entry cutscene at open LEFT foyer door (living_door: x=-2.6, z=-3.13..-1.87)!
+      // Uses wraith_bride_animated.glb's OWN left arm & hand reaching around the jamb -> peek -> scream -> retreat!
+      foyerPeekDone = true;
+      window.__GHOST_ARBITER = 'foyerPeek';
+      const door = (worldState.doors || []).find(d => d && d.pos && Math.abs(d.pos.x + 2.6) < 0.35 && Math.abs(d.pos.z + 2.5) < 0.35 && (d.pos.y || 0) < 1.5);
+      if (door && !door.open) { door.open = true; door.swing = -1; door.targetAngle = 1.32; door.collider.active = false; }
+      const actor = spawnGhostActor(false);
+      // rotation.y = +PI/2: local +Z (front) -> +X (into foyer), local -X (hiding jamb) -> +Z (z=-1.87 left side of doorway!)
+      actor.grp.position.set(-2.82, 0.0, -2.50);
+      actor.grp.rotation.y = Math.PI / 2;
+      playClip('FoyerLeftPeek', 0.0, 1.0, false);
+      s.actor = actor;
+      // Cold desaturated teal doorway key/rim light matching our Blender cutscene (foyer_door_peek_cutscene.blend)!
+      const keyL = new THREE.PointLight(0xa4c6cc, 3.6, 5.2, 1.85);
+      keyL.position.set(-1.95, 1.85, -2.18);
+      scene.add(keyL); s.lights.push(keyL);
+      const rimL = new THREE.PointLight(0x7aa4ad, 2.2, 4.4, 1.9);
+      rimL.position.set(-3.45, 1.95, -2.50);
+      scene.add(rimL); s.lights.push(rimL);
+      s.dur = 4.82;
+      s.c1 = false; s.c2 = false; s.c3 = false; s.c4 = false;
+      s.tick = dt => {
+        if (s.actor && s.actor.mix) s.actor.mix.update(dt);
+        if (!s.c1 && s.t >= 0.32) { s.c1 = true; playSfx('nailScrape', { vol: 0.58, sliceDur: 1.0, pos: { x: -2.6, y: 1.35, z: -1.90 } }); }
+        if (!s.c2 && s.t >= 1.25) { s.c2 = true; playSfx('deathBreath', { vol: 0.52, sliceDur: 1.8, pos: { x: -2.75, y: 1.55, z: -2.45 } }); }
+        if (!s.c3 && s.t >= 2.75) {
+          s.c3 = true;
+          local.camShake = Math.max(local.camShake || 0, 0.72);
+          local.sanity = Math.max(0, (local.sanity || 100) - 8);
+          playSfx('ghostScream', { vol: 0.90, pitch: 0.94, pos: { x: -2.65, y: 1.58, z: -2.50 } });
+          playSfx('scareHit', { sliceDur: 1.35, vol: 0.85, pitch: 0.90 });
+          setOverlay('rgba(16,24,26,0.42)', 0.45, 30);
+        }
+        if (s.t >= 2.95 && s.t < 3.4) setOverlay('#000', 0, 220);
+        if (!s.c4 && s.t >= 4.20) {
+          s.c4 = true;
+          playSfx('doorCreak', { vol: 0.55, pitch: 0.78, sliceDur: 0.8, pos: { x: -2.6, y: 1.2, z: -2.5 } });
+        }
+        keyL.intensity = 3.6 * Math.min(1, s.t / 0.25) * Math.min(1, (s.dur - s.t) / 0.55);
+        rimL.intensity = 2.2 * Math.min(1, s.t / 0.25) * Math.min(1, (s.dur - s.t) / 0.55);
+      };
+    }
+
+    else if (kind === 'redWindow') {
       // 1. Red window slam — plays Blender WindowSlam clip (impact frame 9 = 0.375s -> audio slam!)
       const wy = local.floorY >= 2.0 ? 4.65 : 1.72;
       const wz = -13.48;
@@ -532,10 +579,21 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     if ((api.hauntBusy && api.hauntBusy()) || (worldState._scaryPortrait && worldState._scaryPortrait.active) || window.__GHOST_ARBITER) return;
     const rm = getRoomAt ? getRoomAt(local.x, local.z, local.floorY) : null;
     if (!rm || !rm.inside) return;
+    // One-time gaze trigger: first time player enters foyer & looks LEFT into open living room door!
+    if (!foyerPeekDone && local.floorY < 1.2 && local.x > -2.35 && local.x < 2.35 && local.z < -0.25 && local.z > -5.35) {
+      const cx = -Math.sin(local.yaw), cz = -Math.cos(local.yaw);
+      const dx = -2.60 - local.x, dz = -2.50 - local.z;
+      const len = Math.max(0.01, Math.hypot(dx, dz));
+      const dot = (dx / len) * cx + (dz / len) * cz;
+      if (dot > 0.58 && len < 4.8) {
+        trigger('foyerLeftPeek', true);
+        return;
+      }
+    }
     autoCd -= dt;
     if (autoCd <= 0) {
       autoCd = 62 + Math.random() * 33;
-      const pool = KINDS.filter(k => k !== lastKind);
+      const pool = AUTO_POOL.filter(k => k !== lastKind);
       const pick = pool[Math.floor(Math.random() * pool.length)];
       trigger(pick, true);
     }
@@ -548,6 +606,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     startLocal: startScare,
     tick,
     clear: clearActive,
+    resetPeek() { foyerPeekDone = false; },
     get activeKind() { return active ? active.kind : null; },
     get ghostReady() { return !!scareGhostScene; },
     get clipNames() { return Object.keys(scareActions); }

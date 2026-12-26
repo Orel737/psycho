@@ -816,9 +816,9 @@
 <script src="assets_data/investigation/motion.js"></script>
 <script src="assets_data/investigation/rehearsal.js"></script>
 <script src="assets_data/investigation/attention.js?v=1"></script>
-<script src="assets_data/investigation/haunt.js?v=realghost2"></script>
-<script src="assets_data/investigation/horror_director.js?v=5"></script>
-<script src="assets_data/investigation/preloader.js?v=3"></script>
+<script src="assets_data/investigation/haunt.js?v=realghost3"></script>
+<script src="assets_data/investigation/horror_director.js?v=6"></script>
+<script src="assets_data/investigation/preloader.js?v=4"></script>
 <script>
 (() => {
   'use strict';
@@ -7649,7 +7649,7 @@
     MESHY_GLB_URL: './Meshy_Wraith_Animated.glb',
     GHOST_VARIANT_URLS: {
       ashen:   './Meshy_Wraith_Animated.glb',
-      bride:   './assets_data/wraith_bride_animated.glb',
+      bride:   './assets_data/wraith_bride_animated.glb?v=2',
       void:    './assets_data/wraith_void_animated.glb',
       ghoul:   './assets_data/wraith_ghoul_animated.glb',
       patient: './assets_data/characters/asylum_patient_animated.glb',
@@ -7661,9 +7661,9 @@
     meshyGlbBufMap: new Map(),
 
     getDesiredVariantUrl() {
-      // ONE unified ghost inside the mansion house (no random swapping between 9 monsters!)
+      // ONE unified ghost inside the mansion house (wraith_bride_animated.glb: clean A/T-pose, own free clawed hands, 11 Blender clips!)
       if (typeof currentMapId !== 'undefined' && currentMapId === 'mansion') {
-        return this.GHOST_VARIANT_URLS.girl;
+        return this.GHOST_VARIANT_URLS.bride;
       }
       const gid = (typeof match !== 'undefined' && match.ghostType && match.ghostType.id) ? match.ghostType.id : 'spirit';
       const map = {
@@ -8793,7 +8793,7 @@
     // --- ARCHITECTURAL DOORS (1F + 2F) ---
     createDoor('z', 0.0, -0.77, 0.77, true, false, null, 0);
     createDoor('z', -13.5, -0.75, 0.35, false, false, null, 0);
-    createDoor('x', -2.6, -3.13, -1.87, false, false, null, 0);
+    { const ld = createDoor('x', -2.6, -3.13, -1.87, false, false, null, 0); ld.swing = -1; ld.open = true; ld.angle = 1.32; ld.targetAngle = 1.32; ld.pivot.rotation.y = -1.32; ld.collider.active = false; }
     createDoor('x', -2.6, -8.08, -6.92, false, false, null, 0);
     createDoor('x', 2.6, -3.13, -1.87, false, false, null, 0);
     createDoor('z', -5.9, 2.92, 4.08, false, false, null, 0);
@@ -8937,7 +8937,7 @@
         phase: 'idle', timer: 0, cooldown: 0, savedYaw: 0, savedPitch: 0, savedFov: camera.fov,
         get active() { return this.phase !== 'idle'; }
       };
-      new THREE.GLTFLoader().load('./assets_data/characters/ghost_girl_animated.glb?v=4', g => {
+      new THREE.GLTFLoader().load('./assets_data/wraith_bride_animated.glb?v=2', g => {
         const gm = g.scene;
         gm.scale.setScalar(0.92);
         gm.traverse(c => {
@@ -9346,7 +9346,7 @@
           if (r.id === 'utility') bulb.position.x = -0.70;
           bulb.position.y = ceiling - 0.09;
           bulb.scale.set(1.45, 0.68, 1.45);
-          const base = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.065, 24), MATS.ironDark);
+          const base = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.065, 24), new THREE.MeshStandardMaterial({ color: 0x090909, roughness: 0.96, metalness: 0.0 }));
           base.position.set(bulb.position.x, ceiling - 0.033, bulb.position.z);
           scene.add(base, bulb);
         }

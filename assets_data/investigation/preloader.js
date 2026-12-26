@@ -169,7 +169,7 @@
   "./assets_data/lighting/vintage_floor_lamp.glb",
   "./assets_data/decor/rustic_wooden_sign.glb",
   "./assets_data/furniture/vintage_bicycle_game.glb",
-  "./assets_data/wraith_bride_animated.glb",
+  "./assets_data/wraith_bride_animated.glb?v=2",
   "./assets_data/furniture/weathered_wardrobe.glb",
   "./assets_data/appliances_sanitary/rusty_breaker_box.glb?v=2",
   "./assets_data/equipment/tactical_thermal_scanner.glb",

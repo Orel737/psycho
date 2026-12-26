@@ -938,11 +938,8 @@ function createHaunting(api){
         const q=p.clone().addScaledVector(lateral,.685*side);addSheet(q.x,q.y,q.z,yaw,side);
       }
     }
-    // The mansion has no basement. Keep low mist in the utility room instead.
-    for(let i=0;i<5;i++){
-      const f=plane(2.65,.44,new THREE.MeshBasicMaterial({map:glowMap,transparent:true,opacity:.085,depthWrite:false,side:THREE.DoubleSide}));
-      f.position.set(range(-.7,1.8),.11,-9.8-i*.63);stage.fog.push(f);
-    }
+    // Removed glowing white mist planes at service stair bottom (looked like stray white light bands on treads!)
+    stage.fog=[];
   }
   function weather(dt,room){
     const a=stage.rain.geometry.attributes.position;
@@ -963,7 +960,7 @@ function createHaunting(api){
     stage.sky+=((room.inside?.09:outdoors?2.5:1)-stage.sky)*unit(dt*2.8);
     if(stage.moon)stage.moon.intensity=stage.base*stage.sky+light;
     stage.hemi.intensity=.032*stage.sky+(room.id==='van'?.23:0);
-    for(const s of spots){s.shade.position.x=s.p.x+.055*Math.sin(time*.86+s.p.z);s.pool.material.opacity=.045+light*.36;}
+    for(const s of spots){s.shade.position.x=s.p.x+.055*Math.sin(time*.86+s.p.z);s.pool.material.opacity=.02+light*.28;}
     for(const [i,o] of curtains.entries()){
       if(dist(o.position)>9)continue;
       const v=o.geometry.attributes.position,side=o.userData.side;
