@@ -720,11 +720,11 @@ function createAssets2212(api) {
     return null;
   }
 
-  function interact(u) {
-    if (u.interactType === 'gramophone') {
-      const r = state.gramophones.find(x => x.id === u.propId);
-      if (!r) return true;
-      if (r.playing) {
+  function applyNetEvent(ev) {
+    if (ev.t === 'gramophoneUpdate') {
+      const r = state.gramophones.find(x => x.id === ev.propId);
+      if (!r) return;
+      if (!ev.playing) {
         r.playing = false; r.phase = 'idle'; stopGramophoneAudio();
         showToast('Граммофон остановлен.');
       } else {
@@ -744,12 +744,12 @@ function createAssets2212(api) {
           () => { r.playing = false; r.phase = 'idle'; }
         );
       }
-      return true;
+      return;
     }
-    if (u.interactType === 'musicBox') {
-      const r = state.musicBoxes.find(x => x.id === u.propId);
-      if (!r) return true;
-      if (r.playing) {
+    if (ev.t === 'musicBoxUpdate') {
+      const r = state.musicBoxes.find(x => x.id === ev.propId);
+      if (!r) return;
+      if (!ev.playing) {
         r.playing = false; stopMusicBoxAudio();
         showToast('Шкатулка захлопнулась.');
       } else {
@@ -757,7 +757,6 @@ function createAssets2212(api) {
         showToast('🎶 Мелодия музыкальной шкатулки эхом отдаётся по дому...');
         startMusicBoxAudio(r.grp.position, () => {
           r.playing = false;
-          // Custom music box jumpscare finale!
           const rm = getRoomAt(r.grp.position.x, r.grp.position.z, r.grp.position.y > 2.2 ? 3.25 : 0);
           const rl = rm && worldState.roomLights.get(rm.id);
           if (rl) rl.flickerTimer = Math.max(rl.flickerTimer || 0, 2.8);
@@ -772,19 +771,48 @@ function createAssets2212(api) {
           showToast('Шкатулка резко замолчала — кто-то засмеялся рядом!', true);
         });
       }
+      return;
+    }
+    if (ev.t === 'faucetUpdate') {
+      const r = state.faucets.find(x => x.id === ev.propId);
+      if (!r) return;
+      const next = !!ev.on;
+      if (r.on !== next) {
+        r.on = next;
+        state.faucetCountOn += r.on ? 1 : -1;
+        if (state.faucetCountOn < 0) state.faucetCountOn = 0;
+        if (r.stream) r.stream.visible = r.on;
+        if (r.splash) r.splash.visible = r.on;
+        audio.click();
+        updateFaucetAudio(r.grp.position);
+        showToast(r.on ? '💧 Вентили повернулись — из крана потекла вода.' : 'Кран перекрыт.');
+      }
+    }
+  }
+
+  function interact(u) {
+    if (u.interactType === 'gramophone') {
+      const r = state.gramophones.find(x => x.id === u.propId);
+      if (!r) return true;
+      const ev = { t: 'gramophoneUpdate', propId: r.id, playing: !r.playing };
+      if (api.emitAction) api.emitAction({ t: 'toggleGramophone', propId: r.id, playing: !r.playing });
+      else applyNetEvent(ev);
+      return true;
+    }
+    if (u.interactType === 'musicBox') {
+      const r = state.musicBoxes.find(x => x.id === u.propId);
+      if (!r) return true;
+      const ev = { t: 'musicBoxUpdate', propId: r.id, playing: !r.playing };
+      if (api.emitAction) api.emitAction({ t: 'toggleMusicBox', propId: r.id, playing: !r.playing });
+      else applyNetEvent(ev);
       return true;
     }
     if (u.interactType === 'faucet') {
       const r = state.faucets.find(x => x.id === u.propId);
       if (!r) return true;
-      r.on = !r.on;
-      state.faucetCountOn += r.on ? 1 : -1;
-      if (state.faucetCountOn < 0) state.faucetCountOn = 0;
-      if (r.stream) r.stream.visible = r.on;
-      if (r.splash) r.splash.visible = r.on;
-      audio.click();
-      updateFaucetAudio(r.grp.position);
-      showToast(r.on ? '💧 Вентили повернулись — из крана потекла вода.' : 'Кран перекрыт.');
+      const ev = { t: 'faucetUpdate', propId: r.id, on: !r.on };
+      if (api.emitAction) api.emitAction({ t: 'toggleFaucet', propId: r.id, on: !r.on });
+      else applyNetEvent(ev);
       return true;
     }
     if (u.interactType === 'gildedFrame') {
@@ -978,7 +1006,7 @@ function createAssets2212(api) {
     reset, applyParchmentTexture,
     placeGramophone, placeMusicBox, placeBathroomFaucet, placeGildedFrame,
     buildPerimeterFence, replaceStairRailings, spawnRavens,
-    getExtraInteractTargets, label, interact, tick,
+    getExtraInteractTargets, label, interact, applyNetEvent, tick,
     isAnyMusicBoxPlaying: () => state.musicBoxes.some(m => !!m.playing),
     get lockingCamera() { return !!state.frameScare; }
   };

@@ -800,7 +800,7 @@
 <link rel="stylesheet" href="assets_data/investigation/expedition/impala-1967/seat.css?v=drive3">
 <script src="assets_data/investigation/expedition/impala-1967/seat.js?v=night8"></script>
 <script src="assets_data/investigation/expedition.js?v=ride4"></script>
-<script src="assets_data/investigation/assets_2212.js?v=new7_1"></script>
+<script src="assets_data/investigation/assets_2212.js?v=new7_2"></script>
 <script src="assets_data/investigation/field.js?v=drive1"></script>
 <script src="assets_data/investigation/hud.js"></script>
 <script src="assets_data/investigation/anatomy.js?v=night6"></script>
@@ -817,6 +817,7 @@
 <script src="assets_data/investigation/rehearsal.js"></script>
 <script src="assets_data/investigation/attention.js?v=1"></script>
 <script src="assets_data/investigation/haunt.js?v=signal3"></script>
+<script src="assets_data/investigation/preloader.js?v=1"></script>
 <script>
 (() => {
   'use strict';
@@ -2391,17 +2392,24 @@
     }
 
     getIceConfig() {
-      return {
-        iceCandidatePoolSize: 4,
-        iceTransportPolicy: 'all',
-        iceServers: [
-          { urls: 'stun:stun.sipnet.ru:3478' },
-          { urls: 'stun:stun.cloudflare.com:3478' },
-          { urls: 'stun:relay1.expressturn.com:3478' },
-          { urls: 'stun:stun.l.google.com:19302' },
-          { urls: 'stun:stun1.l.google.com:19302' }
-        ]
-      };
+      const iceServers = [
+        { urls: 'stun:stun.sipnet.ru:3478' },
+        { urls: 'stun:stun.cloudflare.com:3478' },
+        { urls: 'stun:relay.metered.ca:80' },
+        { urls: 'stun:relay1.expressturn.com:3478' },
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' }
+      ];
+      // Optional TURN override via window.__TURN_SERVERS or localStorage('phasmo_turn_config')
+      try {
+        const extra = Array.isArray(window.__TURN_SERVERS)
+          ? window.__TURN_SERVERS
+          : JSON.parse(localStorage.getItem('phasmo_turn_config') || 'null');
+        if (Array.isArray(extra)) {
+          extra.forEach(s => { if (s && s.urls) iceServers.push(s); });
+        }
+      } catch (_) {}
+      return { iceCandidatePoolSize: 4, iceTransportPolicy: 'all', iceServers };
     }
 
     startSignalingKeepalive(tok) {
@@ -11287,31 +11295,11 @@
         showToast('Взгляд на портрете кажется пустым...');
         return;
       }
-      sp.savedYaw = local.yaw; sp.savedPitch = local.pitch; sp.savedFov = camera.fov;
-      sp.phase = 'inspect'; sp.timer = 1.45;
-      showToast('Вы присматриваетесь к старинному портрету...');
-      if (audio && audio.playSample) audio.playSample('doorCreak', { vol: 0.25, pitch: 0.65 });
+      emitAction({ t: 'triggerScaryPortrait', actorId: net.myId });
     } else if (u.interactType === 'horrorTrunk') {
       const ht = worldState._horrorTrunk;
       if (!ht) return;
-      ht.open = !ht.open;
-      ht.targetAngle = ht.open ? -1.82 : 0.0;
-      if (audio && audio.playSample) audio.playSample('doorCreak', { vol: 0.55, pitch: ht.open ? 0.85 : 1.05 });
-      if (ht.open) {
-        ht.scareLeft = ht.startledOnce ? 0.85 : 1.35;
-        ht.lungeTime = ht.scareLeft;
-        local.camShake = Math.max(local.camShake || 0, ht.startledOnce ? 0.34 : 0.68);
-        if (!ht.startledOnce) {
-          ht.startledOnce = true;
-          local.sanity = Math.max(0, (local.sanity || 100) - 10);
-          if (audio && audio.playSample) audio.playSample('scareHit', { sliceDur: 1.25, vol: 0.88, pitch: 1.18 });
-          showToast('Из чемодана резко выпрыгнула фарфоровая кукла!', true);
-        } else if (audio && audio.playSample) {
-          audio.playSample('scareHit', { sliceDur: 0.55, vol: 0.45, pitch: 1.35 });
-        }
-      } else {
-        ht.scareLeft = 0; ht.lungeTime = 0;
-      }
+      emitAction({ t: 'toggleHorrorTrunk', open: !ht.open, actorId: net.myId });
     } else if (u.interactType === 'cursedMirror') {
       const now = performance.now();
       if (worldState.mirrorCooldown && now < worldState.mirrorCooldown) {
@@ -11534,6 +11522,41 @@
         if (audio && audio.lightSwitch) audio.lightSwitch({ x: 2.96, y: 1.42, z: 10.65 });
         showToast(fl.on ? '💡 Прожектор двора: ВКЛ' : '💡 Прожектор двора: ВЫКЛ');
       }
+    } else if (ev.t === 'horrorTrunkUpdate') {
+      const ht = worldState._horrorTrunk;
+      if (!ht) return;
+      ht.open = !!ev.open;
+      ht.targetAngle = ht.open ? -1.82 : 0.0;
+      if (audio && audio.playSample) audio.playSample('doorCreak', { vol: 0.55, pitch: ht.open ? 0.85 : 1.05 });
+      if (ht.open) {
+        ht.scareLeft = ht.startledOnce ? 0.85 : 1.35;
+        ht.lungeTime = ht.scareLeft;
+        const isActor = ev.actorId === net.myId;
+        if (isActor || dist2D(local.x, local.z, 1.98, -1.02) < 6.0) {
+          local.camShake = Math.max(local.camShake || 0, ht.startledOnce ? 0.30 : (isActor ? 0.68 : 0.40));
+          if (audio && audio.playSample) audio.playSample('scareHit', { sliceDur: ht.startledOnce ? 0.55 : 1.25, vol: isActor ? 0.88 : 0.55, pitch: 1.18 });
+        }
+        if (!ht.startledOnce) {
+          ht.startledOnce = true;
+          if (isActor) local.sanity = Math.max(0, (local.sanity || 100) - 10);
+          showToast('Из чемодана резко выпрыгнула фарфоровая кукла!', true);
+        }
+      } else {
+        ht.scareLeft = 0; ht.lungeTime = 0;
+      }
+    } else if (ev.t === 'scaryPortraitScare') {
+      const sp = worldState._scaryPortrait;
+      if (!sp || sp.active) return;
+      const isActor = ev.actorId === net.myId;
+      sp.lockCam = isActor;
+      if (isActor) {
+        sp.savedYaw = local.yaw; sp.savedPitch = local.pitch; sp.savedFov = camera.fov;
+        showToast('Вы присматриваетесь к старинному портрету...');
+      }
+      sp.phase = 'inspect'; sp.timer = 1.45;
+      if (audio && audio.playSample) audio.playSample('doorCreak', { vol: isActor ? 0.25 : 0.14, pitch: 0.65 });
+    } else if (ev.t === 'musicBoxUpdate' || ev.t === 'gramophoneUpdate' || ev.t === 'faucetUpdate') {
+      if (typeof assets2212 !== 'undefined' && assets2212.applyNetEvent) assets2212.applyNetEvent(ev);
     } else if (ev.t === 'candleUpdate') {
       const c = worldState.candles.find(x => x.id === ev.candleId);
       if (c) {
@@ -12182,6 +12205,16 @@
     } else if (pkt.t === 'toggleCandle') {
       const c = worldState.candles.find(x => x.id === pkt.candleId);
       if (c) broadcastWorldEvent({ t: 'candleUpdate', candleId: c.id, lit: !c.lit });
+    } else if (pkt.t === 'toggleHorrorTrunk') {
+      broadcastWorldEvent({ t: 'horrorTrunkUpdate', open: !!pkt.open, actorId: senderId });
+    } else if (pkt.t === 'triggerScaryPortrait') {
+      broadcastWorldEvent({ t: 'scaryPortraitScare', actorId: senderId });
+    } else if (pkt.t === 'toggleMusicBox') {
+      broadcastWorldEvent({ t: 'musicBoxUpdate', propId: pkt.propId, playing: !!pkt.playing });
+    } else if (pkt.t === 'toggleGramophone') {
+      broadcastWorldEvent({ t: 'gramophoneUpdate', propId: pkt.propId, playing: !!pkt.playing });
+    } else if (pkt.t === 'toggleFaucet') {
+      broadcastWorldEvent({ t: 'faucetUpdate', propId: pkt.propId, on: !!pkt.on });
     } else if (pkt.t === 'placeSalt') {
       broadcastWorldEvent({
         t: 'spawnSaltBarrier',
@@ -15456,7 +15489,7 @@
     } else {
       moveX = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0) + joyVec.x;
       moveZ = (keys['KeyS'] ? 1 : 0) - (keys['KeyW'] ? 1 : 0) + joyVec.y;
-      if(impala.seated||field.viewing||haunt.locked()||(worldState._scaryPortrait&&worldState._scaryPortrait.active))moveX=moveZ=0;
+      if(impala.seated||field.viewing||haunt.locked()||(worldState._scaryPortrait&&worldState._scaryPortrait.active&&worldState._scaryPortrait.lockCam))moveX=moveZ=0;
       len = Math.hypot(moveX, moveZ);
       if (len > 1) { moveX /= len; moveZ /= len; }
 
@@ -15500,7 +15533,7 @@
     const shX = shakeAmt > 0.0005 ? (Math.random() - 0.5) * shakeAmt : 0;
     const shY = shakeAmt > 0.0005 ? (Math.random() - 0.5) * shakeAmt : 0;
     const shZ = shakeAmt > 0.0005 ? (Math.random() - 0.5) * shakeAmt * 1.45 : 0;
-    if (!assets2212.lockingCamera && !(worldState._scaryPortrait && worldState._scaryPortrait.active)) {
+    if (!assets2212.lockingCamera && !(worldState._scaryPortrait && worldState._scaryPortrait.active && worldState._scaryPortrait.lockCam)) {
       camera.position.set(local.x, local.y + bobY, local.z);
       camera.rotation.order = 'YXZ';
       camera.rotation.y = local.yaw + shY;
@@ -15692,23 +15725,27 @@
       const sp = worldState._scaryPortrait;
       sp.timer -= dt;
       if (sp.phase === 'inspect') {
-        const tgt = new THREE.Vector3(2.42, 1.58, -1.02);
-        const dx = tgt.x - camera.position.x, dy = tgt.y - camera.position.y, dz = tgt.z - camera.position.z;
-        const hLen = Math.max(0.05, Math.hypot(dx, dz));
-        const goalYaw = Math.atan2(-dx, -dz);
-        const goalPitch = Math.atan2(dy, hLen);
-        camera.rotation.order = 'YXZ';
-        camera.rotation.y += (goalYaw - camera.rotation.y) * Math.min(1, dt * 6.0);
-        camera.rotation.x += (goalPitch - camera.rotation.x) * Math.min(1, dt * 6.0);
-        camera.fov += (52 - camera.fov) * Math.min(1, dt * 3.5);
-        camera.updateProjectionMatrix();
+        if (sp.lockCam) {
+          const tgt = new THREE.Vector3(2.42, 1.58, -1.02);
+          const dx = tgt.x - camera.position.x, dy = tgt.y - camera.position.y, dz = tgt.z - camera.position.z;
+          const hLen = Math.max(0.05, Math.hypot(dx, dz));
+          const goalYaw = Math.atan2(-dx, -dz);
+          const goalPitch = Math.atan2(dy, hLen);
+          camera.rotation.order = 'YXZ';
+          camera.rotation.y += (goalYaw - camera.rotation.y) * Math.min(1, dt * 6.0);
+          camera.rotation.x += (goalPitch - camera.rotation.x) * Math.min(1, dt * 6.0);
+          camera.fov += (52 - camera.fov) * Math.min(1, dt * 3.5);
+          camera.updateProjectionMatrix();
+        }
         if (sp.timer <= 0) {
           sp.phase = 'scare'; sp.timer = 0.88;
           sp.ghostGrp.visible = true;
           sp.ghostGrp.position.set(0, -0.58, 0.08);
-          local.camShake = Math.max(local.camShake || 0, 0.82);
-          local.sanity = Math.max(0, (local.sanity || 100) - 12);
-          if (audio && audio.playSample) audio.playSample('scareHit', { sliceDur: 1.45, vol: 0.92, pitch: 0.96 });
+          if (sp.lockCam || dist2D(local.x, local.z, 2.43, -1.02) < 6.5) {
+            local.camShake = Math.max(local.camShake || 0, sp.lockCam ? 0.82 : 0.44);
+            if (sp.lockCam) local.sanity = Math.max(0, (local.sanity || 100) - 12);
+            if (audio && audio.playSample) audio.playSample('scareHit', { sliceDur: 1.45, vol: sp.lockCam ? 0.92 : 0.56, pitch: 0.96 });
+          }
           showToast('Из портрета вырвался призрак!', true);
         }
       } else if (sp.phase === 'scare') {
@@ -15718,8 +15755,11 @@
         if (sp.timer <= 0) {
           sp.ghostGrp.visible = false;
           sp.phase = 'idle'; sp.cooldown = performance.now() + 10000;
-          camera.fov = sp.savedFov; camera.updateProjectionMatrix();
-          local.yaw = sp.savedYaw; local.pitch = sp.savedPitch;
+          if (sp.lockCam) {
+            camera.fov = sp.savedFov; camera.updateProjectionMatrix();
+            local.yaw = sp.savedYaw; local.pitch = sp.savedPitch;
+          }
+          sp.lockCam = false;
         }
       }
     }
@@ -16544,7 +16584,7 @@
   const impala=services.impala=createImpala(services);
   const expedition=services.expedition=createExpedition(services);
   const kit=services.kit=createMansionDetails(services);
-  const assets2212=services.assets2212=createAssets2212({THREE,scene,camera,local,match,worldState,audio,showToast,ModularArchLoader,isSegmentBlocked,getRoomAt,makeCanvasTex,triggerScreamerImpact});
+  const assets2212=services.assets2212=createAssets2212({THREE,scene,camera,local,match,worldState,audio,showToast,ModularArchLoader,isSegmentBlocked,getRoomAt,makeCanvasTex,triggerScreamerImpact,emitAction});
   if(['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&new URLSearchParams(location.search).get('rehearsal')==='1'){
     services.rehearsal=createRehearsal(services);
   }
