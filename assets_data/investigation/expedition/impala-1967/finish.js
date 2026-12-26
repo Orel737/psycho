@@ -83,6 +83,18 @@ function rainFilm(shader,glass,travel){
   `).replace('#include <output_fragment>',`
     float glint=amount*pow(max(.0,1.-length(delta-vec2(-.29,.32))),3.);
     outgoingLight+=vec3(.41,.51,.64)*(glint+wetSpark);
+    ${glass?'':`
+    // At chase distance individual drops are subpixel. Keep a sparse, filtered
+    // highlight per patch, anchored to the paint rather than the screen.
+    vec2 cluster=wetLocal.xz*9.5;
+    vec3 drop=beadSeed67(floor(cluster));
+    vec2 center=fract(cluster)-.23-.54*drop.xy;
+    float footprint=clamp(length(fwidth(cluster))*.44,.08,.48);
+    float sparkle=(1.-smoothstep(.015,footprint,length(center)))*smoothstep(.66,.96,drop.z);
+    float roof=smoothstep(.68,.95,inverseTransformDirection(normal,viewMatrix).y);
+    float coat=roof*smoothstep(2.5,5.,wetDistance)*(1.-smoothstep(10.,15.,wetDistance));
+    outgoingLight+=coat*(vec3(.011,.015,.020)+vec3(.37,.41,.46)*sparkle);
+    `}
     ${glass?'diffuseColor.a=min(1.,diffuseColor.a+.30*amount+.34*wetTrail);':''}
     #include <output_fragment>
   `);
@@ -181,6 +193,32 @@ export function finishCar(THREE,renderer,model) {
   const travel={value:new THREE.Vector3()};
   const studio=new THREE.Scene(), sky=new THREE.Color(.065,.092,.138);
   studio.background=sky;
+  // A static forest skyline occludes the sky near the horizon. Prefilter it
+  // once into the existing car probe; no extra scene render on driving frames.
+  const canvas=document.createElement('canvas');
+  canvas.width=1024;canvas.height=256;
+  const ctx=canvas.getContext('2d'),skyline=ctx.createLinearGradient(0,0,0,256);
+  skyline.addColorStop(0,'#a9c5e6');skyline.addColorStop(.62,'#506683');skyline.addColorStop(1,'#070a0e');
+  ctx.fillStyle=skyline;ctx.fillRect(0,0,1024,256);
+  let seed=1967;
+  const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
+  for(let k=0;k<2;k++){
+    ctx.fillStyle=k?'#050b0f':'#192938';
+    for(let x=0;x<1024;x+=6+rnd()*17){
+      const top=32+42*Math.cos(x*.01227)+rnd()*83+k*37;
+      for(const cx of [x,x<512?x+1024:x-1024]){
+        ctx.fillRect(cx-1,top,2,256-top);
+        for(let j=0;j<22;j++){
+          const r=2+8*rnd()+j*.14;
+          ctx.beginPath();ctx.arc(cx+(rnd()-.5)*(5+j*1.1),top+j*3,r,0,Math.PI*2);ctx.fill();
+        }
+      }
+    }
+  }
+  const treeMap=new THREE.CanvasTexture(canvas);
+  const horizon=new THREE.Mesh(new THREE.CylinderGeometry(8,8,10,64,1,true),
+    new THREE.MeshBasicMaterial({map:treeMap,side:THREE.BackSide,toneMapped:false}));
+  horizon.position.y=2;studio.add(horizon);
   const panel=new THREE.PlaneGeometry(1,1);
   function card(x,y,z,w,h,r,g,b){
     const plane=new THREE.Mesh(panel,new THREE.MeshBasicMaterial({
@@ -191,8 +229,8 @@ export function finishCar(THREE,renderer,model) {
   }
   // Broad overcast light, the warm entrance to the tent and a pair of
   // fluorescent strips. Long sources reveal the curvature of the pillars.
-  card(0,4,0,14,13,.35,.51,.75);
-  card(2.4,2.7,-3,6,1.8,.29,.38,.48);
+  card(0,4,0,12,10,.48,.64,.86);
+  card(2.4,3.7,-3,3,.86,.67,.80,1.12);
   card(4,1.8,.4,7,.29,3.9,2.38,1.38);
   card(-4,2.3,.8,9,.52,1.45,2.44,3.8);
   card(.7,1.86,4,5,.2,1.3,1.76,2.21);
@@ -203,7 +241,7 @@ export function finishCar(THREE,renderer,model) {
   try{
     probe=baker.fromScene(studio,.018,.1,25);
   }finally{
-    baker.dispose();panel.dispose();
+    baker.dispose();panel.dispose();horizon.geometry.dispose();treeMap.dispose();
     studio.children.forEach(o=>o.material.dispose());
   }
   fitTrim(THREE,renderer,model,probe);
@@ -215,7 +253,8 @@ export function finishCar(THREE,renderer,model) {
     m.envMap=probe.texture;
     m.envMapIntensity=.45;
     if(m.name==='01_Obsidian'){
-      m.envMapIntensity=.83;
+      m.envMapIntensity=1.32;
+      if(m.isMeshPhysicalMaterial)m.clearcoatRoughness=.31;
       // Green channel of the wear texture stores the road-film gradient.
       m.onBeforeCompile=shader=>{
         shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',
@@ -223,7 +262,12 @@ export function finishCar(THREE,renderer,model) {
           'diffuseColor.rgb+=vec3(.042,.033,.022)*smoothstep(.235,.44,roughnessFactor);');
       };
     }else if(m.name==='02_Brightwork'){
-      m.roughness=.202;m.envMapIntensity=.34;
+      m.roughness=.24;m.envMapIntensity=.32;
+      // Long, wet chrome strips should not bloom over the neighbouring red lenses.
+      m.onBeforeCompile=shader=>{
+        shader.fragmentShader=shader.fragmentShader.replace('#include <output_fragment>',
+          'outgoingLight=outgoingLight/(1.+.89*max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b)));\n#include <output_fragment>');
+      };
     }else if(m.name==='Glass'){
       m.envMapIntensity=1.21;
       m.roughness=.055;m.opacity=.12;m.depthWrite=false;

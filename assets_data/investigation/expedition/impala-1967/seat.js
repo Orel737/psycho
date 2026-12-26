@@ -170,7 +170,7 @@ function createImpala(api) {
   async function mount(vehicle,fallback){
     reset();car=vehicle;
     const pending=token=new AbortController();
-    travelling=wantsDrive&&!api.rehearsal;wantsDrive=false;
+    travelling=wantsDrive&&(!api.rehearsal||new URLSearchParams(location.search).get('drive')==='1');wantsDrive=false;
     if(travelling){
       document.body.classList.add('impala-driving','impala-loading');
       dash.hidden=false;dash.classList.remove('moving');assist.setAttribute('aria-pressed','true');
@@ -178,13 +178,13 @@ function createImpala(api) {
       dash.querySelector('[data-drive=Camera]').textContent='B · Камера';
       dash.querySelector('.route-cue').textContent='Загрузка дороги…';
       dash.querySelector('.distance').textContent='';
-      import('./drive.js?v=grove1').then(m=>{if(token===pending)makeTrip=m.drive;})
+      import('./drive.js?v=night8').then(m=>{if(token===pending)makeTrip=m.drive;})
         .catch(e=>{console.warn('Impala route',e);if(token===pending){closeRoad();toast('Дорога не загрузилась · старт на базе');}});
     }
     try{
       const [file,logic,sound,glass,look]=await Promise.all([
         new THREE.GLTFLoader().loadAsync(url+'Cinematic.glb?v=67j'),
-        import('./rig.js?v=grove1'),import('./audio/controller.js?v=67h'),import('./mirrors.js?v=67h'),import('./finish.js?v=grove1')
+        import('./rig.js?v=night5'),import('./audio/controller.js?v=67h'),import('./mirrors.js?v=67h'),import('./finish.js?v=night8')
       ]);
       if(token!==pending)return;
       const model=group=file.scene;model.name='bodywork';model.rotation.y=-Math.PI/2;
@@ -200,6 +200,28 @@ function createImpala(api) {
       });
       try{finishMaterials=look.finishCar(THREE,api.renderer,model);}
       catch(e){console.warn('Impala material lighting',e);}
+      // #17 timeworn_textile.glb — flattened Hinsdale House topographic paper map resting on passenger seat
+      new THREE.GLTFLoader().load('./assets_data/decor/timeworn_textile.glb', gltf => {
+        if (token !== pending || !model.parent) return;
+        const mapMesh = gltf.scene;
+        mapMesh.name = 'Impala_HinsdaleMap';
+        // Raycasted passenger seat cushion in Cinematic.glb local space: (-0.35, 0.504, +0.14)
+        mapMesh.position.set(-0.34, 0.508, 0.14);
+        mapMesh.rotation.set(-0.04, 0.24, 0.02);
+        mapMesh.scale.setScalar(1.0);
+        mapMesh.traverse(ch => {
+          if (!ch.isMesh) return;
+          ch.castShadow = false; ch.receiveShadow = true;
+          if (ch.material) {
+            ch.material = ch.material.clone();
+            ch.material.side = THREE.DoubleSide;
+            ch.material.emissiveMap = ch.material.map;
+            ch.material.emissive.setHex(0x887c6a);
+            ch.material.emissiveIntensity = 0.22;
+          }
+        });
+        model.add(mapMesh);
+      }, undefined, err => console.warn('Impala map load', err));
       vehicle.add(model);
       const bus={};
       for(const op of ['door','play','stopAll','position','setEngine','setRadio','setTape','setVolume','tune','rev']){

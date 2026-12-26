@@ -17,7 +17,14 @@
 <script src="https://cdn.jsdelivr.net/npm/three@0.143.0/examples/js/loaders/GLTFLoader.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/three@0.143.0/examples/js/loaders/GLTFLoader.js';document.head.appendChild(s);"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.143.0/examples/js/loaders/DRACOLoader.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/three@0.143.0/examples/js/loaders/DRACOLoader.js';document.head.appendChild(s);"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.143.0/examples/js/loaders/KTX2Loader.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/three@0.143.0/examples/js/loaders/KTX2Loader.js';document.head.appendChild(s);"></script>
+<script src="./assets_data/lib/prop_ktx2.js?v=1" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.143.0/examples/js/loaders/OBJLoader.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/three@0.143.0/examples/js/loaders/OBJLoader.js';document.head.appendChild(s);"></script>
+<script src="assets_data/lib/meshopt_decoder.js?v=0200"></script>
+<script src="assets_data/lib/three-mesh-bvh.umd.js?v=0524"></script>
+<script src="assets_data/lib/postprocessing.min.js?v=6301"></script>
+<script src="assets_data/lib/csm.min.js?v=512"></script>
+<script src="assets_data/lib/springbone.min.js?v=370"></script>
+<script src="assets_data/lib/graphics_upgrades.js?v=night8"></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(s);"></script>
 <style>
   :root {
@@ -508,7 +515,8 @@
           <select id="graphics-select">
             <option value="ultra">Ультра</option>
             <option value="high">Высокое</option>
-            <option value="fast">Без постобработки</option>
+            <option value="medium">Среднее</option>
+            <option value="fast">Лёгкое</option>
           </select>
           <label class="menu-label" for="game-volume">Громкость игры <output id="game-volume-value" for="game-volume"></output></label>
           <input type="range" id="game-volume" min="0" max="100" value="82">
@@ -790,22 +798,25 @@
 </div>
 
 <link rel="stylesheet" href="assets_data/investigation/expedition/impala-1967/seat.css?v=drive3">
-<script src="assets_data/investigation/expedition/impala-1967/seat.js?v=grove1"></script>
+<script src="assets_data/investigation/expedition/impala-1967/seat.js?v=night8"></script>
 <script src="assets_data/investigation/expedition.js?v=ride4"></script>
+<script src="assets_data/investigation/assets_2212.js?v=new7_1"></script>
 <script src="assets_data/investigation/field.js?v=drive1"></script>
 <script src="assets_data/investigation/hud.js"></script>
-<script src="assets_data/investigation/anatomy.js?v=ride4"></script>
-<script src="assets_data/investigation/meadow.js?v=grove1"></script>
+<script src="assets_data/investigation/anatomy.js?v=night6"></script>
+<script src="assets_data/investigation/meadow.js?v=cottage1"></script>
 <script src="assets_data/investigation/grip.js"></script>
-<script src="assets_data/investigation/camp.js"></script>
+<script src="assets_data/investigation/camp.js?v=rain2"></script>
+<script src="assets_data/investigation/sightlines.js?v=rain2"></script>
 <script src="assets_data/investigation/cellar.js?v=estate1"></script>
-<script src="assets_data/investigation/farmhouse.js?v=estate1"></script>
+<script src="assets_data/investigation/farmhouse.js?v=night5"></script>
 <script src="assets_data/investigation/wardrobes.js?v=estate1"></script>
-<script src="assets_data/investigation/mansion-surfaces.js?v=estate1"></script>
+<script src="assets_data/investigation/mansion-surfaces.js?v=night7"></script>
 <script src="assets_data/investigation/room.js"></script>
 <script src="assets_data/investigation/motion.js"></script>
 <script src="assets_data/investigation/rehearsal.js"></script>
-<script src="assets_data/investigation/haunt.js"></script>
+<script src="assets_data/investigation/attention.js?v=1"></script>
+<script src="assets_data/investigation/haunt.js?v=signal3"></script>
 <script>
 (() => {
   'use strict';
@@ -924,10 +935,13 @@
     camera: { id: 'camera', name: 'Камера', fullName: 'Видеокамера (ПНВ)', icon: '📹', maxStock: 2, desc: 'Ручное ПНВ: выявляет Огоньки и прогоняет Фантома' },
     cctv: { id: 'cctv', name: 'Штатив', fullName: 'Штатив-камера (CCTV)', icon: '🎥', maxStock: 4, defaultCharges: 2, desc: 'Поставь в доме (ЛКМ) и смотри из трейлера! [R] — ПНВ' },
     salt: { id: 'salt', name: 'Соль', fullName: 'Контейнер с солью', icon: '🧂', maxStock: 4, defaultCharges: 3, desc: 'Сыпь на пол (ЛКМ): призрак НЕ МОЖЕТ пройти и ослабевает!' },
-    book: { id: 'book', name: 'Блокнот', fullName: 'Блокнот для записей', icon: '📖', maxStock: 2, desc: 'Положи в комнате призрака (ЛКМ), чтобы он оставил знаки' },
+    book: { id: 'book', name: 'Пергам.', fullName: 'Древний пергамент для записей', icon: '📜', maxStock: 2, desc: 'Положи в комнате призрака (ЛКМ) — руны и знаки появятся прямо на пергаменте' },
     crucifix: { id: 'crucifix', name: 'Распятие', fullName: 'Распятие', icon: '✝️', maxStock: 2, defaultCharges: 2, desc: 'Блокирует Охоту. ЛКМ: святой удар по ослабленному призраку!' },
     smudge: { id: 'smudge', name: 'Благов.', fullName: 'Благовония (Smudge)', icon: '🌿', maxStock: 4, desc: 'Зажги (ЛКМ), чтобы ослепить и ослабить призрака (16с)' },
     lantern: { id: 'lantern', name: 'Фонарь', fullName: 'Винтажный фонарь', icon: '🏮', maxStock: 2, defaultCharges: 1, desc: 'Тёплый живой огонь за матовым стеклом (ЛКМ — вкл/выкл)' },
+    lighter: { id: 'lighter', name: 'Зажиг.', fullName: 'Зажигалка Zippo', icon: '🔥', maxStock: 2, defaultCharges: 1, desc: 'Слабый тёплый огонёк (ЛКМ — вкл/выкл). Расходует газ — заправка на базе!' },
+    redFlashlight: { id: 'redFlashlight', name: 'Мощн.ф.', fullName: 'Красный фонарик (яркий)', icon: '🔦', maxStock: 1, defaultCharges: 1, desc: 'Яркий широкий белый свет (мощнее базового, не УФ)' },
+    spade: { id: 'spade', name: 'Лопата', fullName: 'Садовая лопата', icon: '⛏️', maxStock: 1, defaultCharges: 1, desc: 'Нужна для раскопки захоронения за статуей ангела' },
     shotgun: { id: 'shotgun', name: 'Ружьё', fullName: 'Ружьё с солью', icon: '🔫', maxStock: 1, defaultCharges: 2, desc: 'Залп солью: срывает Охоту и наносит урон для Изгнания [R]' }
   };
 
@@ -3450,8 +3464,8 @@
     ktx2Loader: null,
     cache: new Map(),
     ASSET_MANIFEST: {
-      weatheredWindow:{url:'./assets_data/investigation/weathered-window.glb',normSize:true},
-      mansionShell: { url: './assets_data/mansion_v2_shell.glb', preserveOrigin: true, normSize: true, maxTex: 1024 },
+      weatheredWindow:{url:'./assets_data/investigation/weathered-window.glb?v=2',normSize:true},
+      mansionShell: { url: './assets_data/mansion_v2_shell.glb?v=chipped3', preserveOrigin: true, normSize: true, maxTex: 1024 },
       // --- Optimized Local Studio 3D Assets (./assets_data/*.glb) ---
       chandelier:         { url: './assets_data/chandelier.glb',          normSize: true, defaultScale: 1.35 },
       barbedKey:          { url: './assets_data/barbed_key.glb',          normSize: true, defaultScale: 0.22 },
@@ -3479,10 +3493,10 @@
 
       // --- Categorized High-Detail Studio Assets (./assets_data/<category>/*.glb) ---
       // 1. Characters
-      hunterBlackTpose:       { url: './assets_data/characters/hunter_black_tpose.glb',              category: 'characters', targetHeight: 1.76, anchor: 'bottom', maxTex: 1024 },
+      hunterBlackTpose:       { url: './assets_data/characters/hunter_black_tpose.glb?v=3',          category: 'characters', targetHeight: 1.76, anchor: 'bottom', maxTex: 1024 },
       // 2. Equipment
       forgedIronCross:        { url: './assets_data/equipment/forged_iron_cross.glb',              category: 'equipment',  targetHeight: 0.28, anchor: 'center', maxTex: 512 },
-      rustwornDoubleBarrel:   { url: './assets_data/equipment/rustworn_double_barrel.glb',         category: 'equipment',  targetMax:    0.85, anchor: 'center', maxTex: 512 },
+      rustwornDoubleBarrel:   { url: './assets_data/equipment/rustworn_double_barrel.glb?v=2',     category: 'equipment',  targetMax:    0.85, anchor: 'center', maxTex: 512 },
       tacticalThermalScanner: { url: './assets_data/equipment/tactical_thermal_scanner.glb',       category: 'equipment',  targetHeight: 0.21, anchor: 'center', maxTex: 512 },
       closedLeatherJournal:   { url: './assets_data/equipment/closed_leather_journal.glb',         category: 'equipment',  targetMax:    0.28, anchor: 'bottom', maxTex: 512 },
       weatheredSovietRadio:   { url: './assets_data/equipment/weathered_soviet_radio.glb',         category: 'equipment',  targetMax:    0.36, anchor: 'bottom', maxTex: 512 },
@@ -3494,6 +3508,11 @@
       saltPile:               { url: './assets_data/equipment/salt_pile.glb',                      category: 'equipment',  targetMax:    0.26, anchor: 'bottom', maxTex: 512 },
       vintageLantern:         { url: './assets_data/equipment/vintage_lantern.glb',                category: 'equipment',  targetHeight: 0.30, anchor: 'center', maxTex: 512 },
       vintageToggleSwitch:    { url: './assets_data/equipment/vintage_toggle_switch.glb',          category: 'equipment',  targetHeight: 0.24, anchor: 'center', maxTex: 512 },
+      realisticArmRef:        { url: './assets_data/equipment/realistic_arm_ref.glb',              category: 'equipment',  targetMax:    0.68, anchor: 'center', maxTex: 1024 },
+      vintageScissors:        { url: './assets_data/equipment/vintage_scissors_game.glb',               category: 'equipment',  targetMax:    0.22, anchor: 'bottom', maxTex: 1024 },
+      silverFlame:            { url: './assets_data/equipment/silver_flame_game.glb',                   category: 'equipment',  targetMax:    0.09, anchor: 'bottom', maxTex: 1024 },
+      gardenSpade:            { url: './assets_data/equipment/garden_spade_game.glb',                   category: 'equipment',  targetHeight: 1.15, anchor: 'bottom', maxTex: 1024 },
+      weatheredRedFlashlight: { url: './assets_data/equipment/weathered_red_flashlight.glb',       category: 'equipment',  targetMax:    0.26, anchor: 'bottom', maxTex: 1024 },
       // 3. Furniture
       hearth:                 { url: './assets_data/furniture/forgotten_hearth.glb',                category: 'furniture', targetMax: 1.72, anchor: 'bottom', maxTex: 1024 },
       antiqueBed:             { url: './assets_data/furniture/forgotten_rest.glb',                  category: 'furniture', targetMax: 2.16, anchor: 'bottom', maxTex: 1024 },
@@ -3505,6 +3524,12 @@
       antiqueWoodenChest:     { url: './assets_data/furniture/antique_wooden_chest.glb',           category: 'furniture',  targetMax:    1.05, anchor: 'bottom', maxTex: 512 },
       weatheredWorkbench:     { url: './assets_data/furniture/weathered_workbench.glb',            category: 'furniture',  targetMax:    1.85, anchor: 'bottom', maxTex: 512 },
       workshopStool:          { url: './assets_data/furniture/workshop_stool.glb',                 category: 'furniture',  targetHeight: 0.58, anchor: 'bottom', maxTex: 512 },
+      ivoryBedsideTable:      { url: './assets_data/furniture/ivory_bedside_table_game.glb',            category: 'furniture',  targetHeight: 0.70, anchor: 'bottom', maxTex: 1024 },
+      brokenWoodenCrates:     { url: './assets_data/furniture/broken_wooden_crates_game.glb',           category: 'furniture',  targetMax:    1.05, anchor: 'bottom', maxTex: 512 },
+      rusticWheelbarrow:      { url: './assets_data/furniture/rustic_wheelbarrow_game.glb',             category: 'furniture',  targetMax:    1.35, anchor: 'bottom', maxTex: 1024 },
+      timewornGate:           { url: './assets_data/furniture/timeworn_gate_game.glb',                  category: 'furniture',  targetMax:    2.35, anchor: 'bottom', maxTex: 1024 },
+      vintageBicycle:         { url: './assets_data/furniture/vintage_bicycle_game.glb',                category: 'furniture',  targetMax:    1.65, anchor: 'bottom', maxTex: 1024 },
+      woodenStairRailing:     { url: './assets_data/furniture/wooden_stair_railing_game.glb',           category: 'furniture',  targetMax:    1.70, anchor: 'bottom', maxTex: 512 },
       // 4. Lighting
       dustyChandelier:        { url: './assets_data/lighting/dusty_chandelier.glb',                category: 'lighting',   targetHeight: 1.06, anchor: 'top',    maxTex: 512 },
       antiqueWallSconce:      { url: './assets_data/lighting/antique_wall_sconce.glb',             category: 'lighting',   targetHeight: 0.40, anchor: 'center', maxTex: 512 },
@@ -3521,23 +3546,52 @@
       forgottenReflectionHQ:  { url: './assets_data/decor/forgotten_reflection_hq.glb',          category: 'decor',      targetHeight: 1.48, anchor: 'center', maxTex: 512 },
       agedSocket:             { url: './assets_data/decor/aged_socket.glb',                      category: 'decor',      targetHeight: 0.115, anchor: 'center', maxTex: 512 },
       weatheredSkillet:       { url: './assets_data/decor/weathered_skillet.glb',                category: 'decor',      targetMax:    0.48, anchor: 'bottom', maxTex: 512 },
+      ancientParchment:       { url: './assets_data/decor/ancient_parchment.glb',                category: 'decor',      targetMax:    0.42, anchor: 'bottom', maxTex: 512 },
+      antiqueGramophone:      { url: './assets_data/decor/antique_gramophone_game.glb',               category: 'decor',      targetHeight: 0.68, anchor: 'bottom', maxTex: 1024 },
+      antiqueMusicBox:        { url: './assets_data/decor/antique_music_box_game.glb',                category: 'decor',      targetMax:    0.26, anchor: 'bottom', maxTex: 1024 },
+      blueEyeMacro:           { url: './assets_data/decor/blue_eye_macro.glb',                   category: 'decor',      targetMax:    0.13, anchor: 'center', maxTex: 1024 },
+      cinemaProjector:        { url: './assets_data/decor/cinema_projector_game.glb',                 category: 'decor',      targetHeight: 0.56, anchor: 'bottom', maxTex: 1024 },
+      mysteryModel22:         { url: './assets_data/decor/mystery_model_22_game.glb',                 category: 'decor',      targetMax:    0.34, anchor: 'center', maxTex: 1024 },
+      timewornTextile:        { url: './assets_data/decor/timeworn_textile.glb',                 category: 'decor',      targetMax:    0.42, anchor: 'bottom', maxTex: 1024 },
+      tinFlowerPot:           { url: './assets_data/decor/tin_flower_pot_game.glb',                   category: 'decor',      targetHeight: 0.44, anchor: 'bottom', maxTex: 512 },
+      weatheredGildedFrame:   { url: './assets_data/decor/weathered_gilded_frame_game.glb',           category: 'decor',      targetHeight: 0.95, anchor: 'center', maxTex: 1024 },
+      weatheredSentinel:      { url: './assets_data/decor/weathered_sentinel_game.glb',               category: 'decor',      targetHeight: 2.80, anchor: 'bottom', maxTex: 1024 },
+      medievalPainting:       { url: './assets_data/decor/medieval_painting_game.glb',                category: 'decor',      targetHeight: 1.05, anchor: 'center', maxTex: 1024 },
+      scatteredPapers:        { url: './assets_data/decor/scattered_papers_game.glb',                 category: 'decor',      targetMax:    0.62, anchor: 'bottom', maxTex: 512 },
+      elongatedSkull:         { url: './assets_data/decor/elongated_skull.glb?v=2',                   category: 'decor',      targetMax:    0.29, anchor: 'bottom', maxTex: 1024 },
+      rusticWoodenSign:       { url: './assets_data/decor/rustic_wooden_sign.glb',                    category: 'decor',      targetMax:    0.88, anchor: 'top',    maxTex: 1024 },
+      harvestMoonHorror:      { url: './assets_data/characters/harvest_moon_horror.glb',              category: 'characters', targetHeight: 2.55, anchor: 'bottom', maxTex: 1024 },
+      wireUtilityPole:        { url: './assets_data/decor/wire_utility_pole.glb?v=1',                 category: 'decor',      targetHeight: 7.80, anchor: 'bottom', maxTex: 512 },
+      rustySpeedLimitSign:    { url: './assets_data/decor/rusty_speed_limit_sign.glb?v=1',            category: 'decor',      targetHeight: 0.78, anchor: 'bottom', maxTex: 1024 },
+      porcelainSoldierDoll:   { url: './assets_data/decor/porcelain_soldier_doll.glb?v=1',            category: 'decor',      targetHeight: 0.85, anchor: 'bottom', maxTex: 1024 },
+      forgottenChristmasSoldier:{ url: './assets_data/decor/forgotten_christmas_soldier.glb?v=1',     category: 'decor',      targetHeight: 0.48, anchor: 'bottom', maxTex: 1024 },
+      rippedTeddyBear:        { url: './assets_data/decor/ripped_teddy_bear.glb?v=1',                 category: 'decor',      targetHeight: 0.42, anchor: 'bottom', maxTex: 1024 },
+      fluffyTeddyTextured:    { url: './assets_data/decor/fluffy_teddy_textured.glb?v=1',             category: 'decor',      targetHeight: 0.36, anchor: 'bottom', maxTex: 1024 },
+      whisperingCottage:      { url: './assets_data/decor/whispering_cottage.glb?v=2',                category: 'decor',      targetHeight: 5.80, anchor: 'bottom', maxTex: 1024 },
+      patchworkBunny:         { url: './assets_data/decor/patchwork_bunny.glb?v=2',                   category: 'decor',      targetHeight: 0.40, anchor: 'bottom', maxTex: 1024 },
+      firewoodStack:          { url: './assets_data/decor/firewood_stack.glb?v=2',                    category: 'decor',      targetHeight: 0.62, anchor: 'bottom', maxTex: 1024 },
+      vintagePortraitFrame:   { url: './assets_data/decor/vintage_portrait_frame.glb?v=1',            category: 'decor',      targetHeight: 1.08, anchor: 'center', maxTex: 1024 },
       // 6. Appliances & Sanitary
-      rustyBreakerBox:        { url: './assets_data/appliances_sanitary/rusty_breaker_box.glb',    category: 'appliances_sanitary', targetHeight: 0.58, anchor: 'center', maxTex: 512 },
+      rustyBreakerBox:        { url: './assets_data/appliances_sanitary/rusty_breaker_box.glb?v=2', category: 'appliances_sanitary', targetHeight: 0.58, anchor: 'center', maxTex: 512 },
       rustyRetroFridge:       { url: './assets_data/appliances_sanitary/rusty_retro_refrigerator.glb', category: 'appliances_sanitary', targetHeight: 1.88, anchor: 'bottom', maxTex: 512 },
       rustyPorcelainSink:     { url: './assets_data/appliances_sanitary/rusty_porcelain_sink.glb', category: 'appliances_sanitary', targetMax:    0.78, anchor: 'bottom', maxTex: 512 },
       grimyOldToilet:         { url: './assets_data/appliances_sanitary/grimy_old_toilet.glb',     category: 'appliances_sanitary', targetHeight: 0.78, anchor: 'bottom', maxTex: 512 },
       // 7. Nature
       solitaryEvergreen:      { url: './assets_data/nature/solitary_evergreen.glb',                category: 'nature',     targetHeight: 5.8,  anchor: 'bottom', maxTex: 512 },
-      wildGrassClump:         { url: './assets_data/nature/wild_grass_clump.glb',                  category: 'nature',     targetHeight: 0.42, anchor: 'bottom', maxTex: 512 }
+      wildGrassClump:         { url: './assets_data/nature/wild_grass_clump.glb',                  category: 'nature',     targetHeight: 0.42, anchor: 'bottom', maxTex: 512 },
+      ashenBloom:             { url: './assets_data/nature/ashen_bloom_game.glb',                       category: 'nature',     targetHeight: 1.35, anchor: 'bottom', maxTex: 512 },
+      forestBushDark:         { url: './assets_data/nature/forest_bush_dark_game.glb',                  category: 'nature',     targetHeight: 1.05, anchor: 'bottom', maxTex: 512 },
+      loneTree:               { url: './assets_data/nature/lone_tree_game.glb',                         category: 'nature',     targetHeight: 6.40, anchor: 'bottom', maxTex: 1024 },
+      ravenStatue:            { url: './assets_data/nature/raven_statue_game.glb',                      category: 'nature',     targetHeight: 0.42, anchor: 'bottom', maxTex: 1024 }
     },
     ASSET_CATEGORIES: {
       characters: ['hunterBlackTpose'],
-      equipment: ['forgedIronCross', 'rustwornDoubleBarrel', 'tacticalThermalScanner', 'closedLeatherJournal', 'weatheredSovietRadio', 'heavyCrossbow', 'crossbowArrow', 'weatheredChefKnife', 'emfSignalModule', 'saltRidge', 'saltPile', 'vintageLantern', 'vintageToggleSwitch', 'barbedKey', 'fadedIdCard', 'handheldRadio', 'cameraTripod', 'saltJar', 'camcorder', 'tacticalFlashlight', 'doublePistol', 'fieldJournal'],
-      furniture: ['hearth', 'antiqueBed', 'diningChair', 'wardrobe', 'fadedParlorSofa', 'forgottenArmchair', 'industrialLeatherSofa', 'antiqueWoodenChest', 'weatheredWorkbench', 'workshopStool', 'libraryShelf', 'plasticChair', 'survivalChest'],
+      equipment: ['forgedIronCross', 'rustwornDoubleBarrel', 'tacticalThermalScanner', 'closedLeatherJournal', 'weatheredSovietRadio', 'heavyCrossbow', 'crossbowArrow', 'weatheredChefKnife', 'emfSignalModule', 'saltRidge', 'saltPile', 'vintageLantern', 'vintageToggleSwitch', 'realisticArmRef', 'vintageScissors', 'silverFlame', 'gardenSpade', 'weatheredRedFlashlight', 'barbedKey', 'fadedIdCard', 'handheldRadio', 'cameraTripod', 'saltJar', 'camcorder', 'tacticalFlashlight', 'doublePistol', 'fieldJournal'],
+      furniture: ['hearth', 'antiqueBed', 'diningChair', 'wardrobe', 'fadedParlorSofa', 'forgottenArmchair', 'industrialLeatherSofa', 'antiqueWoodenChest', 'weatheredWorkbench', 'workshopStool', 'ivoryBedsideTable', 'brokenWoodenCrates', 'rusticWheelbarrow', 'timewornGate', 'vintageBicycle', 'woodenStairRailing', 'libraryShelf', 'plasticChair', 'survivalChest'],
       lighting: ['dustyChandelier', 'antiqueWallSconce', 'vintageFloorLamp', 'chandelier', 'candleBrass', 'candelabra', 'lightSwitch'],
-      decor: ['frayedPersianRug', 'fadedFrontierPainting', 'archedVintageMirror', 'timelessPendulumClock', 'vintageWallClock', 'forgottenTomes', 'oldMedievalBooks', 'forgottenSignalsTV', 'forgottenMirror', 'forgottenReflectionHQ', 'porcelainPlate', 'weatheredHands', 'agedSocket', 'weatheredSkillet'],
+      decor: ['frayedPersianRug', 'fadedFrontierPainting', 'archedVintageMirror', 'timelessPendulumClock', 'vintageWallClock', 'forgottenTomes', 'oldMedievalBooks', 'forgottenSignalsTV', 'forgottenMirror', 'forgottenReflectionHQ', 'porcelainPlate', 'weatheredHands', 'agedSocket', 'weatheredSkillet', 'ancientParchment', 'antiqueGramophone', 'antiqueMusicBox', 'blueEyeMacro', 'cinemaProjector', 'mysteryModel22', 'timewornTextile', 'tinFlowerPot', 'weatheredGildedFrame', 'weatheredSentinel', 'medievalPainting', 'scatteredPapers'],
       appliances_sanitary: ['rustyBreakerBox', 'rustyRetroFridge', 'rustyPorcelainSink', 'grimyOldToilet', 'gasStove', 'vanitySink', 'clawfootBathtub'],
-      nature: ['solitaryEvergreen', 'wildGrassClump']
+      nature: ['solitaryEvergreen', 'wildGrassClump', 'ashenBloom', 'forestBushDark', 'loneTree', 'ravenStatue']
     },
     TEXTURE_CATEGORIES: {
       wallpapers: [
@@ -3611,7 +3665,7 @@
       while (this._activeLoads < this.MAX_CONCURRENT_LOADS && this._loadQueue.length > 0) {
         const job = this._loadQueue.shift();
         this._activeLoads++;
-        this.gltfLoader.load(
+        (window.propKTX2Loader?.(this, job.key) || this.gltfLoader).load(
           job.spec.url,
           gltf => {
             this._activeLoads = Math.max(0, this._activeLoads - 1);
@@ -3671,6 +3725,10 @@
                   });
                 }
               });
+              if (window.GraphicsUpgrades) {
+                window.GraphicsUpgrades.buildBVHForObject(wrapper);
+                window.GraphicsUpgrades.attachSpringBonesByPattern(wrapper);
+              }
               job.resolve(wrapper);
             } catch (e) {
               job.resolve(null);
@@ -3695,6 +3753,9 @@
         this.dracoLoader = new THREE.DRACOLoader();
         this.dracoLoader.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.143.0/examples/js/libs/draco/gltf/');
         this.gltfLoader.setDRACOLoader(this.dracoLoader);
+      }
+      if (window.MeshoptDecoder && typeof this.gltfLoader.setMeshoptDecoder === 'function') {
+        this.gltfLoader.setMeshoptDecoder(window.MeshoptDecoder);
       }
       if (typeof THREE.KTX2Loader !== 'undefined' && rendererRef) {
         this.ktx2Loader = new THREE.KTX2Loader();
@@ -3773,6 +3834,15 @@
       scene.add(grp);
       grp.userData.asset = key;
       worldState.glbProps.push(grp);
+      // Register movable chairs/stools immediately (no waiting on GLB download queue!)
+      if (window.GraphicsUpgrades && !solid && (key === 'diningChair' || key === 'workshopStool' || key === 'plasticChair')) {
+        const cfg = key === 'diningChair'
+          ? { halfExtents: [0.20, 0.49, 0.20], mass: 5.5, linearDamping: 3.2, angularDamping: 0.85, pushable: true }
+          : key === 'workshopStool'
+            ? { halfExtents: [0.18, 0.29, 0.18], mass: 3.6, linearDamping: 3.0, angularDamping: 0.80, pushable: true }
+            : { halfExtents: [0.21, 0.42, 0.21], mass: 2.2, linearDamping: 2.8, angularDamping: 0.75, pushable: true };
+        window.GraphicsUpgrades.registerDynamicProp(grp, cfg);
+      }
 
       this.loadAsset(key).then(proto => {
         if (gen !== worldBuildGen || !scene) return;
@@ -3790,6 +3860,12 @@
             }
           });
           grp.add(inst);
+          // Rotated props have different pivots. Seat them once, before recording collision bounds.
+          if (opts.restOn != null) {
+            grp.updateMatrixWorld(true);
+            const bottom = new THREE.Box3().setFromObject(inst, true).min.y;
+            if (Number.isFinite(bottom)) grp.position.y += opts.restOn - bottom;
+          }
           if (currentMapId === 'mansion' && (key === 'forgottenMirror' || key === 'archedVintageMirror')) {
             MansionMirrors.mount(grp, inst, key === 'forgottenMirror');
           }
@@ -3808,6 +3884,9 @@
             }
           }
           if (typeof opts.onAttach === 'function') opts.onAttach(inst, grp);
+          if (currentMapId==='mansion' && key!=='mansionShell' && !/mirror|hands/i.test(key)) {
+            MansionSightlines.watch(grp,true);
+          }
         } else if (fallbackFn) {
           fallbackFn();
         }
@@ -4505,6 +4584,8 @@
       geo = new THREE.LatheGeometry([new THREE.Vector2(0, 0), new THREE.Vector2(0.042, 0), new THREE.Vector2(0.02, 0.045), new THREE.Vector2(0.055, 0.11), new THREE.Vector2(0.048, 0.13)], 12);
     } else if (type === 'plate') {
       geo = new THREE.LatheGeometry([new THREE.Vector2(0, 0), new THREE.Vector2(0.11, 0.005), new THREE.Vector2(0.165, 0.03), new THREE.Vector2(0.155, 0.034)], 16);
+    } else if (type === 'scissors') {
+      geo = new THREE.BoxGeometry(.11, .007, .22);
     } else if (type === 'book') {
       geo = makeExtrudedSlab(0.23, 0.055, 0.31, 0.008);
     } else {
@@ -4518,6 +4599,14 @@
       mesh.add(fallback);
       ModularArchLoader.attach(mesh, 'closedLeatherJournal', {
         scale: 0.86, rotY: Math.PI / 2, pos: [0, -0.0275, 0], hideMeshes: [fallback]
+      });
+    } else if (type === 'scissors') {
+      mesh = new THREE.Group();
+      mesh.rotation.y = -.36;
+      const fallback = new THREE.Mesh(geo, baseMat);
+      mesh.add(fallback);
+      ModularArchLoader.attach(mesh, 'vintageScissors', {
+        rotX: -Math.PI / 2, hideMeshes: [fallback]
       });
     } else if (type === 'plate') {
       mesh = new THREE.Group();
@@ -4931,8 +5020,14 @@
       if (patch.rRot) base.rRot = patch.rRot.map(Number);
       if (patch.lPos) base.lPos = patch.lPos.map(Number);
       if (patch.lRot) base.lRot = patch.lRot.map(Number);
-      if (patch.rCurls) base.rCurls = { t1: +patch.rCurls.t1, t2: +patch.rCurls.t2, f: patch.rCurls.f.map(Number) };
-      if (patch.lCurls) base.lCurls = { t1: +patch.lCurls.t1, t2: +patch.lCurls.t2, f: patch.lCurls.f.map(Number) };
+      for (const hand of ['rCurls','lCurls']) {
+        if (!patch[hand]) continue;
+        const curls = { ...base[hand], ...patch[hand] };
+        curls.t1 = Number(curls.t1);
+        curls.t2 = Number(curls.t2);
+        curls.f = curls.f.map(Number);
+        base[hand] = curls;
+      }
       this.rebuildPoseAction(poseName);
       this.saveTuneStorage();
       return base;
@@ -4961,7 +5056,12 @@
         if (data && data.poses) {
           Object.entries(data.poses).forEach(([pn, spec]) => {
             if (this.poseSpecs[pn] && spec && spec.rPos && spec.lPos) {
-              this.poseSpecs[pn] = this._clonePoseSpec(spec);
+              const defaults = this.defaultPoseSpecs[pn] || this.poseSpecs[pn];
+              this.poseSpecs[pn] = this._clonePoseSpec({
+                ...spec,
+                rCurls: { ...defaults.rCurls, ...spec.rCurls },
+                lCurls: { ...defaults.lCurls, ...spec.lCurls }
+              });
               this.rebuildPoseAction(pn);
             }
           });
@@ -4999,7 +5099,7 @@
 
     exportConfig(onlyToolId = null) {
       const fmtArr = a => '[' + a.map(n => Number(n).toFixed(3)).join(', ') + ']';
-      const fmtCurls = c => `{ t1: ${Number(c.t1).toFixed(2)}, t2: ${Number(c.t2).toFixed(2)}, f: [${c.f.map(n => Number(n).toFixed(2)).join(', ')}] }`;
+      const fmtCurls = c => JSON.stringify(c, (k,v) => typeof v === 'number' ? +v.toFixed(4) : v);
       const keys = onlyToolId ? [onlyToolId] : Object.keys(this.toolMounts);
       let out = '// === toolMounts ===\n';
       keys.forEach(k => {
@@ -5781,7 +5881,7 @@
         loader.setDRACOLoader(ModularArchLoader.dracoLoader);
       }
       loader.load(
-        './assets_data/fp_hands_rigged.glb',
+        './assets_data/fp_hands_rigged.glb?v=8c511f',
         gltf => {
           this.glbHandsLoading = false;
           this.glbHandsLoaded = true;
@@ -5793,6 +5893,7 @@
               ch.castShadow = false;
               ch.receiveShadow = false;
               if (ch.material) {
+                ch.material.userData.firstPerson = true;
                 ch.material.envMapIntensity = 0.85;
                 ch.material.roughness = Math.max(0.55, ch.material.roughness ?? 0.65);
               }
@@ -6183,6 +6284,32 @@
   };
 
   // --- DETAILED 3D MODELS FOR ALL 9 TOOLS ---
+  // The same GLB is used on shelves. Keep the close-up finish local to held copies.
+  const heldFinishes = new WeakMap();
+  function finishHeldTool(inst) {
+    inst.traverse(o => {
+      const original = o.material;
+      if (!o.isMesh || !original?.isMeshStandardMaterial || original.transparent) return;
+      if (!heldFinishes.has(original)) {
+        const mat = original.clone();
+        mat.onBeforeCompile = shader => {
+          shader.fragmentShader = shader.fragmentShader.replace('#include <output_fragment>', `
+            vec3 Vtool = normalize(vViewPosition);
+            vec3 Htool = normalize(Vtool + vec3(-.64,.72,.23));
+            float rake = max(0., dot(normal,Htool));
+            float spec = pow(rake,mix(94.,17.,roughnessFactor));
+            float rim = pow(1.-max(0.,dot(normal,Vtool)),3.);
+            outgoingLight += (vec3(.16,.19,.23)*sqrt(max(diffuseColor.rgb,vec3(.002)))
+                *(.27+.73*rake) + vec3(.18,.21,.25)*(spec+.33*rim)*(1.-.7*roughnessFactor));
+            #include <output_fragment>
+          `);
+        };
+        heldFinishes.set(original,mat);
+      }
+      o.material = heldFinishes.get(original);
+    });
+  }
+
   function createToolMesh(toolId, isViewmodel = false) {
     if(toolId==='detector')return expedition.detector(isViewmodel);
     if (toolId === 'crucifix') return FirstPersonRigSystem.buildCrucifixMesh(isViewmodel);
@@ -6215,6 +6342,7 @@
         receiveShadow: !isViewmodel,
         persistAcrossReset: isViewmodel,
         hideMeshes: [emfHit],
+        onAttach: isViewmodel ? finishHeldTool : undefined,
         keepRaycastHitOnHidden: !isViewmodel
       });
       if (isViewmodel) {
@@ -6264,7 +6392,10 @@
         receiveShadow: !isViewmodel,
         persistAcrossReset: isViewmodel,
         hideMeshes: [cyl],
-        onAttach: () => { lens.position.set(0, 0, -0.128); }
+        onAttach: inst => {
+          lens.position.set(0, 0, -0.128);
+          if (isViewmodel) finishHeldTool(inst);
+        }
       });
     } else if (toolId === 'thermometer') {
       const grip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.11, 0.045), darkPlastic);
@@ -6326,22 +6457,57 @@
         onAttach: () => { recLed.position.set(isViewmodel ? 0.036 : 0.035, isViewmodel ? 0.068 : 0.055, isViewmodel ? 0.022 : 0.045); }
       });
     } else if (toolId === 'book') {
-      const cover = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.022, 0.19), new THREE.MeshStandardMaterial({ color: 0x422217, roughness: 0.85 }));
-      g.add(cover);
-      const pagesMat = new THREE.MeshStandardMaterial({ map: TEX.bookBlank, roughness: 0.9 });
-      const pages = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.018, 0.175), pagesMat);
-      pages.position.y = 0.008; g.add(pages);
-      g.userData.pagesMat = pagesMat;
-      ModularArchLoader.attach(g, 'fieldJournal', {
-        scale: 0.34,
+      // #1 ancient_parchment.glb replaces the ghost writing journal; runes stamp directly into its texture UV!
+      const fallback = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.014, 0.24), new THREE.MeshStandardMaterial({ color: 0xcab594, roughness: 0.9 }));
+      g.add(fallback);
+      g.userData.isParchment = true;
+      ModularArchLoader.attach(g, 'ancientParchment', {
+        scale: isViewmodel ? 0.72 : 1.0,
         castShadow: !isViewmodel,
         receiveShadow: !isViewmodel,
         persistAcrossReset: isViewmodel,
-        hideMeshes: [cover],
-        onAttach: () => {
-          pages.scale.set(0.88, 0.25, 0.78);
-          pages.position.set(0, 0.018, 0.065);
+        hideMeshes: [fallback],
+        onAttach: inst => {
+          g.userData.parchmentMesh = inst;
+          if (typeof assets2212 !== 'undefined') assets2212.applyParchmentTexture(inst, !!g.userData._parchWritten);
         }
+      });
+    } else if (toolId === 'lighter') {
+      // #15 silver_flame.glb — Zippo lighter with flickering flame + fuel reserve
+      const flm = new THREE.Mesh(
+        new THREE.ConeGeometry(0.012, 0.038, 10),
+        new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.92 })
+      );
+      flm.position.set(0, 0.068, 0);
+      flm.visible = false;
+      g.add(flm);
+      const lLight = isViewmodel ? new THREE.PointLight(0xffa44a, 0, 5.2, 1.8) : null;
+      if (lLight) { lLight.position.set(0.0, 0.08, -0.05); g.add(lLight); }
+      g.userData.lighterFlame = flm;
+      g.userData.lighterLight = lLight;
+      ModularArchLoader.attach(g, 'silverFlame', {
+        scale: isViewmodel ? 1.15 : 1.0,
+        castShadow: !isViewmodel,
+        receiveShadow: !isViewmodel,
+        persistAcrossReset: isViewmodel
+      });
+    } else if (toolId === 'redFlashlight') {
+      // #22 weathered_red_flashlight.glb — bright, wide normal white beam pickup flashlight
+      ModularArchLoader.attach(g, 'weatheredRedFlashlight', {
+        scale: isViewmodel ? 0.92 : 1.0,
+        rotY: isViewmodel ? Math.PI / 2 : 0,
+        castShadow: !isViewmodel,
+        receiveShadow: !isViewmodel,
+        persistAcrossReset: isViewmodel
+      });
+    } else if (toolId === 'spade') {
+      // #20 garden_spade.glb — digging tool for angel grave site
+      ModularArchLoader.attach(g, 'gardenSpade', {
+        scale: isViewmodel ? 0.85 : 1.0,
+        rotX: isViewmodel ? 0.25 : 0,
+        castShadow: !isViewmodel,
+        receiveShadow: !isViewmodel,
+        persistAcrossReset: isViewmodel
       });
     } else if (toolId === 'smudge') {
       // Multi-twig tied white sage herb bundle + hemp twine wraps + burning charred ember tip
@@ -7534,19 +7700,32 @@
 
     MESHY_GLB_URL: './Meshy_Wraith_Animated.glb',
     GHOST_VARIANT_URLS: {
-      ashen: './Meshy_Wraith_Animated.glb',
-      bride: './assets_data/wraith_bride_animated.glb',
-      void:  './assets_data/wraith_void_animated.glb',
-      ghoul: './assets_data/wraith_ghoul_animated.glb'
+      ashen:   './Meshy_Wraith_Animated.glb',
+      bride:   './assets_data/wraith_bride_animated.glb',
+      void:    './assets_data/wraith_void_animated.glb',
+      ghoul:   './assets_data/wraith_ghoul_animated.glb',
+      patient: './assets_data/characters/asylum_patient_animated.glb',
+      girl:    './assets_data/characters/ghost_girl_animated.glb?v=3',
+      scary:   './assets_data/characters/scary_ghost_animated.glb',
+      ashen2:  './assets_data/characters/the_ashen_wraith_animated.glb',
+      wailing: './assets_data/characters/the_wailing_shade_animated.glb'
     },
     meshyGlbBufMap: new Map(),
 
     getDesiredVariantUrl() {
       const gid = (typeof match !== 'undefined' && match.ghostType && match.ghostType.id) ? match.ghostType.id : 'spirit';
-      if (['mourner', 'banshee', 'mare', 'yurei', 'myling', 'hantu'].includes(gid)) return this.GHOST_VARIANT_URLS.bride;
-      if (['demon', 'revenant', 'oni', 'raiju', 'jinn', 'shade'].includes(gid)) return this.GHOST_VARIANT_URLS.void;
-      if (['poltergeist', 'phantom'].includes(gid)) return this.GHOST_VARIANT_URLS.ghoul;
-      return this.GHOST_VARIANT_URLS.ashen;
+      const map = {
+        demon:       this.GHOST_VARIANT_URLS.scary,
+        banshee:     this.GHOST_VARIANT_URLS.wailing,
+        poltergeist: this.GHOST_VARIANT_URLS.ghoul,
+        shade:       this.GHOST_VARIANT_URLS.ashen2,
+        phantom:     this.GHOST_VARIANT_URLS.patient,
+        oni:         this.GHOST_VARIANT_URLS.void,
+        mimic:       this.GHOST_VARIANT_URLS.ashen,
+        puppeteer:   this.GHOST_VARIANT_URLS.girl,
+        mourner:     this.GHOST_VARIANT_URLS.bride
+      };
+      return map[gid] || this.GHOST_VARIANT_URLS.ashen;
     },
 
     refreshVariant(rig = worldState.ghostEntity) {
@@ -8421,7 +8600,9 @@
   }
 
   function resetSceneForMap() {
+    MansionSightlines.reset();
     worldBuildGen++;
+    if (typeof assets2212 !== 'undefined') assets2212.reset();
     MansionMirrors.reset();
     ScareDirector.reset();
     if (!scene) return;
@@ -8435,6 +8616,7 @@
     worldState.closets = [];
     worldState.switches = [];
     worldState.roomLights.clear();
+    if (window.GraphicsUpgrades) window.GraphicsUpgrades.reset();
     worldState.candles = [];
     worldState.chandeliers = [];
     worldState.props = [];
@@ -8459,6 +8641,11 @@
     worldState.cursedMirrors = [];
     worldState.clueProps = [];
     worldState.mirrorCooldown = 0;
+    worldState._scaryPortrait = null;
+    worldState._horrorTrunk = null;
+    worldState._nurserySoldiers = null;
+    worldState._nurseryBear = null;
+    window.__PORCH_LANTERNS = null;
     worldState.lightProbe = null;
     worldState.bounceHemi = null;
     worldState.ghostEntity = null;
@@ -8563,7 +8750,9 @@
         Cellar.cut(shell.getObjectByName('F1_Floor_Kitchen'));
         Cellar.cut(shell.getObjectByName('Yard_Ground'));
         for(const c of Farmhouse.exterior(shell,()=>worldState.breaker.on))addWallCol(c.minX,c.maxX,c.minZ,c.maxZ,0,1.22);
-        MansionSurfaces.house(shell,ROOMS);
+        MansionSurfaces.house(shell,ROOMS,worldState);
+        MansionSightlines.build(shell,worldState,scene);
+        if (typeof assets2212 !== 'undefined') assets2212.replaceStairRailings(shell);
         fallbackFloor.visible = false;
       }
     });
@@ -8731,7 +8920,7 @@
     addThrowableProp('cup', -2.30, 0.78, -0.51, 0xd4c7b4);
     addThrowableProp('book', -2.25, 0.78, -1.31, 0x5c1a1a);
     addCandle(-2.22, 0.78, -0.85, 'single');
-    ModularArchLoader.placeGLB('plasticChair', 4.75, 0.24, 0.63, -0.5, true);
+    ModularArchLoader.placeGLB('plasticChair', -4.34, 0.24, 0.68, .42, false, null, {restOn:.24, onAttach:(inst,grp)=>{ if(window.GraphicsUpgrades) window.GraphicsUpgrades.registerDynamicProp(grp,{halfExtents:[0.26,0.42,0.26],mass:2.0,pushable:true}); }});
     ModularArchLoader.placeGLB('barbedKey', -2.04, 0.782, -1.1, 0.35, false, null, {
       scale: 0.18,
       interactData: { interactType: 'clueProp', clueId: 'mansion_key', title: 'Старый ключ особняка', bonus: 50 },
@@ -8766,6 +8955,104 @@
       if (handsGrp) handsGrp.visible = false;
       worldState.cursedMirrors.push({ grp: mirrorGrp, handsGrp, baseX: 2.32, dirX: -1, dirZ: 0, baseZ: -4.6, handsTimer: 0 });
     }
+    // 1F Foyer East Wall: Interactive antique woman portrait ([E] Осмотреть -> ghost bursts out of frame!)
+    {
+      const pGrp = new THREE.Group();
+      pGrp.name = 'ScaryPortrait';
+      pGrp.position.set(2.43, 1.62, -1.02);
+      pGrp.rotation.y = -Math.PI / 2;
+      scene.add(pGrp);
+      ModularArchLoader.attach(pGrp, 'vintagePortraitFrame', {
+        pos: [0, 0, 0], castShadow: false, receiveShadow: true,
+        onAttach: inst => {
+          inst.traverse(c => { if (c.isMesh) { c.userData = { interactType: 'scaryPortrait' }; } });
+        }
+      });
+      const pHit = new THREE.Mesh(
+        new THREE.BoxGeometry(0.92, 1.16, 0.28),
+        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+      );
+      pHit.position.set(0, 0, 0.08);
+      pHit.userData = { interactType: 'scaryPortrait' };
+      pGrp.add(pHit);
+      const scareGhostGrp = new THREE.Group();
+      scareGhostGrp.name = 'PortraitBurstGhost';
+      scareGhostGrp.visible = false;
+      scareGhostGrp.position.set(0, -0.58, 0.05);
+      pGrp.add(scareGhostGrp);
+      const pState = {
+        grp: pGrp, hit: pHit, ghostGrp: scareGhostGrp, ghostMix: null, ghostLoaded: false,
+        phase: 'idle', timer: 0, cooldown: 0, savedYaw: 0, savedPitch: 0, savedFov: camera.fov,
+        get active() { return this.phase !== 'idle'; }
+      };
+      new THREE.GLTFLoader().load('./assets_data/characters/ghost_girl_animated.glb?v=3', g => {
+        const gm = g.scene;
+        gm.scale.setScalar(0.92);
+        gm.traverse(c => {
+          if (c.isMesh && c.material) {
+            c.material = c.material.clone();
+            c.material.transparent = true;
+            c.material.opacity = 0.90;
+            c.material.emissive = new THREE.Color(0x283e54);
+            c.material.emissiveIntensity = 0.65;
+            c.castShadow = false;
+          }
+        });
+        scareGhostGrp.add(gm);
+        pState.ghostMix = new THREE.AnimationMixer(gm);
+        const scClip = g.animations.find(a => a.name === 'ScreamAttack') || g.animations[0];
+        if (scClip) pState.ghostMix.clipAction(scClip).play();
+        pState.ghostLoaded = true;
+      });
+      worldState._scaryPortrait = pState;
+    }
+    // 1F Foyer East Wall (under portrait): Openable weathered traveler trunk containing the creepy porcelain doll!
+    {
+      const tGrp = new THREE.Group();
+      tGrp.name = 'HorrorTrunk';
+      tGrp.position.set(1.98, 0.02, -1.02);
+      tGrp.rotation.y = -Math.PI / 2;
+      scene.add(tGrp);
+      worldState.colliders.push({ minX: 1.60, maxX: 2.38, minZ: -1.66, maxZ: -0.38, minY: 0, maxY: 0.56, active: true, kind: 'prop' });
+      const tHit = new THREE.Mesh(
+        new THREE.BoxGeometry(1.30, 0.56, 0.78),
+        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+      );
+      tHit.position.set(0, 0.28, 0);
+      tHit.userData = { interactType: 'horrorTrunk' };
+      tGrp.add(tHit);
+      const tState = {
+        grp: tGrp, hit: tHit, lid: null, doll: null, dollHead: null, dollRestQ: null, dollMix: null, dollWalk: null,
+        open: false, lidAngle: 0, targetAngle: 0, scareLeft: 0, lungeTime: 0, startledOnce: false
+      };
+      new THREE.GLTFLoader().load('./assets_data/decor/weathered_traveler_trunk_openable.glb?v=1', g => {
+        const m = g.scene;
+        m.traverse(ch => {
+          if (ch.isMesh) {
+            ch.castShadow = true; ch.receiveShadow = true;
+            if (ch.material) ch.material.side = THREE.DoubleSide;
+          }
+          if (ch.name === 'TrunkLid' && !tState.lid) tState.lid = ch;
+        });
+        tGrp.add(m);
+      });
+      new THREE.GLTFLoader().load('./assets_data/decor/porcelain_soldier_doll_rigged.glb?v=2', g => {
+        const dm = g.scene;
+        dm.name = 'TrunkPorcelainDoll';
+        dm.scale.setScalar(0.54);
+        dm.position.set(0.0, 0.08, 0.03);
+        dm.rotation.set(-1.12, 0.0, 0.08);
+        dm.traverse(ch => { if (ch.isMesh) { ch.castShadow = true; ch.receiveShadow = true; } });
+        tGrp.add(dm);
+        tState.doll = dm;
+        tState.dollHead = dm.getObjectByName('Head') || null;
+        if (tState.dollHead) tState.dollRestQ = tState.dollHead.quaternion.clone();
+        const mx = new THREE.AnimationMixer(dm); tState.dollMix = mx;
+        const wk = g.animations.find(a => a.name === 'StandIdle') || g.animations[0];
+        if (wk) { tState.dollWalk = mx.clipAction(wk); }
+      });
+      worldState._horrorTrunk = tState;
+    }
 
     // Living room: seating along the partition, with a straight path between the two doors.
     ModularArchLoader.placeGLB('fadedParlorSofa', -4.87, 0.03, -0.77, Math.PI, true, null, { scale: 1.08 });
@@ -8786,19 +9073,20 @@
     ModularArchLoader.placeGLB('ex_portrait', -4, 1.66, -4.94, 0);
 
     // Dining room: keep the east aisle clear from the hall to the kitchen.
-    createSculptedTable(1.08, 0.77, 1.94, -6.65, -7.1, woodDark);
+    const diningTop=createSculptedTable(1.08, 0.77, 1.94, -6.65, -7.1, woodDark);
     addThrowableProp('plate', -6.91, 0.77, -7.61, 0xe2e4e8);
     addThrowableProp('plate', -6.39, 0.77, -6.59, 0xe2e4e8);
     addThrowableProp('cup', -6.27, 0.77, -6.91, 0xb8860b);
     addThrowableProp('cup', -7.02, 0.77, -7.30, 0xd4c7b4);
     addCandle(-6.65, 0.77, -7.1, 'candelabra');
+    MansionSurfaces.dining(diningTop,worldState.candles[worldState.candles.length-1],worldState.props.slice(-4));
     for (const z of [-7.57, -6.63]) {
-      ModularArchLoader.placeGLB('diningChair', -7.54, 0.03, z, Math.PI / 2, true);
-      ModularArchLoader.placeGLB('diningChair', -5.76, 0.03, z, -Math.PI / 2, true);
+      ModularArchLoader.placeGLB('diningChair', -7.54, 0.03, z, Math.PI / 2, false, null, { onAttach: (inst, grp) => { if (window.GraphicsUpgrades) window.GraphicsUpgrades.registerDynamicProp(grp, { halfExtents: [0.24, 0.49, 0.24], mass: 3.4, pushable: true }); } });
+      ModularArchLoader.placeGLB('diningChair', -5.76, 0.03, z, -Math.PI / 2, false, null, { onAttach: (inst, grp) => { if (window.GraphicsUpgrades) window.GraphicsUpgrades.registerDynamicProp(grp, { halfExtents: [0.24, 0.49, 0.24], mass: 3.4, pushable: true }); } });
     }
     ModularArchLoader.placeGLB('timelessPendulumClock', -8.74, 1.75, -8.46, Math.PI / 2);
     ModularArchLoader.placeGLB('antiqueWoodenChest', -3.65, 0.03, -5.61, Math.PI, true);
-    ModularArchLoader.placeGLB('weatheredSovietRadio', -3.65, 0.53, -5.61, Math.PI);
+    ModularArchLoader.placeGLB('weatheredSovietRadio', -3.57, 0.52, -5.60, Math.PI - .12);
 
     // Wall cabinet. Both hinges are outside the walking path.
     for(const s of [-1,1]){
@@ -8833,11 +9121,11 @@
       rotZ: Math.PI / 2,
       interactData: { interactType: 'clueProp', clueId: 'study_pistol', title: 'Старинный пистолет владельца', bonus: 45 }
     });
-    addThrowableProp('book', 5.85, 0.78, -2.78, 0x5c1f1f);
-    addThrowableProp('cup', 6.23, 0.78, -3.23, 0xd8c8a8);
-    addThrowableProp('globe', 5.30, 0.78, -3.14, 0x3c6b5e);
-    addCandle(5.88, 0.78, -3.18, 'single');
-    ModularArchLoader.placeGLB('closedLeatherJournal', 5.34, 0.78, -2.76, 0.18);
+    addThrowableProp('book', 5.36, 0.78, -2.76, 0x5c1f1f);
+    addThrowableProp('cup', 6.24, 0.78, -3.23, 0xd8c8a8);
+    addThrowableProp('globe', 5.29, 0.78, -3.17, 0x3c6b5e);
+    addCandle(6.05, 0.78, -3.22, 'single');
+    ModularArchLoader.placeGLB('closedLeatherJournal', 6.17, 0.78, -2.76, -0.12);
     ModularArchLoader.placeGLB('forgottenArmchair', 5.99, 0.03, -1.98, Math.PI, true, null, { scale: 0.93 });
     ModularArchLoader.placeGLB('vintageFloorLamp', 8.36, 0.03, -0.64, 0, true, null, {onAttach:kit.lamp});
     ModularArchLoader.placeGLB('clawfootBathtub', 6.60, 0.03, -6.59, 0, true, null, { scale: 2.16 });
@@ -8867,14 +9155,80 @@
     addThrowableProp('globe', 4.38, 3.95, -5.74, 0x2f6b7a);
     ModularArchLoader.placeGLB('forgottenArmchair', 8.04, 3.25, -5.35, -0.62, true, null, { scale: 0.91 });
     ModularArchLoader.placeGLB('antiqueWoodenChest', 4.2, 3.25, -1.86, Math.PI, true);
+    // Nursery plush pile grouped snugly together on the mattress (topY = 3.835):
+    // ripped teddy + patchwork bunny + fluffy teddy (swaps to creepy rigged patchwork bear during horror/music box!)
+    ModularArchLoader.placeGLB('rippedTeddyBear', 7.66, 3.835, -2.66, -1.82, false, null, { scale: 0.85, castShadow: true });
+    ModularArchLoader.placeGLB('patchworkBunny', 7.90, 3.835, -2.42, -1.46, false, null, { scale: 0.90, castShadow: true });
+    {
+      const bearAnchor = new THREE.Group();
+      bearAnchor.name = 'NurseryBearSwap';
+      bearAnchor.position.set(7.70, 3.835, -2.18);
+      bearAnchor.rotation.y = -1.52;
+      scene.add(bearAnchor);
+      const bst = { anchor: bearAnchor, calm: null, horror: null, head: null, restQ: null, mix: null, twitch: null, isHorror: false, twitchLeft: 0, twitchCd: 0, wasInView: false, headYaw: 0 };
+      worldState._nurseryBear = bst;
+      ModularArchLoader.attach(bearAnchor, 'fluffyTeddyTextured', {
+        pos: [0, 0, 0], castShadow: true, receiveShadow: true,
+        onAttach: inst => { bst.calm = inst; }
+      });
+      new THREE.GLTFLoader().load('./assets_data/decor/patchwork_bear_rigged.glb?v=1', g => {
+        const m = g.scene; m.name = 'HorrorPatchworkBear';
+        m.visible = false;
+        m.traverse(ch => { if (ch.isMesh) { ch.castShadow = true; ch.receiveShadow = true; if (ch.material) ch.material.side = THREE.DoubleSide; } });
+        bearAnchor.add(m); bst.horror = m;
+        bst.head = m.getObjectByName('Head') || null;
+        if (bst.head) bst.restQ = bst.head.quaternion.clone();
+        const mx = new THREE.AnimationMixer(m); bst.mix = mx;
+        const tw = g.animations.find(a => a.name === 'BearTwitch') || g.animations[0];
+        if (tw) bst.twitch = mx.clipAction(tw);
+      });
+    }
+    // Reactive robotic nursery soldiers: frozen by default; snap head to stare after you look away,
+    // jerk suddenly when approached, and swap to scary cracked porcelain soldier when music box / horror is active!
+    {
+      const soldierAnchor = new THREE.Group();
+      soldierAnchor.name = 'NurserySoldierSwap';
+      soldierAnchor.position.set(4.56, 3.741, -1.86);
+      soldierAnchor.rotation.y = -2.85;
+      scene.add(soldierAnchor);
+      const st = {
+        anchor: soldierAnchor, calm: null, scary: null, calmMix: null, scaryMix: null,
+        calmTwitch: null, scaryWalk: null, calmHead: null, scaryHead: null,
+        calmRestQ: null, scaryRestQ: null,
+        horror: false, twitchCd: 0, twitchLeft: 0, wasInView: false, headYaw: 0
+      };
+      worldState._nurserySoldiers = st;
+      const gltfL = new THREE.GLTFLoader();
+      gltfL.load('./assets_data/decor/forgotten_christmas_soldier_rigged.glb?v=2', g => {
+        const m = g.scene; m.name = 'CalmSoldierRig';
+        m.traverse(ch => { if (ch.isMesh) { ch.castShadow = true; ch.receiveShadow = true; } });
+        soldierAnchor.add(m); st.calm = m;
+        st.calmHead = m.getObjectByName('Head') || null;
+        if (st.calmHead) st.calmRestQ = st.calmHead.quaternion.clone();
+        const mx = new THREE.AnimationMixer(m); st.calmMix = mx;
+        const cTw = g.animations.find(a => a.name === 'MechTwitch');
+        if (cTw) st.calmTwitch = mx.clipAction(cTw);
+      });
+      gltfL.load('./assets_data/decor/porcelain_soldier_doll_rigged.glb?v=2', g => {
+        const m = g.scene; m.name = 'ScarySoldierRig';
+        m.visible = false;
+        m.traverse(ch => { if (ch.isMesh) { ch.castShadow = true; ch.receiveShadow = true; } });
+        soldierAnchor.add(m); st.scary = m;
+        st.scaryHead = m.getObjectByName('Head') || null;
+        if (st.scaryHead) st.scaryRestQ = st.scaryHead.quaternion.clone();
+        const mx = new THREE.AnimationMixer(m); st.scaryMix = mx;
+        const sWalk = g.animations.find(a => a.name === 'MechWalk');
+        if (sWalk) st.scaryWalk = mx.clipAction(sWalk);
+      });
+    }
 
     // Archive: keep both the north-south route and the sightline from the hall open.
     ModularArchLoader.placeGLB('libraryShelf', 7.64, 3.25, -9.46, 0, true, null, { scale: 2.06 });
     createSculptedTable(1.56, 0.78, 0.72, 7.61, -6.94, woodDark, 3.25);
-    addCandle(7.06, 4.03, -6.96, 'single');
-    ModularArchLoader.placeGLB('oldMedievalBooks', 7.55, 4.03, -6.74, -0.18, false, null, {scale:.88});
-    ModularArchLoader.placeGLB('oldMedievalBooks', 8.05, 4.03, -6.99, -0.16);
-    ModularArchLoader.placeGLB('closedLeatherJournal', 7.49, 4.03, -7.08, 0.2);
+    addCandle(7.02, 4.03, -6.77, 'single');
+    ModularArchLoader.placeGLB('oldMedievalBooks', 3.93, 3.741, -1.86, 0.14, false, null, {scale:.79});
+    ModularArchLoader.placeGLB('oldMedievalBooks', 8.10, 4.03, -6.91, -0.09);
+    ModularArchLoader.placeGLB('closedLeatherJournal', 7.06, 4.03, -7.10, .12);
   }
 
   function buildWarehouseLayout(gen) {
@@ -8989,7 +9343,7 @@
     // Workshop & Industrial Props (`wh_dock`)
     addSculptedBlock(1.2, 0.95, 1.2, -3.0, 0.48, -2.4, crateMat, true, 0.02);
     addThrowableProp('plate', -3.0, 0.97, -2.4, 0xc8d0d8);
-    ModularArchLoader.placeGLB('plasticChair', 0.42, 0.005, -2.65, -2.5, false, null, { scale: 0.86 });
+    ModularArchLoader.placeGLB('plasticChair', 0.42, 0.005, -2.65, -2.5, false, null, { scale: 0.86, onAttach:(inst,grp)=>{ if(window.GraphicsUpgrades) window.GraphicsUpgrades.registerDynamicProp(grp,{halfExtents:[0.26,0.40,0.26],mass:2.0,pushable:true}); } });
     ModularArchLoader.placeGLB('survivalChest', -3.1, 0.005, -8.9, 0, { hx: 0.76, hz: 0.34 }, null, { scale: 1.48 });
     ModularArchLoader.placeGLB('fadedIdCard', -0.22, 0.83, -3.52, -0.35, false, null, {
       scale: 0.19,
@@ -9197,7 +9551,7 @@
       }
     });
     // Operator chair & victim ID dossier in Van HQ
-    ModularArchLoader.placeGLB('plasticChair', 1.65, 0.14, 12.65, -0.56, true, null, { scale: 0.86 });
+    ModularArchLoader.placeGLB('plasticChair', 1.65, 0.14, 12.65, -0.56, false, null, { scale: 0.86, onAttach:(inst,grp)=>{ if(window.GraphicsUpgrades) window.GraphicsUpgrades.registerDynamicProp(grp,{halfExtents:[0.26,0.40,0.26],mass:2.0,pushable:true}); } });
     }else kit.van(saltBox);
     ModularArchLoader.placeGLB('fadedIdCard', -1.18, 0.89, 13.72, 0.35, false, null, {
       scale: 0.18,
@@ -9247,14 +9601,25 @@
             gl_FragColor = vec4(noSig, 1.0);
             return;
           }
-          float tear = (n - 0.5) * 0.045 * uStatic;
-          vec3 col = texture2D(tFeed, clamp(vec2(uv.x + tear, uv.y), 0.0, 1.0)).rgb;
+          // Bad-TV / VHS glitch: rolling sync bar, horizontal wave tear & RGB chromatic split
+          float roll = smoothstep(0.06, 0.0, abs(fract(uv.y - uTime * 0.14) - 0.5));
+          float wave = sin(uv.y * 42.0 + uTime * 11.0) * (0.002 + 0.009 * uStatic + 0.006 * roll);
+          float tear = (n - 0.5) * (0.008 + 0.055 * uStatic) + wave;
+          float rgbOff = 0.0022 + 0.007 * uStatic + 0.004 * roll;
+          vec2 uvr = clamp(vec2(uv.x + tear + rgbOff, uv.y), 0.0, 1.0);
+          vec2 uvg = clamp(vec2(uv.x + tear, uv.y), 0.0, 1.0);
+          vec2 uvb = clamp(vec2(uv.x + tear - rgbOff, uv.y), 0.0, 1.0);
+          vec3 col = vec3(
+            texture2D(tFeed, uvr).r,
+            texture2D(tFeed, uvg).g,
+            texture2D(tFeed, uvb).b
+          );
           if (uNvOn > 0.5) {
             float lum = dot(col, vec3(0.299, 0.587, 0.114));
             col = vec3(lum * 0.36, pow(lum, 0.84) * 1.32, lum * 0.52);
           }
-          float scan = 0.88 + 0.12 * sin(uv.y * 280.0 + uTime * 8.0);
-          col = mix(col * scan, vec3(n), clamp(uStatic * 0.65, 0.0, 0.78));
+          float scan = 0.86 + 0.14 * sin(uv.y * 280.0 + uTime * 8.0);
+          col = mix(col * scan + roll * vec3(0.08, 0.11, 0.09), vec3(n), clamp(uStatic * 0.65, 0.0, 0.78));
           float vig = smoothstep(0.85, 0.22, length(uv - 0.5));
           col *= mix(0.35, 1.0, vig);
           gl_FragColor = vec4(col, 1.0);
@@ -9357,8 +9722,8 @@
       ModularArchLoader.placeGLB('heavyCrossbow', -3.7, 0.90, -7.2, 0.2, false);
       ModularArchLoader.placeGLB('crossbowArrow', -3.1, 0.94, -7.35, 0.4, false);
       ModularArchLoader.placeGLB('weatheredChefKnife', -3.3, 0.90, -6.95, -0.5, false);
-      ModularArchLoader.placeGLB('workshopStool', -3.5, 0.01, -6.1, 0.8, { hx: 0.24, hz: 0.24 });
-      ModularArchLoader.placeGLB('workshopStool', -3.5, 0.01, -8.3, -0.5, { hx: 0.24, hz: 0.24 });
+      ModularArchLoader.placeGLB('workshopStool', -3.5, 0.01, -6.1, 0.8, false, null, { onAttach: (inst, grp) => { if (window.GraphicsUpgrades) window.GraphicsUpgrades.registerDynamicProp(grp, { halfExtents: [0.22, 0.29, 0.22], mass: 2.0, pushable: true }); } });
+      ModularArchLoader.placeGLB('workshopStool', -3.5, 0.01, -8.3, -0.5, false, null, { onAttach: (inst, grp) => { if (window.GraphicsUpgrades) window.GraphicsUpgrades.registerDynamicProp(grp, { halfExtents: [0.22, 0.29, 0.22], mass: 2.0, pushable: true }); } });
       ModularArchLoader.placeGLB('rustyRetroFridge', -5.4, 0.01, -8.8, 0, { hx: 0.48, hz: 0.52 });
       ModularArchLoader.placeGLB('vintageFloorLamp', -6.4, 0.01, -8.8, 0, { hx: 0.22, hz: 0.22 });
       ModularArchLoader.placeGLB('antiqueWallSconce', -6.70, 2.02, -7.2, 0, false);
@@ -9366,23 +9731,24 @@
     }
 
     // Foyer & landing. Keep wall ornaments on solid sections between the jambs.
-    ModularArchLoader.placeGLB('timelessPendulumClock', 2.38, 1.78, -1.1, -Math.PI / 2);
+    // Moved clock to west foyer wall above console table so east wall cleanly showcases scary portrait + trunk!
+    ModularArchLoader.placeGLB('timelessPendulumClock', -2.38, 1.82, -0.95, Math.PI / 2);
     ModularArchLoader.placeGLB('antiqueWallSconce', -2.33, 2.03, -3.70, 0);
     ModularArchLoader.placeGLB('antiqueWallSconce', 2.33, 2.03, -3.70, Math.PI);
     ModularArchLoader.placeGLB('antiqueWallSconce', -2.33, 5.24, -6.36, 0);
-    ModularArchLoader.placeGLB('antiqueWallSconce', 2.33, 5.24, -6.36, Math.PI);
+    ModularArchLoader.placeGLB('antiqueWallSconce', 2.33, 5.24, -7.06, Math.PI);
     ModularArchLoader.placeGLB('fadedFrontierPainting', -1.62, 4.98, -13.33, 0);
     createCloset(-3.83,-8.868,'pz',3.25,.96);
     Wardrobes.install({scene,worldState,createCloset});
 
     // Workshop & attic
     ModularArchLoader.placeGLB('weatheredWorkbench', 7.8, 0.03, -10.38, -Math.PI / 2, true);
-    ModularArchLoader.placeGLB('workshopStool', 6.87, 0.03, -10.40, 0, true);
-    ModularArchLoader.placeGLB('heavyCrossbow', 7.8, 0.93, -10.28, -Math.PI / 2, false);
-    ModularArchLoader.placeGLB('crossbowArrow', 7.8, 0.97, -10.93, 0.3, false);
-    ModularArchLoader.placeGLB('rustwornDoubleBarrel', 7.8, 0.99, -9.83, 0.15, false);
+    ModularArchLoader.placeGLB('workshopStool', 6.87, 0.03, -10.40, 0, false, null, { onAttach: (inst, grp) => { if (window.GraphicsUpgrades) window.GraphicsUpgrades.registerDynamicProp(grp, { halfExtents: [0.22, 0.29, 0.22], mass: 2.0, pushable: true }); } });
+    ModularArchLoader.placeGLB('heavyCrossbow', 7.95, .924, -10.76, -Math.PI / 2, false, null, {restOn:.925});
+    ModularArchLoader.placeGLB('crossbowArrow', 7.42, .925, -10.84, 1.46, false, null, {restOn:.925});
+    ModularArchLoader.placeGLB('rustwornDoubleBarrel', 7.8, .925, -9.84, -.07, false, null, {rotX:Math.PI/2, restOn:.925});
     ModularArchLoader.placeGLB('antiqueWoodenChest', 4.05, 0.03, -12.91, 0, true);
-    ModularArchLoader.placeGLB('weatheredSovietRadio', 4.05, 0.53, -12.91);
+    ModularArchLoader.placeGLB('weatheredSovietRadio', 3.92, 0.52, -12.91, .19);
     ModularArchLoader.placeGLB('weatheredWorkbench', 4.17, 3.265, -12.69, 0, true);
     ModularArchLoader.placeGLB('survivalChest', 7.7, 3.265, -10.5, Math.PI, true, null, { scale: 1.25 });
 
@@ -9429,7 +9795,7 @@
     }
 
     // #8 Weathered cast-iron skillet resting on kitchen gasStove burner + 2nd hanging flat on backsplash wall (targetMax=0.48m)
-    ModularArchLoader.placeGLB('weatheredSkillet', -7.08, 0.935, -12.88, 0.55, false, null, { scale: 1.0, castShadow: true });
+    ModularArchLoader.placeGLB('weatheredSkillet', -7.08, 0.902, -12.88, 0.55, false, null, { scale: 1.0, castShadow: true });
     ModularArchLoader.placeGLB('weatheredSkillet', -6.42, 1.52, -13.34, 0, false, null, { scale: 0.90, rotX: Math.PI / 2, castShadow: false });
 
     // #11 Wild grass clumps scattered naturally around yard corners, porch flanks, evergreens & angel (clear of walkway & dig sites)
@@ -9444,6 +9810,189 @@
     ];
     for (const [gx, gz, grot, gsc] of grassSpots) {
       ModularArchLoader.placeGLB('wildGrassClump', gx, 0.01, gz, grot, false, null, { scale: gsc, castShadow: false });
+    }
+
+    // Parlor music corner. The wider cabinet supports the entire gramophone plinth.
+    ModularArchLoader.placeGLB('ivoryBedsideTable', -3.04, .03, -3.62, -Math.PI / 2, true,
+      null, {scaleVec:[1.29,1,1.72]});
+    assets2212.placeGramophone(-3.04, .73, -3.62, -1.24);
+    // One landscape centered above the dining table, clear of windows and doors.
+    ModularArchLoader.placeGLB('medievalPainting', -6.65, 1.67, -8.939, 0, false);
+
+    // Wall mounted taps, below the mirrors and over the ceramic basins.
+    assets2212.placeBathroomFaucet(6.65, 1.146, -8.82, 0);
+    assets2212.placeBathroomFaucet(-8.72, 4.362, -8.88, Math.PI / 2);
+
+    // Place pickups on clear areas of the actual furniture, away from quest items.
+    addThrowableProp('scissors', 7.45, .925, -10.215, 0x8c8c8c);
+    spawnWorldItem('lighter_table_1', 'lighter', { x: 5.61, y: .781, z: -2.65 }, 1, false);
+    spawnWorldItem('red_flash_1', 'redFlashlight', { x: 8.02, y: .925, z: -10.218 }, 1, false);
+    spawnWorldItem('red_flash_2', 'redFlashlight', { x: -2.16, y: .781, z: -.66 }, 1, false);
+    ModularArchLoader.placeGLB('scatteredPapers', 5.73, .781, -3.025, .09, false, null,
+      {scale:.74,castShadow:false});
+    ModularArchLoader.placeGLB('scatteredPapers', 7.56, 4.031, -6.95, -.13, false, null,
+      {scale:.86,castShadow:false});
+
+    // Between the foot of the bed and the sofa. The second box sits on the nursery chest.
+    ModularArchLoader.placeGLB('ivoryBedsideTable', -6.15, 3.25, -1.78, Math.PI, true,
+      null, {scaleVec:[1,1,1.24]});
+    assets2212.placeMusicBox(-6.15, 3.95, -1.78, Math.PI-.13);
+    assets2212.placeMusicBox(4.28, 3.741, -1.87, -Math.PI+.19);
+    assets2212.placeGildedFrame(2.474, 4.91, -6.03, -Math.PI / 2);
+
+    // Exterior Yard, Porch, Perimeter Fence & Backyard Dig Site
+    ModularArchLoader.placeGLB('tinFlowerPot', -2.14, 0.24, 0.46, 0.3, false);
+    ModularArchLoader.placeGLB('tinFlowerPot', 2.14, 0.24, 0.46, -0.4, false);
+    // #19 vintage bicycle leaned against front exterior house wall beside porch
+    ModularArchLoader.placeGLB('vintageBicycle', 4.55, .24, .57, .025, true, null, {rotX:-.14, restOn:.24});
+    // #13 rustic wheelbarrow tucked/leaned against west exterior house wall
+    ModularArchLoader.placeGLB('rusticWheelbarrow', -9.75, 0.01, -2.40, 1.48, true);
+    // #4 Firewood stack tucked flush against the west brick chimney base (West_Chimney x=-9.5..-9.99, z=-6.28..-4.72)
+    ModularArchLoader.placeGLB('firewoodStack', -10.22, 0.01, -5.50, Math.PI / 2, false, null, { castShadow: true, receiveShadow: true });
+    worldState.colliders.push({ minX: -10.75, maxX: -9.85, minZ: -6.38, maxZ: -4.62, minY: 0, maxY: 0.72, active: true, kind: 'prop' });
+    // #7 broken wooden crates nudged south cleanly away from the firewood stack
+    ModularArchLoader.placeGLB('brokenWoodenCrates', -9.65, 0.01, -3.45, -0.6, true);
+    // #1 Whispering Cottage left of the driveway entrance approaching the main house
+    ModularArchLoader.placeGLB('whisperingCottage', -6.8, -0.04, 21.8, 1.32, false, null, { castShadow: true, receiveShadow: true });
+    worldState.colliders.push({ minX: -9.85, maxX: -3.65, minZ: 18.7, maxZ: 24.9, minY: 0, maxY: 5.5, active: true, kind: 'wall' });
+    // #20 garden spade stuck into a dirt mound outside house (pick up to dig skeleton & locket behind angel!)
+    const spadeMound = new THREE.Mesh(
+      new THREE.SphereGeometry(0.45, 14, 8),
+      new THREE.MeshStandardMaterial({ color: 0x2b2118, roughness: 0.96 })
+    );
+    spadeMound.scale.set(1.25, 0.42, 1.15);
+    spadeMound.position.set(-4.35, -0.02, -16.85);
+    spadeMound.receiveShadow = true;
+    scene.add(spadeMound);
+    spawnWorldItem('spade_yard_1', 'spade', { x: -4.35, y: 0.14, z: -16.85 }, 1, false);
+    // #16 timeworn_gate full-perimeter property fence with road/van/Impala entrance opening
+    assets2212.buildPerimeterFence((x1, x2, z1, z2, yMin, yMax, kind) => {
+      worldState.colliders.push({ minX: x1, maxX: x2, minZ: z1, maxZ: z2, minY: yMin, maxY: yMax, active: true, kind: kind || 'prop' });
+    });
+    // #24 rigged & animated flying/perching ravens
+    assets2212.spawnRavens();
+    ModularArchLoader.placeGLB('loneTree', -12.20, 0.0, -17.50, 0.4, true, null, { trunkRadius: 0.35 });
+    ModularArchLoader.placeGLB('loneTree', 12.50, 0.0, -16.20, -1.1, true, null, { trunkRadius: 0.35 });
+    ModularArchLoader.placeGLB('ashenBloom', -8.80, 0.0, -19.80, 0.9, false);
+    ModularArchLoader.placeGLB('ashenBloom', 8.60, 0.0, -18.20, -0.5, false);
+    ModularArchLoader.placeGLB('weatheredSentinel', 14.80, 0.0, -1.80, 1.3, true, null, { trunkRadius: 0.28 });
+    // Assets 25.12 #1 elongated_skull — eerie occult prop on the clear corner of the tent tactical table (beside radio, clear of laptop)
+    ModularArchLoader.placeGLB('elongatedSkull', 2.70, 0.884, 11.52, -Math.PI * 0.65, false, null, {
+      restOn: 0.884, castShadow: false, receiveShadow: true,
+      onAttach: (inst) => {
+        inst.traverse(c => {
+          if (c.isMesh && c.material && c.material.isMeshStandardMaterial) {
+            c.material.envMapIntensity = 1.65;
+            c.material.needsUpdate = true;
+          }
+        });
+      }
+    });
+    // Assets 25.12 #12 harvest_moon_horror + #11 rustic_wooden_sign ("УЕЗЖАЙ" handwritten in dried coagulated blood)
+    worldState._scarecrowSignPivot = null;
+    ModularArchLoader.placeGLB('harvestMoonHorror', -3.75, 0.0, 15.85, 0.30, true, null, {
+      trunkRadius: 0.36,
+      onAttach: (inst, grp) => {
+        const pivot = new THREE.Group();
+        pivot.name = 'ScarecrowLeaveSignPivot';
+        // Bare outstretched arm wrist position in scaled local space; z=+0.07 clears the cloak skirt cleanly
+        pivot.position.set(0.77, 1.85, 0.07);
+        grp.add(pivot);
+        worldState._scarecrowSignPivot = pivot;
+        const signGrp = ModularArchLoader.attach(pivot, 'rusticWoodenSign', {
+          pos: [0, 0, 0],
+          castShadow: false,
+          receiveShadow: true,
+          onAttach: (sInst) => {
+            // Paint handwritten dried-blood "УЕЗЖАЙ" centered on both plank faces (anchor:'top' shifts center to y=-0.343, plank Z~±0.055)
+            const tl = new THREE.TextureLoader();
+            tl.load('./assets_data/decor/leave_blood_decal.png?v=3', tex => {
+              tex.encoding = THREE.sRGBEncoding;
+              tex.anisotropy = 4;
+              const decalMat = new THREE.MeshStandardMaterial({
+                map: tex,
+                transparent: true,
+                alphaTest: 0.02,
+                roughness: 0.36,
+                metalness: 0.04,
+                // Neutral-warm tint * dark dried-blood emissiveMap preserves oxidized brown-crimson hue clearly in night shadow
+                emissive: new THREE.Color(0xffe0d6),
+                emissiveMap: tex,
+                emissiveIntensity: 1.55,
+                polygonOffset: true,
+                polygonOffsetFactor: -2,
+                depthWrite: false
+              });
+              const plankGeo = new THREE.PlaneGeometry(0.80, 0.40);
+              const front = new THREE.Mesh(plankGeo, decalMat);
+              front.position.set(0, -0.343, 0.057);
+              sInst.add(front);
+              const back = new THREE.Mesh(plankGeo, decalMat);
+              back.position.set(0, -0.343, -0.057);
+              back.rotation.y = Math.PI;
+              sInst.add(back);
+            });
+          }
+        });
+        void signGrp;
+      }
+    });
+    // Wire Studio 2.0.1 yard utility pole + sagging braided power drop connecting pole to house east wall
+    ModularArchLoader.placeGLB('wireUtilityPole', 12.2, 0.0, 12.6, -0.52, true, null, { trunkRadius: 0.18, castShadow: false });
+    {
+      const wsCableMat = new THREE.MeshStandardMaterial({ color: 0x10131a, roughness: 0.52, metalness: 0.18 });
+      const wsInsMat = new THREE.MeshStandardMaterial({ color: 0x5d7270, roughness: 0.24, metalness: 0.06 });
+      const addDrop = (p0, p1, sag, rad = 0.022) => {
+        const pts = [];
+        for (let i = 0; i <= 14; i++) {
+          const t = i / 14;
+          pts.push(new THREE.Vector3(p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t - sag * Math.sin(t * Math.PI), p0[2] + (p1[2] - p0[2]) * t));
+        }
+        const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 14, rad, 5, false), wsCableMat);
+        m.name = 'WireStudio_HousePowerDrop';
+        scene.add(m);
+      };
+      // Three insulated service drop cables from yard pole crossarm to house east wall insulators
+      for (const [ox, oz, sag] of [[-0.55, -0.30, 0.95], [0.0, 0.0, 1.08], [0.55, 0.30, 0.88]]) {
+        addDrop([12.2 + ox * 0.85, 7.22, 12.6 + oz * 0.85], [9.14, 5.42, -1.65 + oz * 0.72], sag, 0.020);
+        const ins = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.062, 0.14, 10), wsInsMat);
+        ins.rotation.z = Math.PI / 2;
+        ins.position.set(9.18, 5.42, -1.65 + oz * 0.72);
+        scene.add(ins);
+      }
+      // Subtle feeder wire leading south toward the road line
+      addDrop([12.2 - 0.55, 7.20, 12.6], [11.2, 5.88, 28.0], 0.90, 0.020);
+      addDrop([12.2 + 0.55, 7.20, 12.6], [12.1, 5.88, 28.0], 0.85, 0.020);
+    }
+    // Decal Gen + Easy Blend Normals edge-wear grime strips along porch steps & front porch deck
+    {
+      const dtl = new THREE.TextureLoader();
+      dtl.load('./assets_data/vfx/decal_gen_edge_wear.png', tex => {
+        tex.encoding = THREE.sRGBEncoding;
+        const dMat = new THREE.MeshStandardMaterial({
+          map: tex, transparent: true, opacity: 0.78, roughness: 0.92,
+          depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2
+        });
+        const strips = [
+          // Keep porch deck front edge wear only (steps now carry baked chipped stone + Decal Gen strips inside mansion_v2_shell.glb!)
+          [-5.25, 0.244, 2.45, 7.2, 0.34],
+          [ 5.25, 0.244, 2.45, 7.2, 0.34]
+        ];
+        for (const [dx, dy, dz, dw, dh] of strips) {
+          const dm = new THREE.Mesh(new THREE.PlaneGeometry(dw, dh), dMat);
+          dm.position.set(dx, dy, dz);
+          dm.rotation.x = -Math.PI / 2;
+          dm.name = 'DecalGen_PorchWear';
+          scene.add(dm);
+        }
+      });
+    }
+    const bushSpots = [
+      [-6.8, 1.6, 0.4, 0.95], [7.1, 1.8, -0.7, 1.08], [-10.2, 3.2, 1.5, 1.15], [10.4, 3.6, 2.2, 1.10],
+      [-12.6, -1.5, 0.8, 1.22], [12.4, -4.2, 1.9, 1.18], [-9.4, -15.8, 2.5, 1.05], [9.8, -15.2, -0.4, 1.12]
+    ];
+    for (const [bx, bz, brot, bsc] of bushSpots) {
+      ModularArchLoader.placeGLB('forestBushDark', bx, 0.0, bz, brot, false, null, { scale: bsc, castShadow: false });
     }
   }
 
@@ -9604,6 +10153,12 @@
         ctx.putImageData(img, 0, 0);
       });
     });
+    // Include wispy Blender-generated smoke sprite (ghost_smoke_vfx.png) for ghost encounters
+    try {
+      const vfxTex = new THREE.TextureLoader().load('./assets_data/vfx/ghost_smoke_vfx.png');
+      vfxTex.encoding = THREE.sRGBEncoding;
+      _fbmSmokeTexList.push(vfxTex);
+    } catch (_) {}
     return _fbmSmokeTexList;
   }
 
@@ -9803,7 +10358,7 @@
     banishAnimTimer: 0,
     aiState: 'roam', // 'roam' | 'stalk' | 'event' | 'hunt' | 'banished'
     roamTarget: null,
-    lastSeenPos: null,
+    pursuit: GhostAttention.memory(),
     soundTarget: null,
     losTimer: 0,
     saltBlocksCount: 0,
@@ -9902,6 +10457,8 @@
       if (t) {
         if (sl.toolId === 'shotgun') badge = `${sl.charges}/${sl.reserve || 0}`;
         else if (sl.toolId === 'crucifix' || sl.toolId === 'salt' || sl.toolId === 'cctv') badge = `${sl.charges}`;
+        else if (sl.toolId === 'lighter') badge = `${Math.round(sl.fuel ?? 100)}%`;
+        else if (sl.toolId === 'redFlashlight') badge = sl.active !== false ? 'ON' : '';
         else if (sl.toolId === 'smudge') badge = sl.charges > 0 ? '1' : '0';
         else if (['uv', 'spiritBox', 'camera'].includes(sl.toolId)) badge = sl.active ? 'ON' : '';
       }
@@ -10034,6 +10591,7 @@
     slot.written = false;
     if (toolId === 'shotgun') slot.reserve = 4;
     else delete slot.reserve;
+    if (toolId === 'lighter') slot.fuel = 100;
     audio.click();
     rebuildViewmodel();
     showToast(`В слот ${targetIdx + 1} взято: ${def.fullName}`);
@@ -10044,25 +10602,29 @@
     for (const s of local.belt) {
       if (s.toolId === 'shotgun') { s.reserve = 6; refilled = true; }
       if (s.toolId === 'salt') { s.charges = 3; refilled = true; }
+      if (s.toolId === 'lighter') { s.fuel = 100; refilled = true; }
     }
     if (refilled) {
       audio.saltPour();
       renderBeltUI();
-      showToast('🧂 Соль пополнена (банка 3/3 + ружьё запас 6)');
+      showToast('🧂 Запасы пополнены (соль, патроны и газ зажигалки Zippo)');
     } else {
-      showToast('Возьмите Соль или Ружьё со стеллажа фургона');
+      showToast('Возьмите Соль, Ружьё или Зажигалку Zippo');
     }
   }
 
-  // --- WORLD ITEMS (PLACED BOOKS / DROPPED ITEMS) ---
+  // --- WORLD ITEMS (PLACED PARCHMENT / DROPPED ITEMS) ---
   function spawnWorldItem(id, toolId, pos, charges = 1, written = false) {
     const mesh = createToolMesh(toolId, false);
     mesh.position.set(pos.x, pos.y, pos.z);
-    mesh.scale.setScalar(1.3);
-    if (toolId === 'book' && written && mesh.userData.pagesMat) {
-      mesh.userData.pagesMat.map = TEX.bookWritten;
-      mesh.userData.pagesMat.needsUpdate = true;
+    mesh.scale.setScalar(toolId === 'spade' || toolId === 'lighter' || toolId === 'redFlashlight' ? 1.0 : 1.3);
+    if (toolId === 'book') {
+      mesh.userData._parchWritten = !!written;
+      if (mesh.userData.parchmentMesh && typeof assets2212 !== 'undefined') {
+        assets2212.applyParchmentTexture(mesh.userData.parchmentMesh, !!written);
+      }
     }
+    if (toolId === 'spade') mesh.rotation.set(0.18, 0.35, -0.10);
     mesh.traverse(ch => { ch.userData = { interactType: 'worldItem', itemId: id }; });
     scene.add(mesh);
     worldState.worldItems.push({ id, toolId, mesh, pos: mesh.position.clone(), charges, written });
@@ -10381,10 +10943,19 @@
     const tId = sl.toolId;
     if(tId==='detector'&&field.active){expedition.power(sl);return;}
 
-    if (tId === 'uv' || tId === 'spiritBox' || tId === 'camera' || tId === 'lantern') {
+    if (tId === 'uv' || tId === 'spiritBox' || tId === 'camera' || tId === 'lantern' || tId === 'lighter') {
+      if (tId === 'lighter' && (sl.fuel ?? 100) <= 0) {
+        showToast('Газ в зажигалке закончился! Заправьте на базе [E]', true);
+        return;
+      }
       sl.active = !sl.active;
       audio.flashClick();
       FirstPersonRigSystem.triggerUseImpulse(tId);
+      rebuildViewmodel();
+    } else if (tId === 'redFlashlight') {
+      sl.active = !(sl.active !== false);
+      audio.flashClick();
+      FirstPersonRigSystem.triggerUseImpulse('uv');
       rebuildViewmodel();
     } else if (tId === 'thermometer') {
       if (local.thermoScanTimer > 0) return;
@@ -10439,7 +11010,7 @@
       emitAction({ t: 'placeItem', id, toolId: 'book', pos: dropPos, charges: 1, written: !!sl.written });
       sl.toolId = null; sl.written = false;
       rebuildViewmodel();
-      showToast('📖 Блокнот положен. Призрак может написать в нём!');
+      showToast('📜 Пергамент положен. Призрак оставит знаки прямо на нём!');
     } else if (tId === 'crucifix') {
       local.crucifixGlowTimer = 1.6;
       audio.click();
@@ -10548,6 +11119,9 @@
     worldState.cursedMirrors.forEach(m => targets.push(m.grp));
     worldState.clueProps.forEach(c => { if (!c.collected && c.grp) targets.push(c.grp); });
     worldState.candles.forEach(c => { if (c.hitGrp) targets.push(c.hitGrp); });
+    if (worldState._scaryPortrait && worldState._scaryPortrait.hit) targets.push(worldState._scaryPortrait.hit);
+    if (worldState._horrorTrunk && worldState._horrorTrunk.hit) targets.push(worldState._horrorTrunk.hit);
+    if (typeof assets2212 !== 'undefined') targets.push(...assets2212.getExtraInteractTargets());
     scene.children.forEach(ch => {
       if (ch.userData && ['vanSalt', 'vanBoard', 'vanCctv', 'vanDepart', 'vanFloodlight', 'clueProp', 'cursedMirror', 'candle'].includes(ch.userData.interactType) && ch.visible) {
         targets.push(ch);
@@ -10612,6 +11186,12 @@
           label = '[E] Осмотреть · '+u.title;
         } else if (u.interactType === 'cursedMirror') {
           label = '🪞 [E] Заглянуть в проклятое зеркало (-18% рассудка)';
+        } else if (u.interactType === 'scaryPortrait') {
+          label = '[E] Осмотреть';
+        } else if (u.interactType === 'horrorTrunk') {
+          label = (worldState._horrorTrunk && worldState._horrorTrunk.open) ? '[E] Закрыть чемодан' : '[E] Открыть чемодан';
+        } else if (typeof assets2212 !== 'undefined' && assets2212.label(u)) {
+          label = assets2212.label(u);
         }
         if(u.interactType==='radio')label='[E] Настроить приёмник';
         if(u.interactType==='survey')label='[E] '+expedition.label(u.action);
@@ -10655,6 +11235,7 @@
     const u = lastInteractTarget;
     if(field.active&&u.impala){impala.act(impala.aim());return;}
     if(field.active&&u.interactType==='survey'){expedition.interact(u.action);return;}
+    if(typeof assets2212 !== 'undefined' && assets2212.interact(u))return;
     if(field.interact(u))return;
     field.reach();
     if (u.interactType === 'door') {
@@ -10698,6 +11279,38 @@
         local.collectedClues = (local.collectedClues || 0) + 1;
         if (audio && audio.pickup) audio.pickup();
         showToast(`🔍 Улика: ${u.title} (+$${u.bonus})`);
+      }
+    } else if (u.interactType === 'scaryPortrait') {
+      const sp = worldState._scaryPortrait;
+      if (!sp || sp.active) return;
+      if (performance.now() < sp.cooldown) {
+        showToast('Взгляд на портрете кажется пустым...');
+        return;
+      }
+      sp.savedYaw = local.yaw; sp.savedPitch = local.pitch; sp.savedFov = camera.fov;
+      sp.phase = 'inspect'; sp.timer = 1.45;
+      showToast('Вы присматриваетесь к старинному портрету...');
+      if (audio && audio.playSample) audio.playSample('doorCreak', { vol: 0.25, pitch: 0.65 });
+    } else if (u.interactType === 'horrorTrunk') {
+      const ht = worldState._horrorTrunk;
+      if (!ht) return;
+      ht.open = !ht.open;
+      ht.targetAngle = ht.open ? -1.82 : 0.0;
+      if (audio && audio.playSample) audio.playSample('doorCreak', { vol: 0.55, pitch: ht.open ? 0.85 : 1.05 });
+      if (ht.open) {
+        ht.scareLeft = ht.startledOnce ? 0.85 : 1.35;
+        ht.lungeTime = ht.scareLeft;
+        local.camShake = Math.max(local.camShake || 0, ht.startledOnce ? 0.34 : 0.68);
+        if (!ht.startledOnce) {
+          ht.startledOnce = true;
+          local.sanity = Math.max(0, (local.sanity || 100) - 10);
+          if (audio && audio.playSample) audio.playSample('scareHit', { sliceDur: 1.25, vol: 0.88, pitch: 1.18 });
+          showToast('Из чемодана резко выпрыгнула фарфоровая кукла!', true);
+        } else if (audio && audio.playSample) {
+          audio.playSample('scareHit', { sliceDur: 0.55, vol: 0.45, pitch: 1.35 });
+        }
+      } else {
+        ht.scareLeft = 0; ht.lungeTime = 0;
       }
     } else if (u.interactType === 'cursedMirror') {
       const now = performance.now();
@@ -10847,6 +11460,8 @@
     sl.active = (toolId === 'emf' || toolId === 'thermometer');
     if (toolId === 'shotgun') sl.reserve = 4;
     else delete sl.reserve;
+    if (toolId === 'lighter') sl.fuel = 100;
+    if (toolId === 'redFlashlight') sl.active = true;
     rebuildViewmodel();
   }
 
@@ -11133,12 +11748,12 @@
       const wi = worldState.worldItems.find(x => x.id === ev.itemId);
       if (wi && !wi.written) {
         wi.written = true;
-        if (wi.mesh.userData.pagesMat) {
-          wi.mesh.userData.pagesMat.map = TEX.bookWritten;
-          wi.mesh.userData.pagesMat.needsUpdate = true;
+        wi.mesh.userData._parchWritten = true;
+        if (wi.mesh.userData.parchmentMesh && typeof assets2212 !== 'undefined') {
+          assets2212.applyParchmentTexture(wi.mesh.userData.parchmentMesh, true);
         }
         audio.ghostEvent('writing', wi.pos);
-        showToast('📖 В блокноте появились пугающие записи!');
+        showToast('📜 На древнем пергаменте проявились руны и записи!');
       }
     } else if (ev.t === 'spiritReply') {
       const sl = getActiveSlot();
@@ -11846,6 +12461,9 @@
     spawnEmfHotspot(gPos.x, 1.2+(nearPos?.y??targetEntry?.[1].y??match.ghostPos.y), gPos.z);
 
     if (roll === 'throw' || roll === 'polterThrow') {
+      if (window.GraphicsUpgrades) {
+        window.GraphicsUpgrades.impulsePoltergeist(gPos, roll === 'polterThrow' ? 6.5 : 4.2, isPolter ? 3.8 : 2.5);
+      }
       const cands = worldState.props.filter(p => !p.isPainting && p.hoverTimer <= 0 && dist2D(p.pos.x, p.pos.z, gPos.x, gPos.z) < 10.5 &&
         (!field.active||Math.abs((p.floorY||0)-(targetEntry?.[1].y||0))<.6&&!isSegmentBlocked(p.pos.x,p.pos.z,gPos.x,gPos.z,'sight',p.floorY||0)));
       if (cands.length > 0) {
@@ -12097,12 +12715,15 @@
     }
 
     match.huntActive = true;
+    if (window.GraphicsUpgrades) {
+      window.GraphicsUpgrades.impulsePoltergeist(match.ghostPos, 5.5, 3.0);
+    }
     match.aiState = 'hunt';
     match.huntGraceTimer = cursed ? 1.5 : 2.8;
     match.huntTimer = (match.difficulty === 'nightmare' ? 32 : 24) + (cursed ? 10 : 0);
     match.ghostVisible = true;
     match.losTimer = 0;
-    match.lastSeenPos = null;
+    match.pursuit = GhostAttention.memory();
     const fd = worldState.doors.find(d => d.isFront);
     if (fd) broadcastWorldEvent({ t: 'doorUpdate', doorId: fd.id, open: false, locked: true, slam: true });
     broadcastWorldEvent({ t: 'huntAlert', active: true, cursed });
@@ -12336,41 +12957,22 @@
     if (match.ghostStunTimer > 0) return;
 
     // Choose target: visible LOS players OR noisy electronics/voice within 10.5m!
-    let target = null;
-    let hasClearLOS = false;
     const allInside = Array.from(match.players.entries()).filter(([, p]) => p.alive && getRoomAt(p.x, p.z, p.y || 0).inside);
-    const detectable = allInside.filter(([, p]) => {
-      const d = dist2D(p.x, p.z, match.ghostPos.x, match.ghostPos.z);
-      const noisyElec = p.flashOn || p.uvOn || p.talking || p.toolId === 'spiritBox';
-      if (p.hidden) return false;
-      if (GhostNav.hasWallLOS(match.ghostPos.x, match.ghostPos.z, p.x, p.z, match.ghostPos.y, p.y || 0)) return true;
-      return noisyElec && d < 10.5;
-    });
-
-    if (match.ghostType.id === 'banshee') {
-      const obsRec = match.bansheeTargetId ? match.players.get(match.bansheeTargetId) : null;
-      if (!obsRec || !obsRec.alive) {
-        const aliveIds = Array.from(match.players.entries()).filter(([, p]) => p.alive).map(([pid]) => pid);
-        match.bansheeTargetId = aliveIds.length ? randPick(aliveIds) : null;
-      }
-      const bRec = detectable.find(([pid]) => pid === match.bansheeTargetId);
-      if (bRec) target = { id: bRec[0], ...bRec[1] };
-    } else if (detectable.length > 0) {
-      detectable.sort((a, b) => dist2D(a[1].x, a[1].z, match.ghostPos.x, match.ghostPos.z) - dist2D(b[1].x, b[1].z, match.ghostPos.x, match.ghostPos.z));
-      target = { id: detectable[0][0], ...detectable[0][1] };
+    if (match.ghostType.id === 'banshee' && !match.players.get(match.bansheeTargetId)?.alive) {
+      const aliveIds = Array.from(match.players.entries()).filter(([, p]) => p.alive).map(([pid]) => pid);
+      match.bansheeTargetId = aliveIds.length ? randPick(aliveIds) : null;
     }
-
-    if (target) {
-      hasClearLOS = GhostNav.hasWallLOS(match.ghostPos.x, match.ghostPos.z, target.x, target.z, match.ghostPos.y, target.y || 0);
-      if (hasClearLOS) {
-        match.lastSeenPos = { x: target.x, y: target.y || 0, z: target.z };
-        match.losTimer = clamp(match.losTimer + dt * 0.45, 0, 1.0);
-      } else {
-        match.losTimer = Math.max(0, match.losTimer - dt * 0.25);
-      }
-    } else {
-      match.losTimer = Math.max(0, match.losTimer - dt * 0.35);
-    }
+    const ghost=match.ghostPos;
+    const canSee=p=>!GhostAttention.behindDoor(ghost,p,worldState.doors) &&
+      GhostNav.hasWallLOS(ghost.x,ghost.z,p.x,p.z,ghost.y,p.y||0);
+    const {target,clue}=GhostAttention.sense(match.pursuit,dt,ghost,allInside,match.ghostType.id,
+      match.bansheeTargetId,canSee,p=>{
+        const room=getRoomAt(p.x,p.z,p.y||0);
+        const nodes=(NAV_GRAPHS[currentMapId] || NAV_GRAPHS.mansion).nodes;
+        return nodes[room.id] || Object.values(nodes).find(n=>n.roomId===room.id && !n.isPortal);
+      });
+    if(target || clue) match.roamTarget=null;
+    match.losTimer=clamp(match.losTimer+dt*(target?.45:-.35),0,1);
 
     let speed = match.ghostType.speed * (1.0 + match.losTimer * (match.ghostType.id === 'oni' ? 0.38 : 0.26));
     if (match.weakenedTimer > 0) speed *= 0.85;
@@ -12378,9 +12980,9 @@
     if (match.smudgedTimer > 0) {
       const ang = Math.sin(now * 0.0025) * Math.PI;
       GhostNav.stepMove(match.ghostPos.x + Math.cos(ang) * 2.5, match.ghostPos.z + Math.sin(ang) * 2.5, speed * 0.6, dt, match.ghostPos.y);
-    } else if (!target && match.lastSeenPos) {
-      const st = GhostNav.stepMove(match.lastSeenPos.x, match.lastSeenPos.z, speed * 0.9, dt, match.lastSeenPos.y ?? match.ghostPos.y);
-      if (st === 'arrived' || st === 'salt') match.lastSeenPos = null;
+    } else if (clue) {
+      const st = GhostNav.stepMove(clue.x,clue.z,speed*(clue===match.pursuit.heard?.78:.9),dt,clue.y);
+      if (st === 'arrived' || st === 'salt') GhostAttention.reached(match.pursuit,clue);
     } else if (!target) {
       // Search around house hallways/closets if everyone is hiding
       if (!match.roamTarget || dist2D(match.ghostPos.x, match.ghostPos.z, match.roamTarget.x, match.roamTarget.z) < 0.7 || Math.random() < dt * 0.25) {
@@ -12395,7 +12997,7 @@
       }
       const dist = dist2D(target.x, target.z, match.ghostPos.x, match.ghostPos.z);
       const dy = Math.abs((target.y || 0) - match.ghostPos.y);
-      if (moveRes !== 'salt' && dist < 1.08 && dy < 1.5 && !GhostNav.segmentHitsSalt(match.ghostPos.x, match.ghostPos.z, target.x, target.z, 0.32, match.ghostPos.y, target.y || 0) && GhostNav.hasWallLOS(match.ghostPos.x, match.ghostPos.z, target.x, target.z, match.ghostPos.y, target.y || 0)) {
+      if (moveRes !== 'salt' && dist < 1.08 && dy < 1.5 && !GhostNav.segmentHitsSalt(match.ghostPos.x, match.ghostPos.z, target.x, target.z, 0.32, match.ghostPos.y, target.y || 0) && canSee(target)) {
         broadcastWorldEvent({ t: 'playerKilled', playerId: target.id });
         const pObj = match.players.get(target.id);
         if (pObj) pObj.alive = false;
@@ -12533,7 +13135,7 @@
     match.banishAnimTimer = 0;
     match.aiState = 'roam';
     match.roamTarget = null;
-    match.lastSeenPos = null;
+    match.pursuit = GhostAttention.memory();
     match.soundTarget = null;
     match.losTimer = 0;
     match.saltBlocksCount = 0;
@@ -12716,7 +13318,10 @@
         if (!cur) spawnWorldItem(sw.id, sw.tid, sw.pos, sw.ch, !!sw.wr);
         else if (sw.wr && !cur.written) {
           cur.written = true;
-          if (cur.mesh.userData.pagesMat) { cur.mesh.userData.pagesMat.map = TEX.bookWritten; cur.mesh.userData.pagesMat.needsUpdate = true; }
+          cur.mesh.userData._parchWritten = true;
+          if (cur.mesh.userData.parchmentMesh && typeof assets2212 !== 'undefined') {
+            assets2212.applyParchmentTexture(cur.mesh.userData.parchmentMesh, true);
+          }
         }
       });
     }
@@ -12915,7 +13520,7 @@
       }
       if (activeViewmodel && activeViewmodel.userData.emfLeds) {
         activeViewmodel.userData.emfLeds.forEach((led, i) => {
-          led.mesh.material.color.setHex(i < emf ? led.onColor : 0x1a1e26);
+          led.mesh.material.color.setHex(i < emf ? led.onColor : 0x1a1e26).multiplyScalar(i < emf ? 1.65 : 1);
         });
       }
       if (activeViewmodel && activeViewmodel.userData.emfGlowLight) {
@@ -13029,20 +13634,34 @@
       local.reloadTimer = Math.max(0, local.reloadTimer - dt);
     }
 
-    // Player SpotLight
+    // Player SpotLight (+ #22 redFlashlight bright normal white beam, #15 lighter warm mini-flame & fuel drain!)
     const isUV = local.alive && !local.cctvOpen && tId === 'uv' && sl.active;
-    const lightOn = !impala.seated && local.alive && !local.cctvOpen && (local.flashOn || isUV);
+    const isRedFlash = local.alive && !local.cctvOpen && tId === 'redFlashlight' && sl.active !== false;
+    const isLighterLit = local.alive && !local.cctvOpen && tId === 'lighter' && !!sl.active && (sl.fuel ?? 100) > 0;
+    if (tId === 'lighter' && sl.active) {
+      sl.fuel = Math.max(0, (sl.fuel ?? 100) - dt * 1.25);
+      if (sl.fuel <= 0) { sl.active = false; showToast('Газ в зажигалке закончился! Заправьте на базе [E]', true); }
+    }
+    if (tId === 'lighter' && activeViewmodel && activeViewmodel.userData.lighterFlame) {
+      const ft = now * 0.001;
+      const fl = 0.85 + 0.15 * Math.sin(ft * 23.1) + 0.1 * Math.cos(ft * 37.5);
+      activeViewmodel.userData.lighterFlame.visible = isLighterLit;
+      activeViewmodel.userData.lighterFlame.scale.set(0.95, 0.82 + 0.36 * fl, 0.95);
+      if (activeViewmodel.userData.lighterLight) activeViewmodel.userData.lighterLight.intensity = isLighterLit ? 0.62 * fl : 0;
+    }
+    const lightOn = !impala.seated && local.alive && !local.cctvOpen && (local.flashOn || isUV || isRedFlash);
     const ghostClose = !match.banished && match.ghostVisible && dist2D(local.x, local.z, match.ghostPos.x, match.ghostPos.z) < 5.5;
     const isScareFlicker = match.huntActive || local.flashStutterTimer > 0 || ghostClose;
     const flicker = (isScareFlicker && lightOn && Math.random() < 0.34)
       ? 1-(Math.random()<.5?.94:.58)*(field.active?Number($('scare-motion').value):1):1;
-    playerSpotLight.distance=field.active&&!isUV?5.8:22;
-    playerSpillLight.distance=field.active&&!isUV?3:16;
-    playerSpotLight.intensity = lightOn ? (isUV ? 1.85 : field.active?.49:1.45) * flicker : 0;
-    playerSpotLight.color.setHex(isUV ? 0x9d4eff : 0xfff0d2);
+    playerSpotLight.distance = isRedFlash ? 28 : (field.active && !isUV ? 5.8 : 22);
+    playerSpillLight.distance = isRedFlash ? 18 : (field.active && !isUV ? 3 : 16);
+    playerSpotLight.angle = isRedFlash ? Math.PI / 4.4 : Math.PI / 7.5;
+    playerSpotLight.intensity = lightOn ? (isRedFlash ? 2.95 : (isUV ? 1.85 : field.active ? .49 : 1.45)) * flicker : 0;
+    playerSpotLight.color.setHex(isUV ? 0x9d4eff : (isRedFlash ? 0xf8fbff : 0xfff0d2));
     if (playerSpillLight) {
-      playerSpillLight.intensity = lightOn ? (isUV ? 0.45 : field.active?.056:.34) * flicker : 0;
-      playerSpillLight.color.setHex(isUV ? 0x5c26b8 : 0xb2c8ec);
+      playerSpillLight.intensity = lightOn ? (isRedFlash ? 0.85 : (isUV ? 0.45 : field.active ? .056 : .34)) * flicker : 0;
+      playerSpillLight.color.setHex(isUV ? 0x5c26b8 : (isRedFlash ? 0xddeaff : 0xb2c8ec));
     }
 
     // UV Handprint & Footprint Fluorescence Check
@@ -13138,6 +13757,14 @@
       } else if (tId === 'crucifix') {
         rVal.style.color = '#e8ecf5';
         rVal.textContent = `Заряды: ${sl.charges} (ЛКМ — удар по ослабленному)`;
+      } else if (tId === 'lighter') {
+        const fuel = Math.round(sl.fuel ?? 100);
+        rVal.style.color = fuel < 20 ? '#ff7b89' : '#f4d58d';
+        rVal.textContent = `${sl.active ? 'Горит 🔥' : 'Потушена'} · Газ: ${fuel}%`;
+        rExtra.textContent = 'ЛКМ — зажечь/потушить · Заправка на базе [E]';
+      } else if (tId === 'redFlashlight') {
+        rVal.style.color = '#f8fbff';
+        rVal.textContent = sl.active !== false ? 'Яркий белый свет ВКЛ' : 'Выключен (ЛКМ)';
       } else {
         rVal.style.color = '#e8ecf5';
         rVal.textContent = TOOLS[tId].desc;
@@ -13633,6 +14260,15 @@
       this.hasPrev = false;
 
       this.focusDepth = 3.5;
+      this.focusRay = new THREE.Raycaster(undefined, undefined, .62, 16);
+      this.focusHits = [];
+      this.focusCentre = new THREE.Vector2();
+      this.focusMesh = obj => {
+        if (obj.isMesh && obj.material?.opacity !== 0 && obj.layers.test(this.focusRay.layers))
+          obj.raycast(this.focusRay, this.focusHits);
+      };
+      this.lastEye = new THREE.Vector3();
+      this.lastLook = new THREE.Quaternion();
       this.dangerLevel = 0.0;
       this.width = 1;
       this.height = 1;
@@ -13711,6 +14347,10 @@
       const dData = new Uint8Array([255, 255, 255, 255]);
       this.dummyTex = new THREE.DataTexture(dData, 1, 1, THREE.RGBAFormat);
       this.dummyTex.needsUpdate = true;
+      // Dummy 1x1 black texture for disabled volumetric pass (avoid white fog wash on medium preset!)
+      const bData = new Uint8Array([0, 0, 0, 255]);
+      this.blackTex = new THREE.DataTexture(bData, 1, 1, THREE.RGBAFormat);
+      this.blackTex.needsUpdate = true;
 
       this.lensDirtTex = this.createLensDirtTexture();
 
@@ -13721,7 +14361,35 @@
       this.quadScene.add(this.quadMesh);
 
       this.buildShaders();
+      this.initPostProcessing();
       this.resize(window.innerWidth, window.innerHeight);
+    }
+
+    initPostProcessing() {
+      if (this.ppComposer || typeof window.POSTPROCESSING === 'undefined') return;
+      try {
+        const PP = window.POSTPROCESSING;
+        const fbType = this.colorType === THREE.HalfFloatType ? THREE.HalfFloatType : THREE.UnsignedByteType;
+        // Dedicated crisp SMAA-only postprocessing pass applied after full HDR UltraPipeline composite
+        // (preserves SSR, Volumetric God Rays, IES Cookie, Lens Dirt Bloom, Bokeh DoF, Motion Blur & Horror 3D LUT!)
+        const smaaComposer = new PP.EffectComposer(renderer, { frameBufferType: THREE.UnsignedByteType });
+        const smaaEffect = new PP.SMAAEffect({ preset: PP.SMAAPreset.HIGH });
+        const smaaPass = new PP.EffectPass(camera, smaaEffect);
+        smaaPass.renderToScreen = true;
+        smaaComposer.addPass(smaaPass);
+        this.ppComposer = smaaComposer;
+        this.ppRenderPass = null;
+        this.ppN8AO = null;
+        this.ppVelPass = null;
+        this.ppSanitizePass = null;
+        this.ppEffectPass = smaaPass;
+        this.ppEffects = { smaa: smaaEffect };
+        this.usePP = true;
+        this.syncPPQuality(this.quality);
+      } catch (err) {
+        console.warn('postprocessing init fallback:', err);
+        this.usePP = false;
+      }
     }
 
     makeRT(w, h, useDepth = false, linear = true, halfFloat = true) {
@@ -13769,6 +14437,10 @@
       this.rtVolB = this.makeRT(HW, HH, false, true, true);
       this.rtBloomA = this.makeRT(QW, QH, false, true, true);
       this.rtBloomB = this.makeRT(QW, QH, false, true, true);
+      if (this.ppComposer) {
+        this.ppComposer.setSize(winW, winH, false);
+        if (this.ppComposer.renderer) this.ppComposer.renderer.setPixelRatio(dpr);
+      }
     }
 
     buildShaders() {
@@ -13823,7 +14495,7 @@
         }
       `;
 
-      // 1. GTAO / SSAO PASS (8 directions x 3 horizon taps = 24 hemisphere samples)
+      // 1. GTAO / SSAO PASS (4 directions x 2 horizon taps = 8 IGN-jittered samples — 3x faster, smoothed by bilateral blur)
       this.mats.gtao = new THREE.ShaderMaterial({
         uniforms: {
           tDepth: { value: null },
@@ -13862,13 +14534,13 @@
 
             float occSum = 0.0;
             const float PI = 3.14159265;
-            for (int d = 0; d < 8; d++) {
-              float ang = (float(d) + baseNoise) * (PI * 0.25);
+            for (int d = 0; d < 4; d++) {
+              float ang = (float(d) + baseNoise) * (PI * 0.5);
               vec2 dir2D = vec2(cos(ang), sin(ang));
               float maxH = 0.0;
 
-              for (int s = 1; s <= 3; s++) {
-                float frac = (float(s) * 0.333) * jitterScale;
+              for (int s = 1; s <= 2; s++) {
+                float frac = (float(s) * 0.5) * jitterScale;
                 float stepWorld = radius * frac;
                 vec3 offsetView = vPos + vec3(dir2D.x * stepWorld, dir2D.y * stepWorld, 0.0);
                 vec4 clipOff = uProj * vec4(offsetView, 1.0);
@@ -13886,7 +14558,7 @@
               }
               occSum += maxH;
             }
-            float ao = clamp(1.0 - (occSum / 8.0) * 1.35, 0.12, 1.0);
+            float ao = clamp(1.0 - (occSum / 4.0) * 1.25, 0.16, 1.0);
             // Fade AO softly at long distances
             ao = mix(ao, 1.0, smoothstep(20.0, 32.0, linD));
             gl_FragColor = vec4(ao, ao, ao, 1.0);
@@ -13920,12 +14592,12 @@
             vec4 sumCol = centerCol;
             float sumW = 1.0;
 
-            for (int i = -3; i <= 3; i++) {
+            for (int i = -2; i <= 2; i++) {
               if (i == 0) continue;
-              vec2 suv = clamp(vUv + uDir * uTexel * float(i) * 1.35, 0.001, 0.999);
+              vec2 suv = clamp(vUv + uDir * uTexel * float(i) * 1.55, 0.001, 0.999);
               float sZ = -getViewPos(tDepth, suv, uInvProj).z;
               float depthW = exp(-abs(sZ - centerZ) * 2.8);
-              float spatialW = exp(-float(i * i) * 0.14);
+              float spatialW = exp(-float(i * i) * 0.18);
               float w = depthW * spatialW;
               sumCol += texture2D(tInput, suv) * w;
               sumW += w;
@@ -13995,17 +14667,17 @@
             if (R.z > 0.25) { gl_FragColor = vec4(0.0); return; }
 
             float jitter = ignNoise(gl_FragCoord.xy);
-            float stepSize = 0.22;
+            float stepSize = 0.28;
             vec3 rayPos = vPos + vNorm * 0.03 + R * (stepSize * jitter);
 
             bool hit = false;
             vec2 hitUv = vec2(0.0);
             vec3 prevRay = vPos;
 
-            for (int i = 0; i < 36; i++) {
+            for (int i = 0; i < 18; i++) {
               prevRay = rayPos;
               rayPos += R * stepSize;
-              stepSize *= 1.045;
+              stepSize *= 1.095;
 
               vec4 clip = uProj * vec4(rayPos, 1.0);
               if (clip.w <= 0.01) break;
@@ -14014,11 +14686,11 @@
 
               float sceneZ = getViewPos(tDepth, ruv, uInvProj).z;
               float deltaZ = sceneZ - rayPos.z;
-              if (deltaZ > 0.0 && deltaZ < 0.85) {
-                // 6-step binary search refinement for razor-sharp SSR contact
+              if (deltaZ > 0.0 && deltaZ < 0.95) {
+                // 4-step binary search refinement for crisp SSR contact at 2x speed
                 vec3 lo = prevRay;
                 vec3 hi = rayPos;
-                for (int b = 0; b < 6; b++) {
+                for (int b = 0; b < 4; b++) {
                   vec3 mid = 0.5 * (lo + hi);
                   vec4 mc = uProj * vec4(mid, 1.0);
                   vec2 muv = (mc.xy / max(mc.w, 0.001)) * 0.5 + 0.5;
@@ -14347,8 +15019,8 @@
             // Barrel lens distortion (gentle bodycam cinema feel, amplifies on danger)
             vec2 cOff = vUv - 0.5;
             float r2 = dot(cOff, cOff);
-            float distK = 0.065 + uDanger * 0.14;
-            vec2 uv = clamp(vUv + cOff * (distK * r2), 0.002, 0.998);
+            float distK = 0.018 + uDanger * 0.08;
+            vec2 uv = vUv + cOff * (distK * (r2 - .5));
 
             vec3 vPos = getViewPos(tDepth, uv, uInvProj);
             float linD = -vPos.z;
@@ -14383,9 +15055,9 @@
                 float bWeight = 1.0;
                 float radiusPx = coc * 5.5;
                 const float GOLDEN = 2.3999632;
-                for (int k = 1; k <= 10; k++) {
+                for (int k = 1; k <= 6; k++) {
                   float fk = float(k);
-                  float rad = sqrt(fk / 10.0) * radiusPx;
+                  float rad = sqrt(fk / 6.0) * radiusPx;
                   float ang = fk * GOLDEN;
                   vec2 buv = clamp(uv + vec2(cos(ang), sin(ang)) * uTexel * rad, 0.002, 0.998);
                   float sD = -getViewPos(tDepth, buv, uInvProj).z;
@@ -14416,6 +15088,21 @@
 
             // 4. HDR Bloom + Lens Dirt / Micro-scratches / Blood-Sweat Condensation
             vec3 bloom = sampleHDR(tBloom, uv);
+            // 4b. Atmospheric Fog Scattering (adapted from Three.js webgpu_custom_fog_scattering)
+            if (linD > 6.5) {
+              float fogDen = 1.0 - exp(-pow((linD - 6.5) * 0.021, 1.5));
+              float fogAmt = clamp(fogDen * 0.56, 0.0, 0.48);
+              if (fogAmt > 0.015) {
+                vec2 sOff = uTexel * (2.4 + fogAmt * 4.8);
+                vec3 fogBlur = (
+                  sampleHDR(tScene, clamp(uv + vec2(sOff.x, 0.0), 0.002, 0.998)) +
+                  sampleHDR(tScene, clamp(uv - vec2(sOff.x, 0.0), 0.002, 0.998)) +
+                  sampleHDR(tScene, clamp(uv + vec2(0.0, sOff.y), 0.002, 0.998)) +
+                  sampleHDR(tScene, clamp(uv - vec2(0.0, sOff.y), 0.002, 0.998))
+                ) * 0.25 + bloom * 0.36;
+                col = mix(col, fogBlur, fogAmt);
+              }
+            }
             col += bloom * 0.48;
             float hdrBright = max(max(col.r, col.g), col.b) + max(max(bloom.r, bloom.g), bloom.b);
             vec3 dirt = texture2D(tLensDirt, vUv).rgb;
@@ -14423,12 +15110,14 @@
 
             // 5. ACES Filmic Tone Mapping + 3D Horror Color Grading LUT
             col = max(col, vec3(0.0));
-            col = acesFilmic(col * 0.84);
+            col = acesFilmic(col * 0.96);
             col = applyHorrorLUT(col, uDanger);
+            // Retain detail in the toe while keeping true black and white.
+            col = mix(col, pow(max(col,vec3(0.)),vec3(.67)),vec3(.24,.27,.30));
 
             // 6. 35mm Cinema Grain & Optical Vignette
             float grain = fract(sin(dot(uv * (mod(uTime, 12.0) + 1.0), vec2(12.9898, 78.233))) * 43758.5453);
-            col += (grain - 0.5) * (0.032 + uDanger * 0.065);
+            col += (grain - 0.5) * (0.011 + uDanger * 0.055);
             float vig = 1.0 - smoothstep(0.24, 0.92, radial);
             col *= mix(vec3(0.18, 0.04, 0.04) * uDanger + vec3(0.22) * (1.0 - uDanger), vec3(1.0), vig);
 
@@ -14445,6 +15134,39 @@
       renderer.render(this.quadScene, this.quadCam);
     }
 
+    syncPPQuality(q) {
+      if (this.ppN8AO) {
+        if (q === 'ultra') {
+          this.ppN8AO.enabled = true;
+          this.ppN8AO.configuration.halfRes = true;
+          this.ppN8AO.configuration.aoSamples = 16;
+          this.ppN8AO.configuration.denoiseSamples = 8;
+        } else if (q === 'high') {
+          this.ppN8AO.enabled = true;
+          this.ppN8AO.configuration.halfRes = true;
+          this.ppN8AO.configuration.aoSamples = 12;
+          this.ppN8AO.configuration.denoiseSamples = 6;
+        } else if (q === 'medium') {
+          this.ppN8AO.enabled = true;
+          this.ppN8AO.configuration.halfRes = true;
+          this.ppN8AO.configuration.aoSamples = 8;
+          this.ppN8AO.configuration.denoiseSamples = 4;
+        } else {
+          this.ppN8AO.enabled = false;
+        }
+      }
+      if (this.ppVelPass) {
+        this.ppVelPass.enabled = (q === 'ultra' || q === 'high');
+      }
+      if (this.ppEffects && this.ppEffects.motionBlur) {
+        this.ppEffects.motionBlur.intensity = (q === 'ultra') ? 0.24 : (q === 'high' ? 0.14 : 0.0);
+      }
+      if (this.ppEffects && this.ppEffects.bloom) {
+        this.ppEffects.bloom.intensity = q === 'ultra' ? 0.96 : (q === 'high' ? 0.88 : 0.68);
+      }
+      if (window.GraphicsUpgrades) window.GraphicsUpgrades.applyQuality(q);
+    }
+
     setQuality(q) {
       this.quality = q;
       if (q === 'fast' || (this.initialized && !this.supported)) {
@@ -14454,10 +15176,13 @@
         renderer.toneMapping = THREE.NoToneMapping;
         renderer.toneMappingExposure = 0.84;
       }
+      this.syncPPQuality(q);
     }
 
     render(dt, now, activeCam = camera) {
       this.init();
+      // The only shadow caster on foot is the hand lamp. Retain its map when off.
+      if(playerSpotLight)playerSpotLight.shadow.autoUpdate=playerSpotLight.intensity>0;
       if (this.quality === 'fast' || !this.supported) {
         renderer.setRenderTarget(null);
         renderer.render(scene, activeCam);
@@ -14465,6 +15190,9 @@
       }
 
       this.resize(window.innerWidth, window.innerHeight);
+
+      // Restore full cinematic HDR pipeline (SSR + Volumetrics + IES + Lens Dirt + DoF + Horror LUT) across ultra/high/medium!
+      // SMAA postprocessing runs cleanly as the final anti-aliasing step on ultra/high.
 
       // 1. Render main HDR scene + DepthTexture + SpotLight ShadowMap
       renderer.setRenderTarget(this.rtScene);
@@ -14476,7 +15204,13 @@
       this.invViewProj.multiplyMatrices(activeCam.matrixWorld, activeCam.projectionMatrixInverse);
       this.camWorld.copy(activeCam.matrixWorld);
       this.currViewProj.multiplyMatrices(activeCam.projectionMatrix, activeCam.matrixWorldInverse);
-      if (!this.hasPrev) {
+      const cut = !this.hasPrev || activeCam !== this.lastCamera ||
+          this.lastEye.distanceToSquared(activeCam.position) > 4 ||
+          Math.abs(this.lastLook.dot(activeCam.quaternion)) < .91;
+      this.lastCamera = activeCam;
+      this.lastEye.copy(activeCam.position);
+      this.lastLook.copy(activeCam.quaternion);
+      if (cut) {
         this.prevViewProj.copy(this.currViewProj);
         this.hasPrev = true;
       }
@@ -14488,14 +15222,21 @@
         targetFocus = 4.0;
       } else if (local.crucifixGlowTimer > 0.1 || (sl && ['book', 'thermometer', 'emf', 'spiritBox'].includes(sl.toolId) && local.crouch)) {
         targetFocus = 0.65;
-      } else if (match.started) {
-        raycaster.setFromCamera({ x: 0, y: 0 }, activeCam);
-        raycaster.far = 16.0;
-        const fHits = raycaster.intersectObjects(scene.children, true);
-        for (let i = 0; i < fHits.length; i++) {
-          if (field.active && (!fHits[i].object.isMesh || !fHits[i].object.visible || fHits[i].object.material?.opacity<.4))continue;
-          if (fHits[i].distance > 0.62) { targetFocus = fHits[i].distance; break; }
+      } else if (match.started && this.quality === 'ultra' && !impala.travelling) {
+        // Focus is eased below. Sample at 12 Hz, never traverse a hidden subtree.
+        if (cut || !(now < this.nextFocus)) {
+          this.nextFocus = now + 80;
+          this.focusRay.setFromCamera(this.focusCentre, activeCam);
+          scene.traverseVisible(this.focusMesh);
+          let nearest = Infinity;
+          for (const hit of this.focusHits) {
+            if (field.active && hit.object.material?.opacity < .4) continue;
+            nearest = Math.min(nearest, hit.distance);
+          }
+          this.focusHits.length = 0;
+          this.sceneFocus = isFinite(nearest) ? nearest : targetFocus;
         }
+        targetFocus = this.sceneFocus;
       }
       this.focusDepth += (targetFocus - this.focusDepth) * Math.min(1, dt * 6.0);
 
@@ -14546,7 +15287,8 @@
         this.runPass(ssr, this.rtSSR);
       }
 
-      // 4. Volumetric Fog & Shadowed Raymarched God Rays + Bilateral Smooth
+      // 4. Volumetric Fog & Shadowed Raymarched God Rays + Bilateral Smooth (Ultra / High)
+      const useVol = this.quality === 'ultra' || this.quality === 'high' || this.quality === 'legacy';
       const vol = this.mats.volumetric;
       const isPlayerCam = (activeCam === camera);
       const hasShadow = !!(isPlayerCam && playerSpotLight && playerSpotLight.shadow && playerSpotLight.shadow.map && playerSpotLight.shadow.map.texture && playerSpotLight.intensity > 0.05);
@@ -14556,31 +15298,33 @@
       const slCur = getActiveSlot();
       const isUVNow = local.alive && isPlayerCam && slCur && slCur.toolId === 'uv' && slCur.active;
       const activeIESTex = isUVNow ? (TEX.iesUV || this.dummyTex) : (TEX.iesHalogen || this.dummyTex);
-      vol.uniforms.tDepth.value = this.rtScene.depthTexture;
-      vol.uniforms.uSpotShadowMap.value = hasShadow ? playerSpotLight.shadow.map.texture : this.dummyTex;
-      vol.uniforms.uIESTex.value = activeIESTex;
-      if (hasShadow) vol.uniforms.uSpotShadowMatrix.value.copy(playerSpotLight.shadow.matrix);
-      vol.uniforms.uInvViewProj.value.copy(this.invViewProj);
-      vol.uniforms.uCamPos.value.copy(activeCam.position);
-      vol.uniforms.uSpotWorldPos.value.copy(spotWorldPos);
-      vol.uniforms.uSpotDir.value.copy(spotDir);
-      vol.uniforms.uSpotColor.value.copy(playerSpotLight.color);
-      // Short interior sightlines need less backscatter than the outdoor beam.
-      const inMansion = currentMapId === 'mansion' && isPlayerCam && getRoomAt(local.x, local.z, local.floorY).inside;
-      vol.uniforms.uSpotIntensity.value = (isPlayerCam && playerSpotLight) ? playerSpotLight.intensity * (inMansion ? 0.32 : 1) : 0.0;
-      vol.uniforms.uHasShadow.value = hasShadow ? 1.0 : 0.0;
-      vol.uniforms.uGhostPos.value.copy(match.ghostPos);
-      vol.uniforms.uGhostVisible.value = match.started && match.ghostVisible && (!field.active || worldState.ghostEntity?.root.visible) ? 1.0 : 0.0;
-      vol.uniforms.uHuntActive.value = match.huntActive ? 1.0 : 0.0;
-      vol.uniforms.uTime.value = timeSec;
-      this.runPass(vol, this.rtVolA);
+      if (useVol) {
+        vol.uniforms.tDepth.value = this.rtScene.depthTexture;
+        vol.uniforms.uSpotShadowMap.value = hasShadow ? playerSpotLight.shadow.map.texture : this.dummyTex;
+        vol.uniforms.uIESTex.value = activeIESTex;
+        if (hasShadow) vol.uniforms.uSpotShadowMatrix.value.copy(playerSpotLight.shadow.matrix);
+        vol.uniforms.uInvViewProj.value.copy(this.invViewProj);
+        vol.uniforms.uCamPos.value.copy(activeCam.position);
+        vol.uniforms.uSpotWorldPos.value.copy(spotWorldPos);
+        vol.uniforms.uSpotDir.value.copy(spotDir);
+        vol.uniforms.uSpotColor.value.copy(playerSpotLight.color);
+        // Short interior sightlines need less backscatter than the outdoor beam.
+        const inMansion = currentMapId === 'mansion' && isPlayerCam && getRoomAt(local.x, local.z, local.floorY).inside;
+        vol.uniforms.uSpotIntensity.value = (isPlayerCam && playerSpotLight) ? playerSpotLight.intensity * (inMansion ? 0.27 : 0.45) : 0.0;
+        vol.uniforms.uHasShadow.value = hasShadow ? 1.0 : 0.0;
+        vol.uniforms.uGhostPos.value.copy(match.ghostPos);
+        vol.uniforms.uGhostVisible.value = match.started && match.ghostVisible && (!field.active || worldState.ghostEntity?.root.visible) ? 1.0 : 0.0;
+        vol.uniforms.uHuntActive.value = match.huntActive ? 1.0 : 0.0;
+        vol.uniforms.uTime.value = timeSec;
+        this.runPass(vol, this.rtVolA);
 
-      bilat.uniforms.tInput.value = this.rtVolA.texture;
-      bilat.uniforms.uDir.value.set(1, 0);
-      this.runPass(bilat, this.rtVolB);
-      bilat.uniforms.tInput.value = this.rtVolB.texture;
-      bilat.uniforms.uDir.value.set(0, 1);
-      this.runPass(bilat, this.rtVolA);
+        bilat.uniforms.tInput.value = this.rtVolA.texture;
+        bilat.uniforms.uDir.value.set(1, 0);
+        this.runPass(bilat, this.rtVolB);
+        bilat.uniforms.tInput.value = this.rtVolB.texture;
+        bilat.uniforms.uDir.value.set(0, 1);
+        this.runPass(bilat, this.rtVolA);
+      }
 
       // 5. HDR Bloom (Extract + 2-Pass Gaussian Blur)
       this.mats.bloomExtract.uniforms.tScene.value = this.rtScene.texture;
@@ -14600,7 +15344,8 @@
       comp.uniforms.tDepth.value = this.rtScene.depthTexture;
       comp.uniforms.tAO.value = this.rtAOBlurB.texture;
       comp.uniforms.tSSR.value = this.rtSSR.texture;
-      comp.uniforms.tVol.value = this.rtVolA.texture;
+      comp.uniforms.tVol.value = useVol ? this.rtVolA.texture : this.blackTex;
+      if (!useVol) vol.uniforms.uSpotIntensity.value = 0.0;
       comp.uniforms.tBloom.value = this.rtBloomA.texture;
       comp.uniforms.uSpotShadowMap.value = hasShadow ? playerSpotLight.shadow.map.texture : this.dummyTex;
       comp.uniforms.uIESTex.value = activeIESTex;
@@ -14621,7 +15366,14 @@
       comp.uniforms.uEnableDoF.value = useSSR && !impala.travelling ? 1.0 : 0.0;
       comp.uniforms.uDanger.value = Math.max(this.dangerLevel, local.screamerPulse || 0);
       comp.uniforms.uTime.value = timeSec;
-      this.runPass(comp, null);
+      const useSMAA = this.usePP && this.ppComposer && (this.quality === 'ultra' || this.quality === 'high');
+      if (useSMAA) {
+        this.runPass(comp, this.ppComposer.inputBuffer);
+        this.ppEffectPass.mainCamera = activeCam;
+        this.ppEffectPass.render(renderer, this.ppComposer.inputBuffer, null, dt, false);
+      } else {
+        this.runPass(comp, null);
+      }
 
       this.prevViewProj.copy(this.currViewProj);
     }
@@ -14631,16 +15383,23 @@
 
   function mainLoop(now) {
     requestAnimationFrame(mainLoop);
+    const frameStart = prevTime;
     const dt = Math.min(0.05, (now - prevTime) / 1000);
     prevTime = now;
 
     // The opaque title screen has its own backdrop. No 3D passes until play.
     if (!match.started) return;
+    if (!renderer.info.autoReset) {
+      // Report the complete previous frame, including mirrors and post-processing.
+      window.GraphicsUpgrades?.updatePerfHUD(now - frameStart);
+      renderer.info.reset();
+    }
 
     if(field.active && impala.travelling && !match.ended){
       // Driving bypasses the on-foot light update. Keep the player's switch for exit.
       if(playerSpotLight)playerSpotLight.intensity=0;
       if(playerSpillLight)playerSpillLight.intensity=0;
+      if (window.GraphicsUpgrades) window.GraphicsUpgrades.tick(dt, now);
       if(impala.driveFrame(dt,keys,joyVec))ultraPipeline.render(dt,now,camera);
       return;
     }
@@ -14697,7 +15456,7 @@
     } else {
       moveX = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0) + joyVec.x;
       moveZ = (keys['KeyS'] ? 1 : 0) - (keys['KeyW'] ? 1 : 0) + joyVec.y;
-      if(impala.seated||field.viewing||haunt.locked())moveX=moveZ=0;
+      if(impala.seated||field.viewing||haunt.locked()||(worldState._scaryPortrait&&worldState._scaryPortrait.active))moveX=moveZ=0;
       len = Math.hypot(moveX, moveZ);
       if (len > 1) { moveX /= len; moveZ /= len; }
 
@@ -14741,11 +15500,13 @@
     const shX = shakeAmt > 0.0005 ? (Math.random() - 0.5) * shakeAmt : 0;
     const shY = shakeAmt > 0.0005 ? (Math.random() - 0.5) * shakeAmt : 0;
     const shZ = shakeAmt > 0.0005 ? (Math.random() - 0.5) * shakeAmt * 1.45 : 0;
-    camera.position.set(local.x, local.y + bobY, local.z);
-    camera.rotation.order = 'YXZ';
-    camera.rotation.y = local.yaw + shY;
-    camera.rotation.x = local.pitch + shX;
-    camera.rotation.z = shZ + (local.camRoll || 0)*(field.active?Number($('scare-motion').value):1);
+    if (!assets2212.lockingCamera && !(worldState._scaryPortrait && worldState._scaryPortrait.active)) {
+      camera.position.set(local.x, local.y + bobY, local.z);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = local.yaw + shY;
+      camera.rotation.x = local.pitch + shX;
+      camera.rotation.z = shZ + (local.camRoll || 0)*(field.active?Number($('scare-motion').value):1);
+    }
     if(!impala.seated)haunt.lean(dt,keys);
     const targetFov = 72 + local.fovKick*(field.active?Number($('scare-motion').value):1);
     if (Math.abs(camera.fov - targetFov) > 0.05) {
@@ -14845,6 +15606,168 @@
     updateLocalSensorsAndEffects(dt, now);
     animateWorldObjects(dt, now);
     field.tick(dt);haunt.tick(dt,now,len);if(field.active){kit.tick(dt);expedition.tick(dt);}
+    assets2212.tick(dt,now);
+    // Reactive nursery soldier & horror patchwork bear swap (driven by music box, hunt, ghost, look-away head snap & proximity!)
+    const musicBoxOn = (typeof assets2212 !== 'undefined' && assets2212.isAnyMusicBoxPlaying && assets2212.isAnyMusicBoxPlaying());
+    const nurseryHorror = !!(musicBoxOn || match.huntActive || match.ghostVisible || window.__NURSERY_PUPPET);
+    const camFwdX = -Math.sin(local.yaw), camFwdZ = -Math.cos(local.yaw);
+    if (worldState._nurserySoldiers) {
+      const ns = worldState._nurserySoldiers;
+      if (nurseryHorror !== ns.horror) {
+        ns.horror = nurseryHorror;
+        if (ns.calm) ns.calm.visible = !nurseryHorror;
+        if (ns.scary) ns.scary.visible = nurseryHorror;
+        ns.twitchLeft = 0.72; ns.twitchCd = 2.0;
+        if (audio && audio.playSample) audio.playSample('doorCreak', { vol: 0.28, pitch: nurseryHorror ? 0.58 : 1.15 });
+      }
+      const dx = camera.position.x - ns.anchor.position.x;
+      const dz = camera.position.z - ns.anchor.position.z;
+      const dist = Math.hypot(dx, camera.position.y - (ns.anchor.position.y + 0.35), dz);
+      const horiz = Math.max(0.01, Math.hypot(dx, dz));
+      const inView = ((-dx / horiz) * camFwdX + (-dz / horiz) * camFwdZ) > 0.38;
+      if (dist < 7.0 && inView && !ns.wasInView) {
+        const rel = Math.atan2(dx, dz) - ns.anchor.rotation.y;
+        const normRel = Math.atan2(Math.sin(rel), Math.cos(rel));
+        ns.headYaw = Math.max(-1.05, Math.min(1.05, normRel));
+        if (dist < 4.8 && audio && audio.playSample) audio.playSample('doorKnob', { vol: 0.22, pitch: 0.72 });
+      }
+      ns.wasInView = inView;
+      if (ns.twitchCd > 0) ns.twitchCd -= dt;
+      if (dist < 2.65 && Math.abs(camera.position.y - (ns.anchor.position.y + 1.2)) < 2.2 && ns.twitchCd <= 0) {
+        ns.twitchLeft = 0.85;
+        ns.twitchCd = 7.5;
+        local.camShake = Math.max(local.camShake || 0, ns.horror ? 0.24 : 0.12);
+        if (audio && audio.playSample) audio.playSample('doorCreak', { vol: 0.32, pitch: ns.horror ? 1.35 : 0.92 });
+        const act = ns.horror ? ns.scaryWalk : ns.calmTwitch;
+        if (act) act.reset().play();
+      }
+      if (ns.twitchLeft > 0) {
+        ns.twitchLeft -= dt;
+        const mx = ns.horror ? ns.scaryMix : ns.calmMix;
+        if (mx) mx.update(dt * (ns.horror ? 1.45 : 1.25));
+      } else {
+        const hd = ns.horror ? ns.scaryHead : ns.calmHead;
+        const rq = ns.horror ? ns.scaryRestQ : ns.calmRestQ;
+        if (hd && rq) {
+          const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ns.headYaw);
+          hd.quaternion.copy(rq).multiply(qYaw);
+        }
+      }
+    }
+    if (worldState._nurseryBear) {
+      const nb = worldState._nurseryBear;
+      if (nurseryHorror !== nb.isHorror) {
+        nb.isHorror = nurseryHorror;
+        if (nb.calm) nb.calm.visible = !nurseryHorror;
+        if (nb.horror) nb.horror.visible = nurseryHorror;
+        nb.twitchLeft = 0.65;
+      }
+      if (nb.isHorror) {
+        const dx = camera.position.x - nb.anchor.position.x;
+        const dz = camera.position.z - nb.anchor.position.z;
+        const dist = Math.hypot(dx, camera.position.y - (nb.anchor.position.y + 0.22), dz);
+        const horiz = Math.max(0.01, Math.hypot(dx, dz));
+        const inView = ((-dx / horiz) * camFwdX + (-dz / horiz) * camFwdZ) > 0.36;
+        if (dist < 6.5 && inView && !nb.wasInView) {
+          const rel = Math.atan2(dx, dz) - nb.anchor.rotation.y;
+          nb.headYaw = Math.max(-0.95, Math.min(0.95, Math.atan2(Math.sin(rel), Math.cos(rel))));
+        }
+        nb.wasInView = inView;
+        if (nb.twitchCd > 0) nb.twitchCd -= dt;
+        if (dist < 2.4 && nb.twitchCd <= 0) {
+          nb.twitchLeft = 0.72; nb.twitchCd = 8.5;
+          if (nb.twitch) nb.twitch.reset().play();
+        }
+        if (nb.twitchLeft > 0) {
+          nb.twitchLeft -= dt;
+          if (nb.mix) nb.mix.update(dt * 1.3);
+        } else if (nb.head && nb.restQ) {
+          const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), nb.headYaw);
+          nb.head.quaternion.copy(nb.restQ).multiply(qYaw);
+        }
+      }
+    }
+    // Interactive portrait inspection -> ghost bursts straight out of the frame!
+    if (worldState._scaryPortrait && worldState._scaryPortrait.active) {
+      const sp = worldState._scaryPortrait;
+      sp.timer -= dt;
+      if (sp.phase === 'inspect') {
+        const tgt = new THREE.Vector3(2.42, 1.58, -1.02);
+        const dx = tgt.x - camera.position.x, dy = tgt.y - camera.position.y, dz = tgt.z - camera.position.z;
+        const hLen = Math.max(0.05, Math.hypot(dx, dz));
+        const goalYaw = Math.atan2(-dx, -dz);
+        const goalPitch = Math.atan2(dy, hLen);
+        camera.rotation.order = 'YXZ';
+        camera.rotation.y += (goalYaw - camera.rotation.y) * Math.min(1, dt * 6.0);
+        camera.rotation.x += (goalPitch - camera.rotation.x) * Math.min(1, dt * 6.0);
+        camera.fov += (52 - camera.fov) * Math.min(1, dt * 3.5);
+        camera.updateProjectionMatrix();
+        if (sp.timer <= 0) {
+          sp.phase = 'scare'; sp.timer = 0.88;
+          sp.ghostGrp.visible = true;
+          sp.ghostGrp.position.set(0, -0.58, 0.08);
+          local.camShake = Math.max(local.camShake || 0, 0.82);
+          local.sanity = Math.max(0, (local.sanity || 100) - 12);
+          if (audio && audio.playSample) audio.playSample('scareHit', { sliceDur: 1.45, vol: 0.92, pitch: 0.96 });
+          showToast('Из портрета вырвался призрак!', true);
+        }
+      } else if (sp.phase === 'scare') {
+        const u = Math.min(1, (0.88 - sp.timer) / 0.34);
+        sp.ghostGrp.position.z = 0.08 + u * 1.42;
+        if (sp.ghostMix) sp.ghostMix.update(dt * 1.6);
+        if (sp.timer <= 0) {
+          sp.ghostGrp.visible = false;
+          sp.phase = 'idle'; sp.cooldown = performance.now() + 10000;
+          camera.fov = sp.savedFov; camera.updateProjectionMatrix();
+          local.yaw = sp.savedYaw; local.pitch = sp.savedPitch;
+        }
+      }
+    }
+    // Openable steamer trunk hinge & creepy porcelain doll spring-lunge jumpscare on open!
+    if (worldState._horrorTrunk) {
+      const ht = worldState._horrorTrunk;
+      if (ht.lid) {
+        ht.lidAngle += (ht.targetAngle - ht.lidAngle) * Math.min(1, dt * 8.0);
+        ht.lid.rotation.x = ht.lidAngle;
+      }
+      if (ht.doll) {
+        if (ht.open) {
+          let goalY = 0.24, goalZ = 0.06, goalRX = -0.35;
+          if (ht.scareLeft > 0) {
+            ht.scareLeft -= dt;
+            const el = ht.lungeTime - ht.scareLeft;
+            const pop = el < 0.22 ? (el / 0.22) : Math.max(0, 1 - (el - 0.22) / 0.90);
+            goalY = 0.24 + pop * 0.42;
+            goalZ = 0.06 + pop * 0.44;
+            goalRX = -0.35 + pop * 0.30;
+            if (ht.dollMix && ht.dollWalk) { ht.dollWalk.play(); ht.dollMix.update(dt * 2.2); }
+          }
+          ht.doll.position.y += (goalY - ht.doll.position.y) * Math.min(1, dt * 16.0);
+          ht.doll.position.z += (goalZ - ht.doll.position.z) * Math.min(1, dt * 16.0);
+          ht.doll.rotation.x += (goalRX - ht.doll.rotation.x) * Math.min(1, dt * 14.0);
+          if (ht.scareLeft <= 0 && ht.dollHead && ht.dollRestQ) {
+            const dWp = new THREE.Vector3(); ht.doll.getWorldPosition(dWp);
+            const yawToCam = Math.atan2(camera.position.x - dWp.x, camera.position.z - dWp.z) - ht.grp.rotation.y;
+            const cl = Math.max(-0.95, Math.min(0.95, Math.atan2(Math.sin(yawToCam), Math.cos(yawToCam))));
+            ht.dollHead.quaternion.copy(ht.dollRestQ).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), cl));
+          }
+        } else {
+          ht.doll.position.y += (0.08 - ht.doll.position.y) * Math.min(1, dt * 10.0);
+          ht.doll.position.z += (0.03 - ht.doll.position.z) * Math.min(1, dt * 10.0);
+          ht.doll.rotation.x += (-1.12 - ht.doll.rotation.x) * Math.min(1, dt * 10.0);
+        }
+      }
+    }
+    // Porch hanging lanterns first-approach eerie flicker
+    if (window.__PORCH_LANTERNS) {
+      window.__PORCH_LANTERNS.update(dt, now, local.x, local.z);
+    }
+    if (worldState._scarecrowSignPivot) {
+      const t = now * 0.001;
+      worldState._scarecrowSignPivot.rotation.z = Math.sin(t * 1.45) * 0.075 + Math.sin(t * 3.1) * 0.018;
+      worldState._scarecrowSignPivot.rotation.x = Math.sin(t * 0.95) * 0.035;
+    }
+    if (window.GraphicsUpgrades) window.GraphicsUpgrades.tick(dt, now);
 
     if (local.cctvOpen && worldState.placedCameras.length && worldState.cctvCam) {
       const c = worldState.placedCameras[clamp(local.activeCctvIdx, 0, worldState.placedCameras.length - 1)];
@@ -14906,7 +15829,7 @@
         finally{viewmodelPivot.visible=shown;}
       }else{
         MansionMirrors.render(now);
-        ultraPipeline.render(dt, now, camera);
+        MansionSightlines.render(ultraPipeline,dt,now,camera);
       }
       field.afterRender();
     }
@@ -15147,7 +16070,7 @@
     };
     $('btn-ritual-exorcism').onclick = () => attemptTrueNameExorcism();
 
-    const gfxLabels = { ultra: 'Ультра', high: 'Высокая', fast: 'Быстрая' };
+    const gfxLabels = { ultra: 'Ультра', high: 'Высокое', medium: 'Среднее', fast: 'Лёгкое' };
     const syncGfxUI = q => {
       ultraPipeline.setQuality(q);
       $('graphics-select').value = q;
@@ -15303,8 +16226,8 @@
             { label: 'Thumb2', min: -1.1, max: 0.25, step: 0.02, get: () => cs.t2,   set: v => { cs.t2 = v; } },
             { label: 'Index',  min: -1.1, max: 0.25, step: 0.02, get: () => cs.f[0], set: v => { cs.f[0] = v; } },
             { label: 'Middle', min: -1.1, max: 0.25, step: 0.02, get: () => cs.f[1], set: v => { cs.f[1] = v; } },
-            { label: 'Ring',   min: -1.1, max: 0.25, step: 0.02, get: () => cs.f[2], set: v => { cs.f[2] = v; } },
-            { label: 'Pinky',  min: -1.1, max: 0.25, step: 0.02, get: () => cs.f[3], set: v => { cs.f[3] = v; } }
+            { label: 'Ring',   min: cs.anatomical ? -1.7 : -1.1, max: 0.25, step: 0.02, get: () => cs.f[2], set: v => { cs.f[2] = v; } },
+            { label: 'Pinky',  min: cs.anatomical ? -2.9 : -1.1, max: 0.25, step: 0.02, get: () => cs.f[3], set: v => { cs.f[3] = v; } }
           ];
         }
 
@@ -15621,12 +16544,26 @@
   const impala=services.impala=createImpala(services);
   const expedition=services.expedition=createExpedition(services);
   const kit=services.kit=createMansionDetails(services);
+  const assets2212=services.assets2212=createAssets2212({THREE,scene,camera,local,match,worldState,audio,showToast,ModularArchLoader,isSegmentBlocked,getRoomAt,makeCanvasTex,triggerScreamerImpact});
   if(['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&new URLSearchParams(location.search).get('rehearsal')==='1'){
     services.rehearsal=createRehearsal(services);
   }
   const hud=installMansionHUD(services);
   const field=services.field=createFieldOffice(services);
   const haunt=services.haunt=createHaunting(services);
+  if(services.rehearsal){
+    window.__SHOT_API={scene,camera,renderer,local,match,worldState,impala,expedition,field,ultraPipeline,hostStartMatch,rebuildMapWorld,
+      setShot(x,y,z,yaw,pitch,flashOn=true){
+        local.x=x;local.y=y;local.z=z;local.floorY=y>2.6?3.25:0;local.yaw=yaw;local.pitch=pitch;local.flashOn=flashOn;local.crouch=false;
+        camera.position.set(x,y,z);camera.rotation.order='YXZ';camera.rotation.set(pitch,yaw,0,'YXZ');
+      },
+      lightRoom(roomId,on=true){const rl=worldState.roomLights.get(roomId);if(rl){rl.on=on;}},
+      setBreaker(on=true){worldState.breaker.on=on;}
+    };
+  }
+  if (window.GraphicsUpgrades) {
+    window.GraphicsUpgrades.init({ THREE, scene, renderer, camera, ultraPipeline, local, worldState, getRoomAt });
+  }
   setupPlayerLightsAndHands();
   rebuildMapWorld(currentMapId);
   bindInputs();

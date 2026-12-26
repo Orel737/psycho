@@ -30,7 +30,8 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
     'Interior | opal dome':['Courtesy',1,.57,.25,2.65],
     'Lens':['Headlights',1,.71,.415,1.85],
     'Amber':['Headlights',1,.212,.027,.87],
-    'Tail | striated ruby lens':['StopLamp',1,.015,.001,1.25],
+    'Tail | striated ruby lens':['StopLamp',1,.024,.004,6.6],
+    'Tail | moulded prism':['StopLamp',1,.087,.013,12.3],
     'Tail | reversing light':['Reverse',1,.81,.55,1.37],
   };
   root.traverse(o => {
@@ -65,6 +66,7 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
   };
   const ease = t => t*t*(3-2*t);
   let charm=0,velocity=0,phase=0,rev=0,impulse=0,previousPitch=0;
+  let fore=0,foreRate=0,forwardForce=0,sideForce=0,previousSpeed=0;
   let crank = 0, rebound = 0, pulse = 0, running = false, disposed = false;
   const clamp = (x,lo=0,hi=1) => Math.max(lo,Math.min(hi,x));
   const move = (name,value,seconds) => {
@@ -86,6 +88,7 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
       move(name,value,on ? .78 : .395);
     } else if (name.startsWith('Glass_')) move(name,value,1.13);
     else if (name==='Engine') {
+      if(!on)previousSpeed=forwardForce=sideForce=0;
       velocity+=on?.29:-.57;
       running=on;crank=on?1.414:0;rebound=on?0:1.16;
       audio?.setEngine(on); move('Key',on?1:0,.158);
@@ -237,10 +240,17 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
     // Solve a damped pendulum in short steps even after the tab was hidden.
     for(let t=seconds;t>1e-6;t-=.012){
       const h=Math.min(t,.012);
-      velocity+=(force-53*charm-2.45*velocity)*h;
+      velocity+=(force+sideForce-53*charm-3.4*velocity)*h;
       charm+=velocity*h;
+      foreRate+=(forwardForce-53*fore-4.6*foreRate)*h;
+      fore+=foreRate*h;
     }
-    direct('Pendant',clamp(charm/.157,-1,1));
+    const pendant=controls.get('Pendant');
+    if(pendant){
+      pendant.value=pendant.to=clamp(charm/.157,-1,1);
+      pose(pendant);
+      pendant.node.rotateX(clamp(fore,-.24,.24));
+    }
     pose(suspension);
     suspension.node.position.y+=force*.0017;
     suspension.node.rotateX(.0033*impulse*Math.sin(impulse*14)+.002*rev);
@@ -275,9 +285,14 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
   parts.Cassette.visible=false;
   dials(.65,100.7);
   update(0);
-  function roadFeedback(roll,pitch,speed,shock){
-    velocity+=clamp((pitch-previousPitch)*.8+roll*.075,-.04,.04);
-    previousPitch=pitch;
+  function roadFeedback(roll,pitch,speed,shock,dt=1/60,steer=get('Steering')){
+    // Local +Z points forward. The pendant trails acceleration, swings out
+    // of bends and responds to a pitch change once, independent of frame rate.
+    const accel=dt>0?(speed-previousSpeed)/dt:0;
+    forwardForce=clamp(accel*1.58,-9,8);
+    sideForce=clamp(-speed*speed*Math.tan(.282*steer)*.42+roll*17,-6,6);
+    foreRate+=clamp((pitch-previousPitch)*2.7,-.12,.12);
+    previousPitch=pitch;previousSpeed=speed;
     if(running&&crank<=0){
       const v=Math.abs(speed);
       const rpm=v<9?v/11:v<17?.32+(v-9)/15:.38+(v-17)/24;

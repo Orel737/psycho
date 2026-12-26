@@ -176,8 +176,13 @@ function createHaunting(api){
     if(stage.cryNode){stage.cryNode.gain.value=0;stage.cryNode=null;}
   }
   function stop(){
+    if(event?.mode==='signal') blankSignal();
     if(event&&api.hands())api.hands().visible=!l.cctvOpen;
-    if(stage.backlight)stage.backlight.visible=false;
+    if(stage.backlight){
+      stage.backlight.visible=false;
+      stage.backlight.material.opacity=0;
+    }
+    stage.upperWindow=null;
     if((event?.mode==='closet'||event?.mode==='wardrobe')&&event.door)event.door.pivot.rotation.y=event.door.angle*event.door.swing;
     if(event?.mode==='sleep'){
       if(!event.awake)api.kit.cancelLine();
@@ -287,15 +292,20 @@ function createHaunting(api){
       e.strike=e.react+.83*e.travel;
       face(e,(elapsed-.83*e.travel)/.185,'face');return;
     }
-    if(mode==='window'){
-      stage.backlight.visible=true;stage.backlight.material.opacity=.85*unit(t*3)*unit((e.duration-t)*5);
-    }
     const q=p.clone();
-    if(mode==='peek')q.lerp(e.goal,ease(t/1.2));
+    if(mode==='peek'){
+      // Move out from the jamb. A watcher caught in the beam can pull back.
+      const retreat=e.react==null?0:ease((t-e.react)/.36);
+      q.lerp(e.goal,ease(t/1.2)*(1-retreat));
+    }
     if(e.stepTo)q.lerp(e.stepTo,ease((t-e.react)/.47));
     if(mode==='ceiling'&&e.react!=null)q.addScaledVector(e.escape,ease((t-e.react)/.72)*.77);
     const alpha=unit(t*4)*unit((e.duration-t)/(e.fade||.21));
     place(q,e.yaw,mode,alpha,e);
+    if(mode==='window'){
+      stage.backlight.visible=actor.root.visible && alpha>0;
+      stage.backlight.material.opacity=.85*alpha;
+    }
     if(e.fade&&!e.traces&&t>e.duration-e.fade&&mode!=='window'){
       e.traces=true;
       const center=actor.bones.Spine2.getWorldPosition(vec());
@@ -323,7 +333,7 @@ function createHaunting(api){
       e.run=actor.pose.rush?.(Math.max(.48,dist(p)-.78));
       api.kit.duck(.15);return;
     }
-    let hold=mode==='seated'?1.64:mode==='ceiling'?.68:mode==='window'?.37:roll<.45&&roll>=.15?.63:0;
+    let hold=mode==='seated'?1.64:mode==='ceiling'?.68:mode==='window'?.37:mode==='peek'?.32:roll<.45&&roll>=.15?.63:0;
     if(mode==='stand'&&hold&&l.flashOn&&dist(p)>2.35){
       const goal=p.clone().lerp(toward(0),.42/dist(p));
       if(clear(goal)&&pathClear(goal)){e.stepTo=goal;hold=.96;}
@@ -381,6 +391,16 @@ function createHaunting(api){
     const e=event;if(!e)return;
     const t=e.t+=dt,p=e.p;
     if(t>e.duration||l.cctvOpen||!l.alive||m.banished||m.ended||e.mode!=='window'&&!getRoomAt(l.x,l.z).inside||Math.abs(l.floorY-p.y)>1.52&&e.mode!=='window'||(m.huntActive&&e.mode!=='closet')){stop();return;}
+    if(e.mode==='signal'){playSignal(e);return;}
+    if(e.mode==='cross'){
+      const q=p.clone().lerp(e.goal,unit((t-.18)/.61));
+      if(!actor || !clear(q) || dist(q)<.88){stop();return;}
+      if(t<.18)return;
+      if(!e.phase){step(q,1);e.phase=1;}
+      place(q,e.yaw,'rush',unit((t-.18)*12)*unit((.81-t)*10),e);
+      if(t>.66&&e.phase===1){step(q,0);e.phase++;}
+      return;
+    }
     let fade=unit(t*3)*unit((e.duration-t)*3);
     if(e.mode==='wardrobe'){
       const d=e.door;
@@ -437,6 +457,70 @@ function createHaunting(api){
     }
     return false;
   }
+  // A silhouette crosses an open stretch, never a solid wall or a stairwell.
+  function crossing(){
+    const sign=Math.random()<.5?1:-1;
+    for(const d of [2.9,2.1,3.7]){
+      const start=toward(d,-1.46*sign),goal=toward(d,1.46*sign);
+      if(!clear(start)||!clear(goal))continue;
+      let ok=true;
+      for(let i=1;i<16;i++)if(!clear(start.clone().lerp(goal,i/16))){ok=false;break;}
+      if(!ok)continue;
+      if(spawn('cross',start,.83,{goal,react:.18,yaw:Math.atan2(goal.x-start.x,goal.z-start.z)})){
+        noise('doorKnob',start,.20,.79,.18);
+        stage.lastPeak='cross';rest();return true;
+      }
+    }
+    return false;
+  }
+
+  function blankSignal(){
+    stage.signal=0;stage.screenFigure.value=0;
+    stage.tv.visible=false;stage.glow.intensity=0;
+  }
+  function watchingSet(){
+    const v=stage.tv.position;
+    return dist(v)<3.1 && dist(v)>.6 && sight(v,0)>.974 && exposed(v) &&
+      (l.z-v.z)*.96-(l.x-v.x)*.28>.48;
+  }
+  function signalCue(dt){
+    const kind=m.ghostType.id;
+    if(!GhostAttention.noticeTV(stage,dt,watchingSet(),kind))return false;
+    const sign=Math.random()<.5?1:-1;
+    // Anchor the sound and figure once. Turning away never moves them with the player.
+    const p=[sign,-sign].map(k=>toward(.38,k*1.55)).find(p=>clear(p)&&pathClear(p));
+    const close=major() && kind!=='shade' && stage.lastPeak!=='signal' &&
+      intensity()>.5 && Math.random()<(kind==='phantom'?.70:.35);
+    return spawn('signal',p||toward(0),3.2,{side:!!p,close});
+  }
+  function playSignal(e){
+    const {t,p}=e;
+    if(!actor || getRoomAt(l.x,l.z,l.floorY).id!=='living'){stop();return;}
+    if(t<1.05){
+      if(!watchingSet()){stop();return;}
+      stage.screenFigure.value=unit(t/.96);
+      return;
+    }
+    if(e.phase===0){
+      blankSignal();e.phase=1;
+      noise('doorKnob',stage.tv.position,.27,.66,.2);
+    }
+    if(t<1.29)return;
+    if(e.phase===1){
+      e.phase=2;
+      if(e.close && watchingSet() && pathClear(toward(.86))){
+        e.mode='face';e.strike=t;e.duration=t+.69;
+        stage.lastPeak='signal';api.kit.duck(.16);return;
+      }
+      if(!e.side || !clear(p)){stop();return;}
+      step(p,1);
+    }
+    if(!clear(p)||dist(p)<.87){stop();return;}
+    if(sight(p)>.88 && !e.noticed){
+      stage.encounter=true;e.noticed=true;e.duration=Math.min(e.duration,t+.31);
+    }
+    place(p,e.yaw,'stand',unit((t-1.29)*7)*unit((e.duration-t)*5),e);
+  }
   const intensity=()=>Number($('scare-motion')?.value||1);
   function observers(){return stage.inside>=60&&stage.rooms.size>=2&&stage.oddity;}
   function major(){return observers()&&stage.inside>=stage.peakAt&&stage.encounter&&time>=quietEnd&&!m.huntActive&&!m.banished;}
@@ -457,6 +541,8 @@ function createHaunting(api){
     }
     if(prior!=='peek'&&Math.random()<(id==='shade'?.82:.47)&&doorPeek())return;
     if(!stage.encounter&&p){spawn('stand',p,6.8);return;}
+    if(major() && stage.lastPeak!=='cross' && prior!=='cross' &&
+       Math.random()<(id==='shade'?.54:.24) && crossing())return;
     if(major()&&['hall','upper_hall','foyer','passage'].includes(room.id)&&p&&dist(p)>3.4&&prior!=='corridor'&&stage.lastPeak!=='corridor'&&Math.random()<.35){
       const goal=p.clone().lerp(toward(0),.5);
       if(clear(goal)){stage.lastPeak='corridor';spawn('corridor',p,5.3,{goal});return;}
@@ -537,6 +623,8 @@ function createHaunting(api){
     dark=!w.roomLights.get(room.id)?.on&&!l.flashOn?dark+dt:0;
     turns=Math.max(0,turns-dt*.66)+Math.abs(Math.atan2(Math.sin(l.yaw-lastYaw),Math.cos(l.yaw-lastYaw)));lastYaw=l.yaw;
     if(event){play(dt,moving);return;}
+    if(room.id!=='living'||stage.signal<=1.2||!l.alive||l.cctvOpen||m.huntActive||
+       m.ghostVisible||glass||scares.active||!actor||time<quietEnd)stage.tvFocus=0;
     if(!l.alive||l.cctvOpen||m.banished||m.ended||scares.active||document.hidden)return;
     if(m.huntActive){
       hidden=isPlayerHidden()?hidden+dt:0;
@@ -559,6 +647,9 @@ function createHaunting(api){
     // require a random earlier sighting or a specific ghost type to unlock it.
     if(stage.inside>=35&&stage.story==='bed'&&bedroom(room))return;
     if(!observers())return;
+    if(room.id==='living' && stage.signal>1.2 && !stage.tvUsed){
+      if(signalCue(dt)||stage.tvFocus>0)return;
+    }
     // A torch lights the foreground, but does not make dark rooms safe.
     if(stage.startle&&time-arrival>.34){
       stage.startle=false;
@@ -673,7 +764,7 @@ function createHaunting(api){
       c.fillStyle='#f4f9ff';c.beginPath();c.ellipse(139,126,5,3,.3,0,Math.PI*2);c.fill();
     });
     plane(.116,.116,new THREE.MeshBasicMaterial({map:lids,transparent:true,depthWrite:false}),eye);
-    stage.doll=new THREE.Group();scene.add(stage.doll);stage.doll.position.set(4.2,3.77,-1.85);
+    stage.doll=new THREE.Group();stage.doll.visible=false;scene.add(stage.doll);stage.doll.position.set(4.2,3.77,-1.85);
     const dress=new THREE.MeshStandardMaterial({color:0x423538}),porcelain=new THREE.MeshStandardMaterial({color:0xb1967a,roughness:.38});
     mesh(new THREE.CylinderGeometry(.034,.077,.154,16),dress,stage.doll).position.y=.091;
     const dollHead=mesh(new THREE.SphereGeometry(.059,20,12),porcelain,stage.doll);dollHead.position.y=.21;
@@ -688,7 +779,29 @@ function createHaunting(api){
       for(let j=0;j<96;j++)for(let i=0;i<128;i++){const n=Math.floor(180*Math.random());c.fillStyle='rgb('+n+','+n+','+n+')';c.fillRect(i,j,1,1);}
     });
     screen.wrapT=THREE.RepeatWrapping;
-    stage.tv=plane(.404,.297,new THREE.MeshBasicMaterial({map:screen,color:0xadc6d6}));
+    stage.tvFocus=0;stage.tvUsed=false;stage.screenFigure={value:0};
+    const television=new THREE.MeshBasicMaterial({map:screen,color:0xadc6d6});
+    const figure=stage.screenFigure;
+    television.onBeforeCompile=s=>{
+      s.uniforms.signalShape=figure;
+      // Use the fixed glass UVs. Only the underlying noise texture should scroll.
+      s.vertexShader='varying vec2 screenPoint;\n'+s.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n screenPoint=uv;');
+      s.fragmentShader='uniform float signalShape; varying vec2 screenPoint;\n'+s.fragmentShader.replace(
+        '#include <output_fragment>',`
+          if(signalShape>0.){
+            vec2 p=(screenPoint-.5)*vec2(1.36,1.);
+            p.x+=.034*sin(p.y*78.+signalShape*11.)*signalShape;
+            p/=mix(.48,1.55,signalShape*signalShape);
+            float head=length((p-vec2(.03,.13))*vec2(1.38,1.))-.165;
+            float shoulders=length((p+vec2(.0,.44))*vec2(1.58,.88))-.406;
+            float shade=1.-smoothstep(-.009,.019,min(head,shoulders));
+            outgoingLight*=1.-.93*shade*smoothstep(.0,.3,signalShape);
+          }
+          #include <output_fragment>
+        `);
+    };
+    stage.tv=plane(.404,.297,television);
     stage.tv.position.set(-3.89,.855,-4.352);stage.tv.rotation.y=-.28;stage.tv.visible=false;
     stage.glow=new THREE.PointLight(0xadccff,0,3.3,1.5);stage.glow.position.set(-3.91,.88,-4.16);scene.add(stage.glow);
     stage.taps={
@@ -1010,6 +1123,7 @@ function createHaunting(api){
     for(const tap of Object.values(stage.taps))runTap(tap,dt);
     if(stage.swing)for(const c of w.chandeliers)c.group.rotation.z+=.19*Math.sin(time*3.2)*unit(stage.swing*.37);
     if(stage.puppet)stage.dollHead.rotation.y=Math.sin(time*1.5)*1.3;
+    window.__NURSERY_PUPPET = stage.puppet > 0;
   }
   // The demon spreads from its own room to the nearest unclaimed part of the house.
   const claimed=rid=>active&&m.ghostType?.id==='demon'&&(rid===m.ghostRoom.id||!!house['claim:'+rid]);
@@ -1138,7 +1252,7 @@ function createHaunting(api){
       }
       if(!m.banished&&l.alive&&room.id==='living'&&net.isHost&&stage.teamTime>60&&!stage.visits.has('tv')){stage.visits.add('tv');broadcast({t:'houseChange',kind:'tv'});}
       roomId=room.id;arrival=time;
-      stage.startle=room.inside&&observers()&&stage.encounter&&stage.inside>=85&&time>=quietEnd&&
+      stage.startle=room.inside&&major()&&room.id!=='living'&&
         !event&&!glass&&!m.huntActive&&!m.ghostVisible&&!bedspots.some(b=>b.room===room.id)&&
         Math.random()<(l.sanity<50?.32:.22);
       if(bed&&room.id===bed.room)cancelCry();

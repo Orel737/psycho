@@ -1,4 +1,4 @@
-import {forest} from './grove.js?v=grove1';
+import {forest} from './grove.js?v=cottage1';
 import {route,highway,blend} from './handling.js?v=grove1';
 
 // A periodic cloud field. Build the octaves once, then drift two layers of
@@ -40,13 +40,13 @@ function night(T,group,rnd){
       void main(){
         vec3 dir=normalize(sky);
         float h=max(0.,dir.y);
-        vec3 axis=normalize(vec3(.007,.165,-1.));
-        vec2 moon=vec2(dir.x-axis.x,dir.y-axis.y)/.034;
-        float r=length(dir-axis)/.034;
+        vec3 axis=normalize(vec3(.018,.077,-1.));
+        vec2 moon=vec2(dir.x-axis.x,dir.y-axis.y)/.029;
+        float r=length(dir-axis)/.029;
         float glow=1./(1.+.19*r*r);
         vec3 light=vec3(.60,.78,1.);
         vec3 col=mix(vec3(.060,.122,.215),vec3(.007,.016,.049),smoothstep(.04,.75,h));
-        col+=light*(.31*glow+.098/(1.+.011*r*r));
+        col+=light*(.29*glow+.088/(1.+.011*r*r));
 
         vec2 p=dir.xz/(.24+h);
         vec2 a=p*.35+vec2(time*.0023,.62);
@@ -62,12 +62,12 @@ function night(T,group,rnd){
           float sea=texture2D(noiseMap,.089*moon+vec2(.18,.37)).r;
           float rock=texture2D(noiseMap,.4*moon).r;
           float lit=.81+.18*sqrt(max(0.,1.-r*r))+.24*(rock-.5)-.24*smoothstep(.47,.76,sea);
-          col=mix(col,vec3(.96,1.,1.04)*lit,1.-smoothstep(.94,1.03,r));
+          col=mix(col,vec3(1.40,1.34,1.25)*lit,1.-smoothstep(.94,1.03,r));
         }
         float edge=max(.0,veil-texture2D(noiseMap,a+vec2(.009,.005)).r);
         vec3 cloud=vec3(.022,.046,.080)+light*(edge*.91+.085*wisp+glow*.46);
-        col=mix(col,cloud,cover*.86);
-        gl_FragColor=vec4(mix(haze,col,smoothstep(.003,.115,h)),1.);
+        col=mix(col,cloud,cover*(.86-.58*glow));
+        gl_FragColor=vec4(mix(haze,col,smoothstep(.002,.091,h)),1.);
       }`
   });
   mat.addEventListener('dispose',()=>noise.dispose());
@@ -99,6 +99,30 @@ function atlas(T,rnd){
     if(i%9===0)line(c,tip,Y,tip-lean*.06,Y+18,3,'#ba985d');
   }
   c.fillStyle='#fff';c.fillRect(600,830,340,120);
+  // Small hazel sprays share the unused half of the grass atlas. Use a
+  // separate sequence so changes here never re-seed the roadside trees.
+  let seed=4312;
+  const r=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
+  c.save();c.beginPath();c.rect(4,8,500,744);c.clip();
+  for(let j=0;j<36;j++){
+    const lean=(r()-.5)*405,h=(360+290*r())*(1-Math.abs(lean)/460);
+    const x=253+69*(r()-.5),y=750,shade=.54+r()*.42;
+    c.strokeStyle='#574535';c.lineWidth=2+r()*3;
+    c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x+lean*.7,y-h*.52,x+lean,y-h);c.stroke();
+    for(let i=0;i<13;i++){
+      const t=.24+.75*i/12;
+      const u=x+lean*t*(1.4-.4*t),v=y-h*t;
+      const a=(i%2?1:-1)*(.6+.8*r())+lean*.002;
+      const dx=(1-t*.65)*(43+r()*87)*Math.sin(a),dy=-Math.abs(dx)*(.3+.35*r());
+      line(c,u,v,u+dx,v+dy,1.7,'#554631');
+      for(let l=0;l<7;l++){
+        const f=(l+1)/7,lum=shade*(.43+.55*t)*(.72+.45*r());
+        c.fillStyle='rgb('+Math.round(111*lum)+','+Math.round(141*lum)+','+Math.round(68*lum)+')';
+        c.beginPath();c.ellipse(u+dx*f,v+dy*f+(l%2?7:-9),9+r()*8,4+r()*3,a+(l%2?.9:-.2),0,Math.PI*2);c.fill();
+      }
+    }
+  }
+  c.restore();
   return new T.CanvasTexture(canvas);
 }
 
@@ -128,6 +152,15 @@ function shapes(T,rnd){
     quad();
   }
   const tuft=finish();
+  for(let j=0;j<4;j++){
+    const a=j*PI/2;
+    for(const r of [0,1])for(const k of [-1,1]){
+      const spread=.32*r+.045;
+      point(k*.62*cos(a)+spread*sin(a),r,k*.62*sin(a)-spread*cos(a),254+k*251,756-r*750,r?1.22:.35);
+    }
+    quad();
+  }
+  const shrub=finish();
   // Projecting blades break up the profile when looking along a grass card.
   for(let j=0;j<23;j++){
     const a=rnd()*PI*2,r=rnd()*.29,w=.012+rnd()*.026;
@@ -139,7 +172,7 @@ function shapes(T,rnd){
     point(2.69*x,h,2.69*z,700,900,1);
     index.push(i,i+1,i+2,i+1,i+3,i+2,i+2,i+3,i+4);
   }
-  return {tuft,blades:finish()};
+  return {tuft,shrub,blades:finish()};
 }
 
 export function landscape(T,group){
@@ -148,17 +181,27 @@ export function landscape(T,group){
   const sky=night(T,group,rnd),map=atlas(T,rnd),geo=shapes(T,rnd);
   const common={map,vertexColors:true,side:T.DoubleSide,alphaTest:.34};
   const trees=[];
-  const grass=new T.MeshLambertMaterial({...common,color:0x3e493d,emissive:0x030604,alphaTest:.32});
-  const dummy=new T.Object3D(),plants={tuft:[],blades:[]};
+  const grass=new T.MeshLambertMaterial({...common,color:0x87906a,alphaTest:.32});
+  // Backlit leaves scatter part of the headlight beam through thin blades.
+  grass.onBeforeCompile=s=>{
+    s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>',`
+      #include <emissivemap_fragment>
+      totalEmissiveRadiance+=diffuseColor.rgb*(vec3(.13,.18,.22)+
+        .13*(gl_FrontFacing?vLightBack:vLightFront));`);
+  };
+  const dummy=new T.Object3D(),plants={tuft:[],blades:[],shrub:[]};
   const signs=[443,223,97];
   function plant(kind,x,d,w,h,tint){
-    const verge=kind==='tuft'||kind==='blades';
+    const verge=!!plants[kind];
     // Leave room for the whole sign and the sight line on its approach.
     if(!verge&&x>route(d))for(const sign of signs){
       if(d>sign-5&&d<sign+26)x=Math.max(x,route(d)+(sign===97?10.6:11.4)*(1-.64*blend(d,sign,sign+26)));
     }
     if(!verge)w*=kind==='far'?.79:.86;
-    dummy.position.set(x,verge?-.166:-.21,d+9.75);
+    // Keep the roots below the uneven grassy bank but let short blades
+    // emerge from the raised lip, instead of sinking into the verge.
+    const bank=Math.min(Math.abs(x-highway(d))-4.37,Math.abs(x-route(d))-2.76);
+    dummy.position.set(x,verge&&bank<2.65?-.07:verge?-.166:-.21,d+9.75);
     dummy.rotation.set(0,rnd()*Math.PI*2,(rnd()-.5)*.074,'YXZ');
     dummy.scale.set(w,h,w);dummy.updateMatrix();
     if(!verge){
@@ -215,10 +258,21 @@ export function landscape(T,group){
         new T.Color(0x719188).multiplyScalar(.67+.5*rnd()));
     }
   }
+  for(const paved of [true,false])for(const k of [-1,1]){
+    const axis=paved?highway:route;
+    for(let d=paved?110:20;d<(paved?525:202);d+=1.63+4.4*rnd()){
+      if(k>0&&signs.some(sign=>Math.abs(d-sign)<4.1))continue;
+      const edge=(paved?5.16:3.36)+2.7*rnd()**2;
+      const h=.64+.97*rnd(),x=axis(d)+k*edge;
+      if(!clear(d,x,.12))continue;
+      plant('shrub',x,d,h*(1+rnd()*.62),h,new T.Color(0xa4bfa2));
+      if(rnd()<.67)plant('shrub',x+k*.48,d+.82,h*.82,h*.65,new T.Color(0xc7c397));
+    }
+  }
   // Three r143 has no per-instance frustum culling. Refresh a compact
   // window every few metres, retaining the 58 m view in the mirrors.
   const grove=forest(T,group,trees);
-  const ranges={tuft:56,blades:28};
+  const ranges={tuft:56,blades:28,shrub:53};
   const batches=Object.entries(plants).map(([kind,items])=>{
     const mesh=new T.InstancedMesh(geo[kind],grass,items.length);
     mesh.name='Roadside '+kind;

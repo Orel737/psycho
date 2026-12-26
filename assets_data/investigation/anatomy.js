@@ -135,6 +135,7 @@ const FieldSkin=(()=>{
       maps.bootLeather={value:sample('black-leather',512)};
     }
     mat.defines={...mat.defines,['FIELD_'+part]:1};
+    if(part==='HAND' && original.userData.firstPerson)mat.defines.FIELD_HELD=1;
     mat.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,maps);
       shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',
@@ -148,6 +149,14 @@ const FieldSkin=(()=>{
         .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
           vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
           normal=normalize(normal-.78*(dFdx(relief)*normalize(dx)+dFdy(relief)*normalize(dy)));`);
+      if(part==='HAND' && mat.defines.FIELD_HELD)
+        shader.fragmentShader=shader.fragmentShader.replace('#include <output_fragment>',`
+          float coolKey=max(0.,dot(normal,vec3(-.58,.73,.36)));
+          float edge=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+          outgoingLight+=sqrt(max(diffuseColor.rgb,vec3(.001)))*
+            (vec3(.084,.091,.109)*(.31+.69*coolKey) + vec3(.086,.12,.16)*edge);
+          #include <output_fragment>
+        `);
       // The dashboard fill uses the hand's albedo as its emissive map.
       if(part==='HAND'&&mat.emissiveMap===mat.map&&mat.map)
         shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',

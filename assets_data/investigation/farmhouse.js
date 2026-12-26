@@ -4,7 +4,10 @@
 const Farmhouse=(()=>{
   'use strict';
   function exterior(shell,hasPower=()=>true){
-    const circuit={value:+hasPower()};
+    // The entry light has a dim pilot glow during an outage. Only local
+    // materials receive this spill, with no extra scene-wide point light.
+    const power=()=>hasPower()?1:.57;
+    const circuit={value:power()};
     const T=THREE;
     const rails=[],parts=[],batches=new Map(),tints=new Map();
     let seed=1876;
@@ -25,8 +28,8 @@ const Farmhouse=(()=>{
     const stone=byName('Porch_Step_0').material.map;
     // Cool reflected sky on exterior surfaces only. The room and flashlight
     // shaders remain untouched. Colors carry the occlusion under the eaves.
-    function batch(name,map,roughness=.86){
-      const mat=new T.MeshStandardMaterial({map,name,roughness,vertexColors:true});
+    function coat(mat,kind){
+      mat.customProgramCacheKey=()=> 'farmhouse-night-'+kind;
       mat.onBeforeCompile=s=>{
         s.uniforms.porchPower=circuit;
         s.vertexShader='varying vec3 vFacade;\n'+s.vertexShader.replace('#include <begin_vertex>',
@@ -36,20 +39,51 @@ const Farmhouse=(()=>{
           #include <emissivemap_fragment>
           // The surviving coach lantern casts an amber pool on the siding.
           // Keep its influence local, with no extra dynamic lights indoors.
-          vec3 delta=vFacade-vec3(-1.32,2.045,.389);
+          vec3 delta=vFacade-vec3(-1.32,2.006,.39);
           float d2=dot(delta,delta);
-          float pool=.97*porchPower*(1.-smoothstep(.0,3.24,d2))/(1.+d2*6.8);
-          totalEmissiveRadiance+=diffuseColor.rgb*(vec3(.164,.201,.257)+pool*vec3(1.18,.49,.127));
+          float pool=porchPower*(1.-smoothstep(.1,4.8,d2))/(1.+d2*4.6);
+          float openSky=.68+.32*smoothstep(.45,2.68,vFacade.z);
+          openSky=max(openSky,smoothstep(2.75,4.7,vFacade.y));
+          totalEmissiveRadiance+=diffuseColor.rgb*(openSky*vec3(.178,.236,.318)+pool*vec3(1.87,.80,.28));
+          ${kind==='metal'?`
+            // Only the milky glass in the left-hand frame is self-lit.
+            if(d2<.035 && diffuseColor.r>.46)
+              totalEmissiveRadiance+=porchPower*vec3(6.8,3.3,.94);
+          `:''}
+          ${kind==='deck'||kind==='step'?`
+            if(vFacade.y<.251 && vFacade.z>.0){
+              vec3 V=normalize(cameraPosition-vFacade);
+              vec3 H=normalize(V-normalize(delta));
+              float grain=smoothstep(.018,.21,diffuseColor.r);
+              float damp=.42+.58*grain;
+              float sky=pow(1.-max(0.,V.y),3.)*damp;
+              float amber=pow(max(.0,H.y),25.)*.66+.12;
+              amber*=porchPower*damp/(1.+d2*.26);
+              float edge=smoothstep(1.12,2.57,vFacade.z);
+              totalEmissiveRadiance+=vec3(.032,.062,.106)*sky*(.26+.74*edge)
+                +vec3(.49,.216,.071)*amber;
+              ${kind==='step'?`
+                float moss=smoothstep(.42,1.4,abs(vFacade.x))*(1.-smoothstep(.055,.35,diffuseColor.r));
+                diffuseColor.rgb*=mix(vec3(.73,.72,.65),vec3(.26,.46,.185),moss);
+                totalEmissiveRadiance*=mix(1.,.40,moss);
+              `:''}
+            }
+          `:''}
         `);
       };
+    }
+    function batch(name,map,roughness=.86,kind='solid'){
+      const mat=new T.MeshStandardMaterial({map,name,roughness,vertexColors:true});
+      coat(mat,kind);
       const b={mat,xyz:[],uv:[],rgb:[],idx:[]};
       batches.set(name,b);
       return b;
     }
     const wood=batch('Faded poplar',paint);
-    const oak=batch('Veranda boards',timber);
+    const oak=batch('Veranda boards',timber,.39,'deck');
+    oak.mat.bumpMap=timber;oak.mat.bumpScale=.003;
     const masonry=batch('Rubble plinth',stone);
-    const metal=batch('Flashing and trim',null,.57);
+    const metal=batch('Flashing and trim',null,.57,'metal');
     const slate=batch('Weathered slate',slateTexture(rand),.78);
     const cream=0xe2dac4,shadow=0x292b27,trim=0x263835,green=0x192726,iron=0x12191c,edge=0x515c59;
     let X=0,Z=0,dx=1,dz=0;
@@ -311,6 +345,57 @@ const Farmhouse=(()=>{
         }
       }
     }
+    // Non-repetitive Decal Gen corner wear & weathered peeling-edge strips on all 6 porch pillars (castShadow=false!)
+    {
+      const dtl = new T.TextureLoader();
+      const cRgba = dtl.load('./assets_data/vfx/decal_gen_corner_rgba.png');
+      const cNorm = dtl.load('./assets_data/vfx/decal_gen_corner_norm.png');
+      cRgba.wrapS = cRgba.wrapT = cNorm.wrapS = cNorm.wrapT = T.RepeatWrapping;
+      for (const px of posts) {
+        // Unique material variation per pillar corner so NO two pillars look identical!
+        for (const [sx, sz, rotY] of [[-1, 1, 0], [1, 1, 0], [-1, -1, Math.PI], [1, -1, Math.PI]]) {
+          const wearH = 0.62 + rand() * 1.48;
+          const wearY = 0.72 + wearH * 0.5 + rand() * (1.80 - wearH * 0.6);
+          const wStrip = 0.042 + rand() * 0.026;
+          const cCol = cRgba.clone(); cCol.needsUpdate = true;
+          const cNm  = cNorm.clone(); cNm.needsUpdate = true;
+          const offX = rand();
+          const repX = 0.55 + rand() * 0.85;
+          cCol.offset.set(offX, 0.80); cCol.repeat.set(repX, 0.16);
+          cNm.offset.set(offX, 0.80);  cNm.repeat.set(repX, 0.16);
+          const pMat = new T.MeshStandardMaterial({
+            map: cCol, normalMap: cNm, normalScale: new T.Vector2(1.4, 1.4),
+            color: new T.Color().setRGB(0.28 + rand() * 0.14, 0.25 + rand() * 0.12, 0.22 + rand() * 0.10),
+            roughness: 0.90, transparent: true, opacity: 0.52 + rand() * 0.30,
+            depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2
+          });
+          // Wrap front/back & outer side faces right over the vertical post edge
+          const f1 = new T.Mesh(new T.PlaneGeometry(wStrip, wearH), pMat);
+          f1.position.set(px + sx * (0.094 - wStrip * 0.35), Math.min(2.42, wearY), 2.35 + sz * 0.0965);
+          f1.rotation.y = rotY; f1.rotation.z = (rand() > 0.5 ? Math.PI : 0);
+          f1.castShadow = false; f1.receiveShadow = true; f1.name = 'DecalGen_PorchPillar';
+          group.add(f1);
+          const f2 = new T.Mesh(new T.PlaneGeometry(wStrip, wearH * (0.65 + rand() * 0.35)), pMat);
+          f2.position.set(px + sx * 0.0965, Math.min(2.42, wearY + (rand() - 0.5) * 0.18), 2.35 + sz * (0.094 - wStrip * 0.35));
+          f2.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+          f2.castShadow = false; f2.receiveShadow = true; f2.name = 'DecalGen_PorchPillar';
+          group.add(f2);
+        }
+        // Subtle chipped weathering band around pillar plinth corners (varied per pillar!)
+        const bMat = new T.MeshStandardMaterial({
+          map: cRgba, normalMap: cNorm, normalScale: new T.Vector2(1.3, 1.3),
+          color: new T.Color().setRGB(0.24 + rand() * 0.10, 0.23 + rand() * 0.09, 0.19 + rand() * 0.09),
+          roughness: 0.92, transparent: true, opacity: 0.48 + rand() * 0.24,
+          depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2
+        });
+        for (const [sx, ry] of [[-1, -Math.PI / 2], [1, Math.PI / 2]]) {
+          const pm = new T.Mesh(new T.PlaneGeometry(0.262, 0.14 + rand() * 0.16), bMat);
+          pm.position.set(px + sx * 0.133, 0.44 + rand() * 0.32, 2.35);
+          pm.rotation.y = ry; pm.castShadow = false; pm.name = 'DecalGen_PorchPlinth';
+          group.add(pm);
+        }
+      }
+    }
     for(let j=1;j<posts.length;j++){
       if(j===3)continue;
       const l=posts[j-1]+.102,r=posts[j]-.102,x=(l+r)*.5;
@@ -333,19 +418,112 @@ const Farmhouse=(()=>{
     }
     box(wood,trim,0,2.41,.171,2.233,.21,.186);
     box(wood,cream,0,2.544,.213,2.338,.067,.223);
-    // The matching right lantern is cold, with no glass behind its frame.
-    for(const x of [-1.32,1.32]){
-      box(metal,iron,x,2.098,.155,.15,.316,.078);
-      box(metal,trim,x,2.281,.271,.046,.05,.264);
-      box(metal,iron,x,2.242,.39,.052,.105,.052);
-      box(metal,edge,x,2.183,.39,.161,.076,.161);
-      box(metal,iron,x,2.151,.39,.27,.038,.242);
-      for(const s of [-1,1])for(const t of [-1,1]){
-        box(metal,iron,x+.099*s,2.006,.39+.082*t,.018,.291,.018);
+    // Real vintage_hanging_lantern.glb porch fixtures replacing old boxy coach placeholders!
+    // Left lantern flickers dramatically on first approach to the house; right lantern is dim/failing.
+    const porchLanternState = {
+      triggered: false,
+      flickerTimer: 0,
+      lamps: [],
+      circuit,
+      update(dt, now, playerX, playerZ) {
+        const basePwr = power();
+        const distPorch = Math.hypot(playerX, playerZ - 2.4);
+        if (!this.triggered && distPorch < 14.5 && playerZ < 17.0 && playerZ > -1.0) {
+          this.triggered = true;
+          this.flickerTimer = 4.6;
+        }
+        let fMul = 1.0;
+        if (this.flickerTimer > 0) {
+          this.flickerTimer = Math.max(0, this.flickerTimer - dt);
+          const s = Math.sin(now * 0.041) * Math.sin(now * 0.0173) + Math.sin(now * 0.089) * 0.55;
+          fMul = s > 0.15 ? 1.15 : (s < -0.25 ? 0.04 : 0.36);
+        } else {
+          // Subtle haunted buzz dips once every few seconds
+          const w = Math.sin(now * 0.0023) * Math.sin(now * 0.0137);
+          fMul = w < -0.86 ? 0.25 : 0.92 + 0.08 * Math.sin(now * 0.007);
+        }
+        circuit.value = basePwr * (.24 + .76 * fMul);
+        // Zero-bleed wall occlusion: non-shadow PointLights must NOT shine through solid walls into dark interior rooms!
+        const insideHouse = (playerZ < -0.12 && Math.abs(playerX) < 9.15);
+        const insideMul = insideHouse ? 0.0 : 1.0;
+        for (let i = 0; i < this.lamps.length; i++) {
+          const lm = this.lamps[i];
+          const phaseMul = i === 0 ? fMul : (this.flickerTimer > 0 ? Math.max(0.03, 1.15 - fMul * 0.9) : 0.14 * fMul);
+          const glow = i === 0 ? circuit.value : .22 * basePwr * phaseMul;
+          lm.bulbMat.emissiveIntensity = 5.4 * glow;
+          lm.halo.material.opacity = Math.min(1, glow * 1.28);
+          if (lm.light) lm.light.intensity = (i === 0 ? 1.06 : .62) * glow * insideMul;
+          if (lm.pivot) lm.pivot.rotation.z = Math.sin(now * 0.0012 + i * 1.9) * 0.032;
+        }
       }
-      box(metal,iron,x,1.861,.39,.239,.051,.221);
-      box(metal,edge,x,1.809,.39,.063,.065,.063);
-      if(x<0)box(metal,0xffd99a,x,2.008,.39,.186,.238,.152,1.5);
+    };
+    window.__PORCH_LANTERNS = porchLanternState;
+    const falloff = document.createElement('canvas');
+    falloff.width = falloff.height = 64;
+    const ctx = falloff.getContext('2d');
+    const gradient = ctx.createRadialGradient(32,32,0,32,32,32);
+    for (const [radius,alpha] of [[0,1],[.08,.93],[.18,.49],[.38,.13],[1,0]])
+      gradient.addColorStop(radius, 'rgba(255,255,255,' + alpha + ')');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0,0,64,64);
+    const glowMap = new T.CanvasTexture(falloff);
+    for (const x of [-1.32, 1.32]) {
+      // Short wrought-iron wall mounting arm + hook ring
+      box(metal, iron, x, 2.26, 0.155, 0.11, 0.16, 0.06);
+      box(metal, trim, x, 2.31, 0.275, 0.042, 0.042, 0.26);
+      box(metal, iron, x, 2.27, 0.39, 0.036, 0.08, 0.036);
+      const pivot = new T.Group();
+      pivot.name = x < 0 ? 'PorchLantern_Left' : 'PorchLantern_Right';
+      pivot.position.set(x, 2.24, 0.39);
+      group.add(pivot);
+      const bulbMat = new T.MeshStandardMaterial({
+        color: x < 0 ? 0xffe2a8 : 0x8f7a5a,
+        emissive: new T.Color(x < 0 ? 0xffb357 : 0x8a5828),
+        emissiveIntensity: x < 0 ? 1.1 : 0.25,
+        roughness: 0.25,
+        transparent: true,
+        opacity: 0.92
+      });
+      const bulb = new T.Mesh(new T.SphereGeometry(0.034, 10, 8), bulbMat);
+      bulb.position.set(0, -0.34, 0);
+      pivot.add(bulb);
+      let lLight = null;
+      if (x < 0) {
+        lLight = new T.PointLight(0xffb868, 0.55, 2.60, 2.6);
+        lLight.position.set(0, -0.34, 0.34);
+        lLight.castShadow = false;
+        pivot.add(lLight);
+      } else {
+        lLight = new T.PointLight(0xff9b45, 0.16, 1.75, 2.8);
+        lLight.position.set(0, -0.34, 0.34);
+        lLight.castShadow = false;
+        pivot.add(lLight);
+      }
+      const halo = new T.Sprite(new T.SpriteMaterial({
+        map:glowMap, color:0xffb459, transparent:true, blending:T.AdditiveBlending,
+        depthWrite:false, opacity:0
+      }));
+      halo.position.set(0,-.32,.137);
+      halo.scale.set(.68,.82,1);
+      halo.renderOrder=2;
+      pivot.add(halo);
+      porchLanternState.lamps.push({ pivot, bulbMat, halo, light: lLight });
+      if (T.GLTFLoader) {
+        new T.GLTFLoader().load('./assets_data/decor/vintage_hanging_lantern.glb?v=1', gltf => {
+          const lm = gltf.scene;
+          lm.scale.setScalar(0.92);
+          // Bottom sits at y=0, ring top sits at y=0.56 -> shift down by 0.52 so ring hangs right on bracket hook!
+          lm.position.set(0, -0.52, 0);
+          lm.traverse(ch => {
+            if (ch.isMesh) {
+              ch.castShadow = false;
+              ch.receiveShadow = true;
+              if (ch.material) ch.material.side = T.DoubleSide;
+            }
+          });
+          pivot.add(lm);
+        });
+      }
     }
     box(wood,cream,0,.154,2.554,18.202,.142,.042);
     for(let i=0;i<16;i++){
@@ -360,6 +538,7 @@ const Farmhouse=(()=>{
     // west windows. The original brick UVs stay in the stack's local space.
     const stack=byName('West_Chimney');
     stack.position.z-=3;
+    shell.traverse(o=>{if(o.isMesh && o.name && o.name.includes('West_Chimney_EdgeDecal')){o.position.z-=3;o.castShadow=false;}});
     frame(0,-3);
     box(masonry,0x89725e,-9.5,.303,-2.5,.971,.62,1.56);
     box(masonry,0x827464,-9.50,.606,-2.50,1.055,.15,1.624);
@@ -374,16 +553,42 @@ const Farmhouse=(()=>{
       box(metal,shadow,-9.5,10.353,z,.324,.018,.324);
     }
 
+    // Give Porch_Step_0/1/2 the EXACT same material object as Yard_Walkway_Concrete
+    // (no coat() sky/amber shift -> mathematically identical concrete color & roughness!)
+    const walkMesh=byName('Yard_Walkway_Concrete');
+    const sharedStoneMat=walkMesh ? walkMesh.material : byName('Porch_Step_0').material;
+    for(let i=0;i<3;i++){
+      const tread=byName('Porch_Step_'+i);
+      if(tread) tread.material=sharedStoneMat;
+    }
+    // Keep Decal Gen chipped-edge strips subtle & dark-neutral with castShadow=false (no jagged seam shadows under flashlight!)
+    shell.traverse(o=>{
+      if(o.isMesh && o.name && o.name.startsWith('DecalGen_StepEdge_') && o.material){
+        const dm=o.material.clone();
+        dm.color.setRGB(.26,.26,.26);
+        dm.roughness=.88;
+        dm.transparent=true;
+        dm.opacity=.40;
+        dm.depthWrite=false;
+        dm.polygonOffset=true;
+        dm.polygonOffsetFactor=-2;
+        o.material=dm;
+        o.castShadow=false;
+        o.receiveShadow=true;
+      }
+    });
+    // The upstairs glass stays neutral. Only haunt.js lights the apparition.
     for(const {mat,xyz,uv,rgb,idx} of batches.values()){
       const geo=new T.BufferGeometry();
       for(const [name,a,n] of [['position',xyz,3],['uv',uv,2],['color',rgb,3]])
         geo.setAttribute(name,new T.Float32BufferAttribute(a,n));
       geo.setIndex(idx);geo.computeVertexNormals();
       const mesh=new T.Mesh(geo,mat);
-      mesh.onBeforeRender=()=>{circuit.value=+hasPower();};
+      mesh.onBeforeRender=()=>{ if (!window.__PORCH_LANTERNS) circuit.value=power(); };
       mesh.castShadow=true;mesh.receiveShadow=true;mesh.name=mat.name;
       group.add(mesh);
     }
+    // Window raindrop overlays removed per user request (restores original dark glass without blue glow).
     shell.add(group);
     return rails;
   }

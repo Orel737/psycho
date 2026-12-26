@@ -95,7 +95,44 @@ const MansionSurfaces=(()=>{
     }
   }
 
-  function walls(shell,rooms){
+  // The shell's local axes are in world metres. Map its five receiver planes
+  // to the light atlas baked by tools/bake_dining.py. No extra geometry pass.
+  let bounceAtlas,tableWood;
+  function receiver(mesh,state,floor=false){
+    if(!bounceAtlas)bounceAtlas=new THREE.TextureLoader().load('assets_data/investigation/dining-light.png');
+    const geo=mesh.geometry,p=geo.attributes.position;
+    const coords=new Float32Array(p.count*2);
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+      const west=x< -8.8,east=x> -2.8;
+      const side=!floor&&(west||east)&&Math.abs(geo.attributes.normal.getX(i))>.5;
+      const u=side?6.55-z-5.1:x+9.05;
+      const v=floor?.05-z-5.1:y+(side?(west?.05:3.25):(z< -7?7.35:4.15));
+      coords[i*2]=u/10.6;coords[i*2+1]=v/10.6;
+    }
+    geo.setAttribute('bakedUV',new THREE.BufferAttribute(coords,2));
+    const candle={value:0};
+    mesh.onBeforeRender=()=>{
+      const source=state?.candles?.find(c=>c.isCandelabra);
+      candle.value=source?.lit?source.light.intensity:0;
+    };
+    mesh.material.onBeforeCompile=s=>{
+      s.uniforms.uNightBake={value:bounceAtlas};
+      s.uniforms.uFire=candle;
+      s.vertexShader='attribute vec2 bakedUV; varying vec2 vBake;\n'+s.vertexShader.replace(
+        '#include <begin_vertex>','#include <begin_vertex>\n vBake=bakedUV;');
+      s.fragmentShader='varying vec2 vBake; uniform sampler2D uNightBake; uniform float uFire;\n'+s.fragmentShader.replace(
+        '#include <emissivemap_fragment>',`
+          #include <emissivemap_fragment>
+          vec3 baked=texture2D(uNightBake,vBake).rgb;
+          diffuseColor.rgb*=mix(.53,1.,baked.b);
+          totalEmissiveRadiance+=diffuseColor.rgb*(vec3(.056,.108,.197)*baked.r*baked.r
+            + vec3(.145,.061,.021)*baked.g*baked.g*uFire);
+        `);
+    };
+  }
+
+  function walls(shell,rooms,state){
     const sources=new Map(),batches=new Map(),panels=[];
     shell.traverse(obj=>{
       if(!obj.isMesh)return;
@@ -144,7 +181,7 @@ const MansionSurfaces=(()=>{
         function strip(id,tint,y0,y1,d0=.004,d1=d0,shade0=1,shade1=shade0){
           const lo=Math.max(bottom,y0),hi=Math.min(top,y1);
           if(hi-lo<.0001)return;
-          const {xyz,uv,colors,indices}=batch(id);
+          const {xyz,uv,colors,indices}=batch(room.id==='dining'?'dining/'+id:id);
           const [,period,custom]=wallMaps[id],c=new THREE.Color(tint);
           const cut=[a,left+.31,right-.31,b].filter(u=>u>=a&&u<=b);
           if(dir<0)cut.reverse();
@@ -186,7 +223,8 @@ const MansionSurfaces=(()=>{
     }
     // One mesh per finish for the whole building. No changes to the shared
     // shell prototype, glass, doors, floor, exterior siding or collision mesh.
-    for(const [id,{xyz,uv,colors,indices}] of batches){
+    for(const [key,{xyz,uv,colors,indices}] of batches){
+      const diningRoom=key.startsWith('dining/'),id=diningRoom?key.slice(7):key;
       const [name,,custom]=wallMaps[id],map=sources.get('Mat_'+name);
       const tile=id==='mint'||id==='kitchen-tile';
       const material=new THREE.MeshStandardMaterial({name:id,vertexColors:true,map,bumpMap:map,
@@ -202,13 +240,21 @@ const MansionSurfaces=(()=>{
       const lining=new THREE.Mesh(geo,material);
       lining.name=custom?id:'Interior | '+id;
       lining.receiveShadow=true;
+      if(diningRoom)receiver(lining,state);
       shell.add(lining);
     }
   }
 
-  function house(shell,rooms){
+  function house(shell,rooms,state){
     shell.updateWorldMatrix(true,true);
-    walls(shell,rooms);
+    walls(shell,rooms,state);
+    const diningFloor=shell.getObjectByName('F1_Floor_Dining');
+    if(diningFloor){
+      diningFloor.geometry=diningFloor.geometry.clone();
+      diningFloor.material=diningFloor.material.clone();
+      diningFloor.material.roughness=.43;
+      receiver(diningFloor,state,true);
+    }
 
     const stack=shell.getObjectByName('West_Chimney');
     if(stack)finish('brick',0xc8bbb1,.87,.006).then(mat=>{
@@ -242,11 +288,61 @@ const MansionSurfaces=(()=>{
         // Project both sides of each XY box alike, varying the cut between windows.
         const du=(i%2?-1:1)/1.52,dv=(i%3?-1:1)/1.52;
         for(let j=0;j<uv.count;j++)uv.setXY(j,.5+position.getX(j)*du,.5+position.getY(j)*dv);
-        pane.material=mat;
+        if(name==='F1_Ext_West_glass1'){
+          pane.material=mat.clone();
+          pane.material.emissive.setRGB(.022,.051,.113);
+          pane.material.emissiveMap=mat.map;
+        }else pane.material=mat;
       }
     });
   }
 
+  // The table has its own finish. The brass holder stays put, but the dishes
+  // can be thrown, so contact shadows follow their actual resting positions.
+  function dining(top,source,props){
+    if(!tableWood){
+      tableWood=new THREE.TextureLoader().load('assets_data/textures/floors/worn_wood_planks.jpg');
+      tableWood.wrapS=tableWood.wrapT=THREE.RepeatWrapping;
+      tableWood.encoding=THREE.sRGBEncoding;
+      tableWood.anisotropy=4;
+      tableWood.repeat.set(.72,.61);
+    }
+    const mat=top.material=new THREE.MeshStandardMaterial({map:tableWood,bumpMap:tableWood,bumpScale:.002,
+      color:0xb8846a,roughness:.42,name:'Dining | waxed oak'});
+    const contacts=props.map((p,i)=>new THREE.Vector4(0,0,i<2?.142:.046,0));
+    const fire={value:0};
+    top.onBeforeRender=()=>{
+      fire.value=source.lit?source.light.intensity:0;
+      props.forEach((p,i)=>{
+        const pos=p.mesh.position,v=contacts[i];
+        v.x=pos.x-top.position.x;v.y=pos.z-top.position.z;
+        v.w=p.mesh.visible?Math.max(0,1-Math.abs(pos.y-.77)*7):0;
+      });
+    };
+    mat.onBeforeCompile=s=>{
+      s.uniforms.uDishes={value:contacts};
+      s.uniforms.uCandle=fire;
+      s.vertexShader='varying vec2 vOak;\n'+s.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n vOak=position.xz;');
+      s.fragmentShader='varying vec2 vOak; uniform float uCandle; uniform vec4 uDishes[4];\n'+s.fragmentShader.replace(
+        '#include <emissivemap_fragment>',`
+          #include <emissivemap_fragment>
+          float contact=.45+.55*smoothstep(.058,.135,length(vOak));
+          for(int j=0;j<4;j++){
+            vec4 dish=uDishes[j];
+            contact*=1.-.64*dish.w*(1.-smoothstep(dish.z*.67,dish.z+.053,length(vOak-dish.xy)));
+          }
+          float pool=uCandle/(1.+2.1*dot(vOak,vOak));
+          diffuseColor.rgb*=contact;
+          vec3 oak=pow(max(diffuseColor.rgb,vec3(.001)),vec3(.60));
+          totalEmissiveRadiance+=pool*(oak*vec3(.86,.58,.35)
+            +contact*vec3(.045,.024,.015));
+        `).replace('#include <roughnessmap_fragment>',`
+          #include <roughnessmap_fragment>
+          roughnessFactor+=.15-.23*smoothstep(.025,.28,diffuseColor.r);
+        `);
+    };
+  }
   function statue(mat){
     texture('limestone').then(map=>{
       if(!map)return;
@@ -262,5 +358,5 @@ const MansionSurfaces=(()=>{
       mat.needsUpdate=true;
     });
   }
-  return {house,statue};
+  return {house,statue,dining};
 })();

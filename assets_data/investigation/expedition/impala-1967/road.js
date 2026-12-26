@@ -1,7 +1,7 @@
 import {route,highway,surface,blend} from './handling.js?v=grove1';
-import {pavement,photo} from './pavement.js?v=grove1';
-import {landscape} from './landscape.js?v=grove1';
-import {streetLamps} from './street-lamps.js?v=grove1';
+import {pavement,photo} from './pavement.js?v=night8';
+import {landscape} from './landscape.js?v=night8';
+import {streetLamps} from './street-lamps.js?v=rain2';
 
 // Local road set. One strip of geometry per surface; all roadside furniture
 // is batched, including trees and the reflectors on the delineators.
@@ -25,8 +25,24 @@ export function buildRoute(T,scene){
     if(!batches.has(m))batches.set(m,{g,items:[]});
     batches.get(m).items.push(dummy.matrix.clone());
   }
-  const paint=basic(0x999786),ochre=basic(0xd4a950),post=basic(0x8897a2);
+  const paint=basic(0x747975),ochre=basic(0xbc8f46),post=basic(0x95a3a9);
   const red=basic(0xff4627),cold=basic(0xe6ded0),timber=basic(0x171a19);
+  // Wear is fixed in world space so paint chips do not crawl as the car moves.
+  for (const stripe of [paint,ochre]) stripe.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec2 roadMark;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nroadMark=(instanceMatrix*vec4(position,1.)).xz;');
+    shader.fragmentShader='varying vec2 roadMark;\n'+shader.fragmentShader.replace(
+      '#include <color_fragment>', `
+        #include <color_fragment>
+        vec2 block=floor(roadMark*47.);
+        vec3 a=fract(block.xyx*vec3(.1031,.1030,.0973));
+        a+=dot(a,a.yzx+33.33);
+        float chip=fract((a.x+a.y)*a.z);
+        float wear=sin(roadMark.y*3.2)+.56*sin(roadMark.y*8.4+roadMark.x);
+        float lod=1.-smoothstep(.018,.058,length(fwidth(roadMark)));
+        diffuseColor.rgb*=mix(.78,mix(.22,.95,smoothstep(.04,.32,chip+.135*wear)),lod);
+      `);
+  }
   const metal=photo(T,'worn-steel',1024);
   // The posts and long beams share instanced unit boxes.
   // Project the metal at the same physical scale on every face.
@@ -46,7 +62,20 @@ export function buildRoute(T,scene){
     c.fillStyle=grd;c.fillRect(0,0,128,128);
   });
   const glow=basic(0xffde9c,{map:glowMap,opacity:.56,blending:T.AdditiveBlending,transparent:true,depthWrite:false,side:T.DoubleSide,fog:false});
-  const stripe=basic(0xfbc178,{map:glowMap,transparent:true,opacity:.24,depthWrite:false,blending:T.AdditiveBlending});
+  // A soft shaft of moisture centred just below each real lens. The falloff
+  // is baked once, keeping the lamps in one draw call with no light volumes.
+  const shaftMap=texture(96,128,(ctx,w,h)=>{
+    const rgba=ctx.createImageData(w,h);
+    for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i+=4){
+      const t=y/h,u=(2*x/w-1)/(.12+.94*t);
+      const density=Math.exp(-3*u*u-2.5*t)*blend(t,0,.04)*blend(t,1,.52);
+      rgba.data[i]=rgba.data[i+1]=rgba.data[i+2]=255;
+      rgba.data[i+3]=Math.round(142*density);
+    }
+    ctx.putImageData(rgba,0,0);
+  });
+  const shaft=basic(0xffd098,{map:shaftMap,transparent:true,opacity:.36,depthWrite:false,
+    blending:T.AdditiveBlending,side:T.DoubleSide,fog:false});
   const lamps=[];
   for(let j=0;j<208;j++){
     const d=106+2*j,x=highway(d),theta=Math.atan((highway(d+1)-highway(d-1))*.5);
@@ -70,9 +99,7 @@ export function buildRoute(T,scene){
       const head=new T.Vector3(-2.8,6.69,0).applyMatrix4(matrix),along=head.z-z0;
       lamps.push({matrix,head,along});
       batch(glow,head.x,head.y,along-.20,6.7,6.7,1,theta,0,quad);
-      batch(stripe,head.x-side*.78,.036,along+2,6.9,17,1,theta,-PI/2,quad);
-      for(let m=0;m<17;m++)batch(stripe,head.x-side*.65+(random()-.5)*1.6,.038,along+random()*10,
-        .31+random(),.11+random()*.71,1,theta,-PI/2,quad);
+      batch(shaft,head.x,head.y-3.28,along,8.6,6.56,1,theta,0,quad);
     }
   }
   const updateLamps=streetLamps(T,group,lamps,metal,photo);
@@ -87,18 +114,48 @@ export function buildRoute(T,scene){
       batch(k>0?red:cold,x,.71,d,.134,.077,.129);
     }
   }
-  const cable=[];
+  const wireCableMat = new T.MeshStandardMaterial({color:0x0f1218,roughness:0.55,metalness:0.18});
+  const wireInsMat = new T.MeshStandardMaterial({color:0x5f7472,roughness:0.25,metalness:0.06});
+  const insGeo = new T.CylinderGeometry(0.055,0.072,0.16,10);
+  const poleTops = [];
   for(let d=28;d<=199;d+=20){
     const x=route(d)+3.88;
     batch(timber,x,3,d,.158,6.43,.158);batch(steel,x,5.74,d,1.16,.11,.122);
-    if(d===28)continue;
-    for(let i=0;i<12;i++)for(const k of [-1,1])for(let j=i;j<=i+1;j++){
-      const t=j/12;
-      cable.push(x*t+(1-t)*(route(d-20)+3.88)+k*.44,5.82-.46*sin(t*PI),z0+d-20+20*t);
+    poleTops.push({x,d,z:z0+d});
+    for(const k of [-1,0,1]) batch(wireInsMat,x+k*.44,5.88,d,.08,.16,.08,0,0,insGeo);
+  }
+  // Wire Studio 3D sagging braided cables connecting consecutive highway utility poles
+  const addSagCable = (p0, p1, sag, rad=0.024, segs=12) => {
+    const pts = [];
+    for(let i=0;i<=segs;i++){
+      const t=i/segs;
+      pts.push(new T.Vector3(
+        p0.x+(p1.x-p0.x)*t,
+        p0.y+(p1.y-p0.y)*t - sag*sin(t*PI),
+        p0.z+(p1.z-p0.z)*t
+      ));
+    }
+    const g = new T.TubeGeometry(new T.CatmullRomCurve3(pts), segs, rad, 5, false);
+    mesh(g, wireCableMat);
+  };
+  for(let p=1;p<poleTops.length;p++){
+    const a=poleTops[p-1], b=poleTops[p];
+    for(const [ox,sag] of [[-0.44,0.68],[0.0,0.82],[0.44,0.64]]){
+      addSagCable({x:a.x+ox,y:5.94,z:a.z},{x:b.x+ox,y:5.94,z:b.z},sag,0.024,10);
     }
   }
-  const wire=new T.BufferGeometry();wire.setAttribute('position',new T.Float32BufferAttribute(cable,3));
-  group.add(new T.LineSegments(wire,new T.LineBasicMaterial({color:0x0a0d13})));
+  // Connect each highway streetlight mast back to the nearest power pole with a sagging service drop
+  for(const lamp of lamps){
+    let best=poleTops[0], bestD=Infinity;
+    for(const p of poleTops){
+      const dz=Math.abs(p.z-(lamp.head.z));
+      if(dz<bestD){bestD=dz;best=p;}
+    }
+    if(bestD<28){
+      const lp = new T.Vector3(0,6.12,0).applyMatrix4(lamp.matrix);
+      addSagCable({x:best.x-0.44,y:5.92,z:best.z},{x:lp.x,y:lp.y,z:lp.z},0.42,0.017,8);
+    }
+  }
   function sign(d,offset,title,subtitle,arrow){
     const x=route(d)+offset;
     const map=texture(768,284,(c,w,h)=>{
@@ -114,6 +171,31 @@ export function buildRoute(T,scene){
   }
   sign(443,5.77,'МОРОЗОВО','СЪЕЗД   230 м','↗');sign(223,5.77,'МОРОЗОВО','УСАДЬБА','↗');
   sign(97,5.19,'УСАДЬБА','ОСТАЛОСЬ   100 м','↑');
+  // Rusty iron signpost + SPEED LIMIT 25 right at the highway -> forest dirt road turnoff (FORK = 217)
+  {
+    const dSign=206, sx=route(dSign)+3.85, sz=dSign+z0;
+    const spGrp=new T.Group(); spGrp.name='RoadFork_SpeedLimit25';
+    spGrp.position.set(sx,0,sz); spGrp.rotation.y=-0.22;
+    const ironMat=new T.MeshStandardMaterial({color:0x3a2e27,roughness:0.68,metalness:0.72});
+    const colMat=new T.MeshStandardMaterial({color:0x4b4c4a,roughness:0.88,metalness:0.05});
+    const pole=new T.Mesh(new T.CylinderGeometry(0.036,0.042,2.42,10),ironMat);
+    pole.position.y=1.21; spGrp.add(pole);
+    const foot=new T.Mesh(new T.CylinderGeometry(0.10,0.13,0.16,10),colMat);
+    foot.position.y=0.08; spGrp.add(foot);
+    for(const by of [1.85,2.21]){
+      const cl=new T.Mesh(new T.BoxGeometry(0.10,0.045,0.10),ironMat);
+      cl.position.set(0,by,0.02); spGrp.add(cl);
+    }
+    group.add(spGrp);
+    if(T.GLTFLoader){
+      new T.GLTFLoader().load('./assets_data/decor/rusty_speed_limit_sign.glb?v=1',gltf=>{
+        const m=gltf.scene; m.scale.setScalar(1.04);
+        m.position.set(0,1.62,0.055);
+        m.traverse(ch=>{if(ch.isMesh)ch.castShadow=false;});
+        spGrp.add(m);
+      });
+    }
+  }
   for(const [m,{g,items}] of batches){
     const o=new T.InstancedMesh(g,m,items.length);
     items.forEach((value,i)=>o.setMatrixAt(i,value));o.frustumCulled=false;group.add(o);
@@ -128,12 +210,12 @@ export function buildRoute(T,scene){
   scene.fog=new T.FogExp2(0x293b4a,.023);
   scene.background=new T.Color(0x293b4a);
   const spray=wheelSpray(T,group,z0,random);
-  function update(dt,d,camera,speed,events){
+  function update(dt,d,camera,speed,events,car,yaw,tail,headlights){
     spray(dt,events);
     const nearest=updateLamps(d);
     pool.position.copy(nearest.head);pool.position.y-=1.02;
     pool.intensity=10*blend(d,118,143)*blend(Math.abs(d-nearest.along),14,9);
-    scenery(dt,d,camera,speed);water(dt,pool,events);
+    scenery(dt,d,camera,speed);water(dt,pool,events,car,yaw,tail,headlights,speed,lamps,d);
     ambient.intensity=.22+.37*blend(d,2,38);
     scene.fog.density=.018+.021*blend(d,55,5);
     rain.position.copy(camera.position);

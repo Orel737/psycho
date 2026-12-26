@@ -16,12 +16,14 @@ function resources(T){
     m.customProgramCacheKey=()=>far?'backwoods':leaf?'foliage':'bole';
     m.onBeforeCompile=s=>{
       s.uniforms.groveWind=time;
-      s.vertexShader='uniform float groveWind;\n'+s.vertexShader;
+      s.vertexShader='uniform float groveWind;\nvarying float treeHeight;\n'+s.vertexShader;
+      s.fragmentShader='varying float treeHeight;\n'+s.fragmentShader;
       if(far)s.vertexShader='attribute vec2 cell;\n'+s.vertexShader.replace('#include <uv_vertex>',
         '#include <uv_vertex>\nvUv=(cell+vUv)/vec2(3.,2.);');
       s.vertexShader=s.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
         vec3 root=instanceMatrix[3].xyz;
+        treeHeight=position.y*instanceMatrix[1][1];
         float gust=groveWind+.19*root.x+.082*root.z;
         float weight=smoothstep(.14,1.,position.y);
         transformed.x+=weight*.012*sin(gust);
@@ -30,14 +32,16 @@ function resources(T){
       `).replace('#include <fog_vertex>',`
         #include <fog_vertex>
         #ifdef USE_FOG
-          vFogDepth*=1.-.35*smoothstep(1.,13.,position.y*instanceMatrix[1][1]);
+          vFogDepth*=1.-.27*smoothstep(2.,14.,treeHeight);
         #endif
       `);
       // Blue atmospheric scatter separates successive ranks even in the garden.
       s.fragmentShader=s.fragmentShader.replace('#include <fog_fragment>',`
         #include <fog_fragment>
         #ifdef USE_FOG
-          gl_FragColor.rgb+=vec3(.041,.062,.089)*smoothstep(5.,38.,vFogDepth);
+          float depthBand=smoothstep(6.,42.,vFogDepth);
+          float lowMist=(1.-smoothstep(.2,5.5,treeHeight))*depthBand;
+          gl_FragColor.rgb+=vec3(.046,.070,.093)*depthBand+vec3(.042,.056,.068)*lowMist;
         #endif
       `);
       if(far)s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`
@@ -46,7 +50,7 @@ function resources(T){
       `);
       else s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>',`
         #include <emissivemap_fragment>
-        totalEmissiveRadiance+=diffuseColor.rgb*vec3(.11,.17,.24)+vec3(.0017,.0031,.0048);
+        totalEmissiveRadiance+=diffuseColor.rgb*vec3(.15,.22,.30)+vec3(.003,.006,.009);
       `);
     };
     return m;
@@ -113,13 +117,17 @@ export function forest(T,parent,locations,yard=false){
   function update(d=0,x=0){
     if(Math.abs(last-d)<2.6&&Math.abs(lastX-x)<3)return;
     last=d;lastX=x;
+    if(yard){
+      root.visible=Math.abs(x)<85 && Math.abs(d+4)<87;
+      if(!root.visible)return;
+    }
     let nf=0;
     for(let k=0;k<species.length;k++){
       let n=0;
       for(const p of byType[k]){
         const dz=p.d-d,range=dz*dz+(p.x-x)**2;
         if(!yard&&(dz>62||range>108*108))continue;
-        if(near&&p.full&&(yard||range<detail*detail)){
+        if(near&&p.full&&range<detail*detail){
           for(const mesh of near[k]){
             mesh.setMatrixAt(n,p.m);mesh.setColorAt(n,p.tint);
           }
@@ -157,6 +165,8 @@ export function estate(T,parent){
   function add(x,z,h,full){
     if(z>11&&x>1.2&&x<10.7)return;
     if(z>12&&x>-3.8&&x<4)return;
+    // Clearing left of the driveway entrance for whispering_cottage.glb
+    if(z>14.8&&z<28.5&&x>-13.5&&x<-0.5)return;
     const type=Math.floor(rnd()*6);
     dummy.position.set(x,-.14,z);
     dummy.rotation.set(0,rnd()*6.28,(rnd()-.5)*.091,'YXZ');

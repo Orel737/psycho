@@ -220,7 +220,7 @@ function createExpedition(api){
     establishing.lookAt(portrait?5.56:4.6,.81,9.68);
     return establishing;
   }
-  function pendant(){
+  function pendant(variation=0){
     const o=new THREE.Group(),brass=new THREE.MeshStandardMaterial({color:0xcda463,metalness:.48,roughness:.42});
     const rim=new THREE.Mesh(new THREE.TorusGeometry(.051,.006,10,36),brass);
     const loop=new THREE.Mesh(new THREE.TorusGeometry(.011,.003,8,20),brass);loop.position.y=.062;
@@ -228,9 +228,13 @@ function createExpedition(api){
       c.fillStyle='#5a4531';c.fillRect(0,0,128,128);c.fillStyle='#e3cb90';c.font='italic 50px Georgia';c.textAlign='center';
       c.fillText(match.ghostName.split(' ').map(a=>a[0]).join(''),64,80);
     })}));
-    o.add(rim,loop,face);o.position.copy(spot);o.position.y=.092;o.rotation.x=-pi/2;o.scale.setScalar(1.12);
+    const yaw=.38+variation*.45;
+    o.add(rim,loop,face);
+    // Rest locket directly atop the skeleton's exposed ribcage across all variations
+    o.position.set(spot.x-Math.sin(yaw)*.34,.185,spot.z-Math.cos(yaw)*.34);
+    o.rotation.x=-pi/2;o.scale.setScalar(1.12);
     scene.add(o);register(o,'locket');o.visible=false;
-    lamp(o,0,0,.22,0xffc18b,.38,.92);
+    lamp(o,0,0,.28,0xffc998,.62,1.65);
   }
   function makeSoilMaterial(){
     const tex=api.makeCanvasTex(256,256,c=>{
@@ -255,31 +259,34 @@ function createExpedition(api){
     g.position.copy(spot);
     g.rotation.y=.38+variation*.45;
     const dirt=makeSoilMaterial();
-    // Main shallow soil bed covering the buried skeleton
+    // Main shallow soil bed covering the edges of the buried grave (kept low so the skeleton emerges clearly!)
     const bedGeo=new THREE.SphereGeometry(1,20,12);
     const bp=bedGeo.attributes.position;
     for(let i=0;i<bp.count;i++){
       const x=bp.getX(i),y=bp.getY(i),z=bp.getZ(i);
       const lump=.9+.18*Math.sin(x*5.2+z*4.7)*Math.cos(z*6.1);
-      bp.setXYZ(i,x*.62*lump,Math.max(-.02,y*.11*lump),z*1.08*lump);
+      // Dip slightly along the spine center so ribs, skull, pelvis & limbs break through damp earth
+      const trough=Math.abs(x)<.42&&Math.abs(z)<.92?.38:1.0;
+      bp.setXYZ(i,x*.66*lump,Math.max(-.02,y*.068*lump*trough),z*1.12*lump);
     }
     bedGeo.computeVertexNormals();
-    const bed=new THREE.Mesh(bedGeo,dirt);bed.position.y=-.008;bed.receiveShadow=true;g.add(bed);
-    // Scattered dirt mounds partially burying skull, ribs, pelvis, and legs
+    const bed=new THREE.Mesh(bedGeo,dirt);bed.position.y=-.006;bed.receiveShadow=true;g.add(bed);
+    // Low peripheral soil clods tucked around the edges & lower shins (do NOT bury skull or ribcage!)
     for(const [mx,my,mz,sx,sy,sz] of [
-      [-.22,.022,-.48,.24,.09,.28],
-      [.20,.025,-.18,.26,.10,.30],
-      [-.08,.018,.22,.34,.11,.36],
-      [.16,.02,.52,.28,.095,.34],
-      [-.18,.015,.68,.25,.085,.28],
-      [.04,.012,-.72,.22,.075,.20]
+      [-.36,.012,-.52,.22,.058,.24],
+      [.34,.014,-.22,.23,.062,.25],
+      [-.32,.012,.22,.24,.060,.26],
+      [.31,.013,.56,.22,.056,.24],
+      [-.18,.010,.78,.20,.048,.22],
+      [.02,.008,-.88,.24,.052,.18]
     ]){
       const m=new THREE.Mesh(new THREE.DodecahedronGeometry(1,1),dirt);
       m.position.set(mx,my,mz);m.scale.set(sx,sy,sz);
       m.rotation.set(mx*2,mz*3,my*5);m.receiveShadow=true;m.castShadow=false;g.add(m);
     }
-    // Buried human skeleton lying flat on its back with bones emerging through dirt
-    models.attach(g,'ex_skeleton',{pos:[0,-.028,.86],rotX:-pi/2,castShadow:false,receiveShadow:true});
+    // Buried human skeleton lying flat on its back with skull, ribs, pelvis & limbs clearly emerging above soil
+    // (skeleton.glb local thickness is +-0.118m; y=0.072 puts ribs top at ~+0.19m while back rests in soil at -0.046m!)
+    models.attach(g,'ex_skeleton',{pos:[0,.072,.86],rotX:-pi/2,castShadow:false,receiveShadow:true});
     // Slightly dim bone sheen so it blends organically into damp earth at night
     scene.add(g);
     g.visible=false;
@@ -307,7 +314,7 @@ function createExpedition(api){
     }
     spot=v(...[[-5.12,0,-18.35],[-7.76,0,-18.79],[-5.21,0,-20.95]][variation]);
     objects.grave=buriedGrave(variation);
-    pendant();
+    pendant(variation);
     const soil=new THREE.Mesh(new THREE.CircleGeometry(.48,24),makeSoilMaterial());
     soil.rotation.x=-pi/2;soil.position.copy(spot);soil.position.y=.012;soil.scale.x=1.28;
     scene.add(soil);register(soil,'dig');soil.visible=false;
@@ -348,6 +355,8 @@ function createExpedition(api){
     }
     if(!['portrait','box','cell','dig','locket'].includes(action)||!near(player,action))return false;
     if(action==='dig'){
+      const hasSpade=player.toolId==='spade'||(l.belt&&l.belt.some(s=>s.toolId==='spade'));
+      if(!hasSpade){toast('Нужна лопата! Заберите её из кучи земли около дома.');return false;}
       if(q.dug||!q.powered||player.toolId!=='detector'||Math.hypot(player.x-spot.x,player.z-spot.z)>1.98)return false;
       q.dug=true;
     }else{

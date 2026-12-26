@@ -26,7 +26,69 @@ export function photo(T,name,size=2048){
   return t;
 }
 
-function ground(T,kind){
+// A small, seamless drainage mask in metres. Only the microdetail comes
+// from the repeating photographs. The broad wet patches cross sector seams.
+function rainPattern(T){
+  const size=128,values=new Float32Array(size*size),data=new Uint8Array(size*size*4);
+  let seed=64917;
+  for(let n=4,gain=1;n<=64;n*=2,gain*=.57){
+    const grid=Float32Array.from({length:n*n},()=>((seed=Math.imul(1664525,seed)+1013904223|0)>>>0)/4294967296-.5);
+    for(let y=0,i=0;y<size;y++){
+      const v=y*n/size,j=Math.floor(v),a=j*n,b=(j+1)%n*n,fy=blend(v-j,0,1);
+      for(let x=0;x<size;x++,i++){
+        const u=x*n/size,k=Math.floor(u),l=(k+1)%n,fx=blend(u-k,0,1);
+        values[i]+=gain*((1-fy)*((1-fx)*grid[a+k]+fx*grid[a+l])+fy*((1-fx)*grid[b+k]+fx*grid[b+l]));
+      }
+    }
+  }
+  for(let i=0;i<values.length;i++)data[4*i]=Math.min(255,Math.max(0,128+values[i]*181));
+  const map=new T.DataTexture(data,size,size);
+  map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.generateMipmaps=true;map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+  map.needsUpdate=true;
+  return map;
+}
+
+// Project the actual lights onto the wet road from the current camera.
+// This is evaluated in the road and water shaders. No mirrored scene,
+// no extra water rectangles and no screen-edge cuts in the rear glints.
+const roadLightGLSL=`
+  uniform vec4 vehiclePose; // XZ and local rearward direction
+  uniform vec3 vehicleLight; // tail, headlamps, tyre speed
+  uniform vec3 lens[3]; // XZ and influence of approaching streetlights
+  vec2 carSpace(vec2 p){
+    vec2 q=p-vehiclePose.xy;
+    return vec2(dot(q,vec2(vehiclePose.w,-vehiclePose.z)),dot(q,vehiclePose.zw));
+  }
+  vec3 rearGlint(vec2 local,vec2 ripple){
+    if(local.y<2.52 || local.y>6. || vehicleLight.x<.001)return vec3(0.);
+    vec2 eye=carSpace(cameraPosition.xz);
+    float ratio=.72/(.72+max(cameraPosition.y,.08));
+    vec2 offset=local-eye*ratio+ripple;
+    float run=local.y-2.52;
+    vec2 spread=vec2((abs(offset.x)-.64*(1.-ratio))/(.21+.15*run),
+                     (offset.y-2.71*(1.-ratio))/(.72+.22*vehicleLight.z));
+    float glow=exp(-dot(spread,spread))*smoothstep(.01,.38,run);
+    float spill=exp(-1.2*run-1.1*local.x*local.x)*smoothstep(.0,.36,run);
+    return vec3(1.,.026,.005)*vehicleLight.x*(1.29*glow+.36*spill);
+  }
+  vec3 lampGlint(vec2 p,vec2 ripple){
+    float t=cameraPosition.y/(max(cameraPosition.y,.1)+6.69);
+    float bright=0.,pool=0.;
+    for(int i=0;i<3;i++){
+      vec2 delta=mix(cameraPosition.xz,lens[i].xy,t)-p+ripple;
+      float dist=abs(lens[i].y-cameraPosition.z);
+      vec2 q=delta/vec2(.32+.013*dist,1.53+.159*dist);
+      float k=dot(q,q)+1.;
+      bright+=lens[i].z/(k*k);
+      vec2 s=(p-lens[i].xy)*vec2(.22,.17);
+      pool+=lens[i].z/max(1.,1.+dot(s,s)*2.);
+    }
+    return vec3(1.,.74,.48)*(.86*bright+.047*pool);
+  }
+`;
+
+function ground(T,kind,light){
   const dirt=kind==='dirt',grass=kind==='grass',paved=kind==='asphalt';
   const tile=name=>{
     const t=new T.TextureLoader().load(new URL('./terrain/'+kind+'-'+name+'.jpg',import.meta.url).href);
@@ -37,7 +99,8 @@ function ground(T,kind){
   base.encoding=T.sRGBEncoding;
   const m=new T.MeshStandardMaterial({map:base,vertexColors:true,roughness:grass?.96:dirt?.86:.77,
     normalMap:tile('normal'),roughnessMap:tile('rough'),
-    normalScale:new T.Vector2().setScalar(paved?.28:grass?.61:.39),metalness:0});
+    normalScale:new T.Vector2().setScalar(paved?.28:grass?.61:.39),metalness:0,
+    transparent:(paved||dirt),depthWrite:true,alphaTest:.008});
   if(paved)m.color.setRGB(.63,.74,.83);
   if(dirt)m.color.setRGB(.76,.79,.83);
   const overlay=grass?photo(T,'leaves',1024):dirt?photo(T,'tracks'):null;
@@ -53,27 +116,81 @@ function ground(T,kind){
     vec3 mud=texture2D(fieldMap,tc).rgb;
     float weight=band*(.46+.54*tread)*smoothstep(0.,8.,roadUV.y)*(1.-smoothstep(192.,209.,roadUV.y));
     sampledDiffuseColor.rgb=mix(sampledDiffuseColor.rgb,mud,weight);
+    // Soft noise-warped edge blend into verge grass (no hard razor border!)
+    float eNoise=sin(roadUV.y*1.3+roadUV.x*2.1)*.22+sin(roadUV.y*3.7-roadUV.x*1.4)*.11;
+    float edgeFade=abs(roadUV.x)>5.9 ? 1. : 1.-smoothstep(1.97,2.66,abs(roadUV.x)+eNoise);
+    sampledDiffuseColor.rgb=mix(vec3(.13,.14,.095),sampledDiffuseColor.rgb,smoothstep(0.,.65,edgeFade));
+    diffuseColor.a*=edgeFade;
   `:grass?`
     float spread=sin(roadUV.y*.72+roadUV.x*.74)+.58*sin(.94*roadUV.x-roadUV.y*.21);
     float fall=smoothstep(.22,2.98,roadUV.x+spread*.85);
     vec3 litter=texture2D(fieldMap,vUv*mat2(.91,.37,-.37,.91)).rgb;
     sampledDiffuseColor.rgb=mix(sampledDiffuseColor.rgb,litter*vec3(.83,.75,.72),fall*(.81+.095*spread));
-  `:'';
-  m.customProgramCacheKey=()=>kind+'-wet4';
+  `:`
+    // Soft weathered gravel/soil edge blending on outer asphalt shoulders (erases razor seam!)
+    float aNoise=sin(roadUV.y*1.1+roadUV.x*2.4)*.24+sin(roadUV.y*3.1-roadUV.x*1.9)*.12;
+    float aEdge=smoothstep(3.45,4.16,abs(roadUV.x)+aNoise);
+    sampledDiffuseColor.rgb=mix(sampledDiffuseColor.rgb,vec3(.11,.108,.092),aEdge*.72);
+    diffuseColor.a*=1.-smoothstep(3.68,4.18,abs(roadUV.x)+aNoise*.85);
+  `;
+  m.customProgramCacheKey=()=>kind+'-night5';
   m.onBeforeCompile=shader=>{
     if(overlay)shader.uniforms.fieldMap={value:overlay};
     shader.vertexShader='attribute vec2 lane; varying vec2 roadUV;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\nroadUV=lane;');
     shader.fragmentShader='varying vec2 roadUV;\n'+shader.fragmentShader;
-    if(overlay)shader.fragmentShader='uniform sampler2D fieldMap;\n'+shader.fragmentShader.replace(
+    if(overlay)shader.fragmentShader='uniform sampler2D fieldMap;\n'+shader.fragmentShader;
+    shader.fragmentShader=shader.fragmentShader.replace(
       '#include <map_fragment>',T.ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;',layer+'\ndiffuseColor *= sampledDiffuseColor;'));
-    if(!grass)shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+    if(grass)return;
+    Object.assign(shader.uniforms,light);
+    // The road vertices are already in world coordinates.
+    shader.vertexShader='varying vec3 bedPoint;\n'+shader.vertexShader.replace('roadUV=lane;','roadUV=lane;bedPoint=position;');
+    shader.fragmentShader=roadLightGLSL+'varying vec3 bedPoint; uniform sampler2D wetNoise;\n'+shader.fragmentShader;
+    shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
-      float wheelPath=abs(abs(roadUV.x)-.88);
-      float runoff=sin(roadUV.y*.79+sin(roadUV.x*7.))*sin(roadUV.x*3.7+roadUV.y*.38);
-      float film=clamp(.37+.27*runoff+.47*(1.-smoothstep(.07,.38,wheelPath)),0.,1.);
-      roughnessFactor=clamp(roughnessFactor*(1.-.6*film)+.13*(sampledDiffuseColor.r-.15),.16,.97);
-      diffuseColor.rgb*=1.-.32*film;
+      float runoff=texture2D(wetNoise,bedPoint.xz*vec2(.165,.115)).r;
+      float laneX=${paved?'abs(roadUV.x)-1.86':'roadUV.x'};
+      float track=abs(abs(laneX+(runoff-.5)*.13)-.88);
+      float rut=1.-smoothstep(.058,.29,track);
+      float grit=clamp((sampledDiffuseColor.r-${paved?'.067':'.20'})*2.8,-.25,.4);
+      float pools=texture2D(wetNoise,bedPoint.xz*mat2(.054,.037,-.021,.043)).r;
+      float coverage=runoff-.39*grit+.57*(pools-.5);
+      float film=${paved?
+        '.15+.85*smoothstep(.36,.77,coverage+.17*rut)':
+        'smoothstep(.37,.84,coverage+.52*rut+.14*clamp(-bedPoint.y*29.,0.,1.))*(1.-smoothstep(1.23,2.48,abs(roadUV.x)))'};
+      roughnessFactor=mix(roughnessFactor,.22,film);
+      diffuseColor.rgb*=1.-.31*film;
+    `).replace('#include <output_fragment>',`
+      vec2 q=carSpace(bedPoint.xz);
+      vec3 eye=normalize(cameraPosition-bedPoint);
+      vec3 N=inverseTransformDirection(normal,viewMatrix);
+      vec2 wave=N.xz*(.93-.6*film)+vec2(grit*.13,(runoff-.5)*.45);
+      float grazing=1.-clamp(eye.y,0.,1.);
+      float glitter=clamp(.84+grit*2.6+dot(N.xz,vec2(1.04,2.45)),.15,1.66);
+      // A wider slice of sky is visible over the highway than through the canopy.
+      float openSky=1.-smoothstep(.07,.57,abs(eye.x+wave.x*.51));
+      vec3 reflection=vec3(.105,.156,.218)*(${paved?'.21+.79*openSky':'.47+.75*openSky'})*(.26+.74*grazing*grazing);
+      ${paved?`
+      vec2 moon=vec2(eye.x+.007,eye.y-.165)+wave*.42;
+      moon*=vec2(12.,5.7);
+      float shine=1./(1.+dot(moon,moon));
+      reflection+=vec3(.30,.365,.43)*shine*shine;
+      reflection+=lampGlint(bedPoint.xz,wave*1.4);
+      `:`
+      // The sky catches in interrupted strips along the compressed tread.
+      reflection+=vec3(.14,.19,.25)*rut*grazing*(.38+.62*openSky);
+      `}
+      outgoingLight+=reflection*film*glitter;
+      // A contact shadow follows the body even where the ground is uneven.
+      float contact=1.-smoothstep(.0,.59,max(abs(q.x)-.81,abs(q.y)-2.31));
+      outgoingLight*=1.-contact*.86;
+      outgoingLight+=rearGlint(q,wave*.55)*(.18+1.12*film)*glitter;
+      float ahead=-q.y;
+      float beam=smoothstep(2.6,5.,ahead)*(1.-smoothstep(9.,24.,ahead))*
+        (1.-smoothstep(.48,1.8,abs(q.x)/max(1.,.27*ahead)));
+      outgoingLight+=vec3(1.,.76,.49)*vehicleLight.y*beam*(diffuseColor.rgb*.52+film*.017);
+      #include <output_fragment>
     `);
   };
   return m;
@@ -107,7 +224,7 @@ function scatter(pit,z0,spacing,pos,color,lane,uv,idx){
         // Sink the base into the slope. Keep the chipped top planar.
         const baseY=h<0?Math.min(y,surface(pz,px)+(dirt?.005:0)):y;
         pos.push(route(pz)+px,baseY+h*thickness,pz+z0);
-        lane.push(px,pz);
+        lane.push(dirt?px:px+route(pz)-highway(pz),pz);
         uv.push(px/spacing,-pz/spacing);
         const light=value*(h<0?.26:1);
         color.push(light,light*.96,light*.86);
@@ -121,7 +238,12 @@ function scatter(pit,z0,spacing,pos,color,lane,uv,idx){
 // Split into short independently culled sectors. Increase sampling locally
 // around the potholes; the wheel physics uses the exact same surface().
 export function pavement(T,group,z0){
-  const asphalt=ground(T,'asphalt'),dirt=ground(T,'dirt'),grass=ground(T,'grass');
+  const light={
+    wetNoise:{value:rainPattern(T)},vehiclePose:{value:new T.Vector4(0,-1000,0,1)},
+    vehicleLight:{value:new T.Vector3()},lens:{value:Array.from({length:3},()=>new T.Vector3())}
+  };
+  const asphalt=ground(T,'asphalt',light),dirt=ground(T,'dirt',light),grass=ground(T,'grass');
+  asphalt.addEventListener('dispose',()=>light.wetNoise.value.dispose());
   function strip(name,from,to,step,n,point,mat,detail=false){
     const spacing=mat===dirt?2.32:mat===asphalt?1.68:2.21;
     const regular=Array.from({length:n+1},(_,i)=>2*i/n-1);
@@ -151,7 +273,9 @@ export function pavement(T,group,z0){
           pos.push(x,y,d+z0);
           uv.push((detail?delta:x)/spacing,-d/spacing);
           const margin=Math.min(Math.abs(x-highway(d))-4.18,d<211?Math.abs(delta)-2.58:Infinity);
-          lane.push(mat===grass?margin:detail?delta:6,d);
+          // Asphalt and its stripes are centred on the highway, not the right lane.
+          // Sentinel 6 marks gravel, which continues under the grass bank.
+          lane.push(mat===grass?margin:mat===asphalt?x-highway(d):detail?delta:6,d);
           const wave=.5+.5*Math.sin(x*1.66+d*.69+Math.sin(d*.4))*Math.sin(x*.73-d*.22);
           let tint=.85+.24*wave;
           if(detail){
@@ -231,17 +355,17 @@ export function pavement(T,group,z0){
       },grass);
     }
   }
-  return puddles(T,group,z0);
+  return puddles(T,group,z0,light);
 }
 
-function puddles(T,group,z0){
+function puddles(T,group,z0,lighting){
   const clock={value:0},lamp={value:new T.Vector4()};
   const wakes=Array.from({length:8},()=>new T.Vector4(0,0,-10,0));
   // r143 does not upload cameraPosition to unlit materials without an
   // environment map. ShaderMaterial also gets the mirror camera's position.
   const m=new T.ShaderMaterial({
     name:'Rainwater',transparent:true,depthWrite:false,fog:true,
-    uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),rainSeconds:clock,roadLamp:lamp,impacts:{value:wakes}},
+    uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),...lighting,rainSeconds:clock,roadLamp:lamp,impacts:{value:wakes}},
     vertexShader:`
       #include <fog_pars_vertex>
       attribute float waterDepth;
@@ -255,7 +379,7 @@ function puddles(T,group,z0){
         #include <fog_vertex>
       }
     `,
-    fragmentShader:`
+    fragmentShader:roadLightGLSL+`
     #include <common>
     #include <fog_pars_fragment>
       uniform float rainSeconds;
@@ -306,6 +430,7 @@ function puddles(T,group,z0){
       float edge=1.-smoothstep(.0001,.004,depthM);
       vec3 water=mix(vec3(.064,.051,.036),vec3(.016,.028,.036),deep);
       vec3 tint=mix(water,sky,.32+.68*fresnel)+vec3(1.,.66,.32)*lamp;
+      tint+=lampGlint(p,n*4.)+rearGlint(carSpace(p),n*1.8);
       tint+=vec3(.59,.8,.91)*(.21*abs(ripple)+.088*edge+.16*min(1.,foam));
       gl_FragColor=vec4(tint,clamp(.38+.44*deep+.58*fresnel+lamp+foam,.23,.96));
       #include <tonemapping_fragment>
@@ -338,13 +463,27 @@ function puddles(T,group,z0){
     const water=new T.Mesh(g,m);
     water.name='Rain pool '+d;
     water.position.set(route(d)+x,level,z0+d);
-    water.renderOrder=-1;
+    water.renderOrder=1;
     group.add(water);
   }
   let cursor=0;
-  return (dt,light,events)=>{
+  return (dt,light,events,car,yaw,tail,headlights,speed,lamps,d)=>{
     clock.value+=dt;
     lamp.value.copy(light.position).setW(light.intensity*.1);
+    if(car){
+      lighting.vehiclePose.value.set(car.x,car.z,Math.sin(yaw),Math.cos(yaw));
+      lighting.vehicleLight.value.set(Math.sqrt(tail),headlights,Math.min(1,Math.abs(speed)/25));
+    }
+    // One nearby lamp and the next two. Fade the outer ones to zero before
+    // changing slots, so no reflection pops as the vehicle passes the pole.
+    let first=lamps.length-1;
+    while(first>0&&lamps[first].along>d+14)first--;
+    for(let i=0;i<3;i++){
+      const target=lighting.lens.value[i],bulb=lamps[first-i];
+      if(!bulb){target.set(0,0,0);continue;}
+      const distance=d-bulb.along;
+      target.set(bulb.head.x,bulb.head.z,blend(distance,-13,0)*blend(distance,68,41));
+    }
     if(events)for(const e of events){
       const strength=Math.min(1,Math.abs(e.speed)/14)*Math.min(1,e.depth*40);
       wakes[cursor++%wakes.length].set(e.x,e.z+z0,clock.value,strength);

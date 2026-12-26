@@ -1,7 +1,8 @@
 'use strict';
-// A single reusable ground mesh and one instanced draw for the mansion yard.
+// The ground and a sparse blade layer are persistent. Only a compact ring of
+// detailed blades follows the player, including in the CCTV and mirror views.
 const MansionGrass=(()=>{
-  let patch;
+  let patch,updateGrass,woodland;
   const caches=[[-5.12,-18.35],[-7.76,-18.79],[-5.21,-20.95]];
   function clearing(x,z){
     const a=Math.abs(x);
@@ -78,10 +79,13 @@ const MansionGrass=(()=>{
       }
       faces.push(k,k+2,k+1,k+1,k+2,k+3,k+2,k+4,k+3);
     }
-    const geom=new THREE.BufferGeometry();
-    geom.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-    geom.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-    geom.setIndex(faces);geom.computeVertexNormals();
+    function blades(indices){
+      const geom=new THREE.BufferGeometry();
+      geom.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+      geom.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+      geom.setIndex(indices);geom.computeVertexNormals();
+      return geom;
+    }
     const mat=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.94});
     const wind={value:0};
     mat.onBeforeCompile=s=>{
@@ -89,11 +93,16 @@ const MansionGrass=(()=>{
       s.vertexShader='uniform float windTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
         vec3 anchor=instanceMatrix[3].xyz;
         float phase=windTime+anchor.x*.72+anchor.z*.53;
+        #ifdef NEAR_BLADES
+          transformed.y*=1.-smoothstep(7.,12.,distance(anchor.xz,cameraPosition.xz));
+        #endif
         transformed.x+=position.y*position.y*(.45*sin(phase)+.14*sin(2.3*phase));`);
       s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vec3(.042,.058,.078);');
     };
     const count=small?4500:11300;
-    const grass=new THREE.InstancedMesh(geom,mat,count),dummy=new THREE.Object3D();
+    // Three persistent blades use one triangle each. Match the same tips and
+    // anchors in both levels so the silhouettes remain stable when moving.
+    const grass=new THREE.InstancedMesh(blades([0,1,4,5,6,9,10,11,14]),mat,count),dummy=new THREE.Object3D();
     grass.name='Bent meadow grass';grass.frustumCulled=false;grass.raycast=()=>{};
     grass.onBeforeRender=()=>{wind.value=performance.now()*.0012;};
     let i=0;
@@ -113,9 +122,57 @@ const MansionGrass=(()=>{
       grass.setColorAt(i++,new THREE.Color().setRGB(.48+rand()*.48,.47+.48*density,.55+rand()*.36));
     }
     grass.count=i;group.add(grass);
-    import('./expedition/impala-1967/grove.js?v=grove1').then(m=>m.estate(THREE,group))
+    const close=mat.clone();
+    close.defines={...mat.defines,NEAR_BLADES:1};
+    close.onBeforeCompile=mat.onBeforeCompile;
+    const detail=new THREE.InstancedMesh(blades(faces.slice(27)),close,i);
+    detail.name='Meadow detail';detail.frustumCulled=false;detail.raycast=()=>{};
+    detail.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const color=new THREE.Color();
+    detail.setColorAt(0,color);
+    detail.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    group.add(detail);
+    let lastX=Infinity,lastZ=Infinity;
+    updateGrass=(x,z)=>{
+      woodland?.update(z,x);
+      // During the drive the entire estate is well behind the fog.
+      const visible=Math.abs(x)<57 && z<55 && z>-63;
+      lawn.visible=grass.visible=visible;
+      if(!visible){detail.visible=false;lastX=Infinity;return;}
+      if((x-lastX)**2+(z-lastZ)**2<2.25)return;
+      lastX=x;lastZ=z;
+      const source=grass.instanceMatrix.array;
+      let n=0;
+      for(let j=0;j<i;j++){
+        if((source[16*j+12]-x)**2+(source[16*j+14]-z)**2>14*14)continue;
+        grass.getMatrixAt(j,dummy.matrix);detail.setMatrixAt(n,dummy.matrix);
+        grass.getColorAt(j,color);detail.setColorAt(n++,color);
+      }
+      detail.count=n;detail.visible=n>0;
+      if(n)for(const attr of [detail.instanceMatrix,detail.instanceColor]){
+        attr.updateRange.count=n*attr.itemSize;attr.needsUpdate=true;
+      }
+    };
+    import('./expedition/impala-1967/grove.js?v=cottage1').then(m=>{woodland=m.estate(THREE,group);})
       .catch(err=>console.warn('Mansion woodland',err));
     return group;
   }
-  return {add(scene){if(!patch)patch=build();scene.add(patch);}};
+  return {add(scene){
+    if(!patch)patch=build();
+    if(patch.parent===scene)return;
+    scene.add(patch);
+    // Three r143 uploads instance data before a mesh's onBeforeRender.
+    // Update on the scene instead, restoring the old hook on map changes.
+    const previous=scene.onBeforeRender;
+    function before(renderer,world,camera,target){
+      previous.call(this,renderer,world,camera,target);
+      const p=camera.matrixWorld.elements;
+      updateGrass(p[12],p[14]);
+    }
+    scene.onBeforeRender=before;
+    patch.addEventListener('removed',function detach(){
+      if(scene.onBeforeRender===before)scene.onBeforeRender=previous;
+      patch.removeEventListener('removed',detach);
+    });
+  }};
 })();

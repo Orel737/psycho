@@ -1,5 +1,5 @@
 import {vehicle,limit,blend,FORK,STOP} from './handling.js?v=grove1';
-import {buildRoute} from './road.js?v=grove1';
+import {buildRoute} from './road.js?v=night8';
 import {shots} from './arrival.js?v=ride1';
 
 function tires(audio){
@@ -226,7 +226,7 @@ export function drive(T,api,car,model,rig,hud){
     }
     car.position.set(s.x,park.y,park.z+s.d);car.rotation.y=parkRot+s.yaw;
     rig.set('Steering',s.steer);rig.set('Throttle',gas);rig.set('Brake',brake);
-    rig.update(dt);rig.roadFeedback(s.roll,s.pitch,s.speed,s.shock);wheels.animate(s);noise?.update(s);
+    rig.update(dt);rig.roadFeedback(s.roll,s.pitch,s.speed,s.shock,dt,s.steer);wheels.animate(s);noise?.update(s);
     driver??=seatDriver(T,api,rig);
     driver?.frame(car,s,cut,view!==0);
     followYaw+=(s.yaw-followYaw)*(1-Math.exp(-dt*6));
@@ -239,11 +239,11 @@ export function drive(T,api,car,model,rig,hud){
       if(view===2){
         // Chase from above with yaw lag. Keep the suspension visible below
         // the camera, without feeding the wheel impacts back into this view.
-        const yaw=followYaw+look,range=7.05+limit((1.35-camera.aspect)*3,0,3);
-        camera.position.set(0,3.72+tilt*2.5,range).applyAxisAngle(up,yaw).add(car.position);
-        aim.set(0,.4,-2.82).applyAxisAngle(up,yaw).add(car.position);
+        const yaw=followYaw+look,range=7.15+limit((1.55-camera.aspect)*3.5,0,4);
+        camera.position.set(0,3.25+tilt*2.5,range).applyAxisAngle(up,yaw).add(car.position);
+        aim.set(0,.46,-1.96).applyAxisAngle(up,yaw).add(car.position);
         camera.lookAt(aim);
-        camera.fov=56+Math.abs(s.speed)*.18;
+        camera.fov=46.5+limit((1.65-camera.aspect)*19,0,19)+Math.abs(s.speed)*.105;
       }else if(view===1){
         camera.position.set(.26,1.06+s.lift,-.526).applyAxisAngle(up,s.yaw).add(car.position);
         aim.set(-.402,.974+s.lift,.078).applyAxisAngle(up,s.yaw).add(car.position);
@@ -276,7 +276,7 @@ export function drive(T,api,car,model,rig,hud){
     camera.updateProjectionMatrix();camera.updateMatrixWorld();
     previousYaw=l.yaw=camera.rotation.y;previousPitch=l.pitch=camera.rotation.x;
     l.x=camera.position.x;l.y=camera.position.y;l.z=camera.position.z;
-    road.update(dt,s.d,camera,s.speed,cut<0?s.sprays:null);
+    road.update(dt,s.d,camera,s.speed,cut<0?s.sprays:null,car.position,s.yaw,rig.get('StopLamp'),rig.get('Headlights'));
     return cut>=1;
   }
   return {frame,state:s,get cut(){return cut;},
