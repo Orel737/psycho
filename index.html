@@ -816,8 +816,9 @@
 <script src="assets_data/investigation/motion.js"></script>
 <script src="assets_data/investigation/rehearsal.js"></script>
 <script src="assets_data/investigation/attention.js?v=1"></script>
-<script src="assets_data/investigation/haunt.js?v=signal3"></script>
-<script src="assets_data/investigation/preloader.js?v=1"></script>
+<script src="assets_data/investigation/haunt.js?v=realghost2"></script>
+<script src="assets_data/investigation/horror_director.js?v=5"></script>
+<script src="assets_data/investigation/preloader.js?v=3"></script>
 <script>
 (() => {
   'use strict';
@@ -1211,35 +1212,40 @@
   // --- REAL-SAMPLE BINAURAL 3D HRTF + STONE MANSION CONVOLVER IR AUDIO ENGINE ---
   const _audFwd = new THREE.Vector3(), _audUp = new THREE.Vector3(), _audPos = new THREE.Vector3();
 
-  // Verified CC0 / Free CORS-Enabled OGG Foley Samples (Google Sound Library)
+  // 100% Local Studio-Recorded OGG/MP3 Foley & Horror SFX (zero external CDN dependency)
   const SOUND_MANIFEST = {
-    doorCreak: 'https://actions.google.com/sounds/v1/doors/creaking_wooden_door.ogg',
-    doorOpen: 'https://actions.google.com/sounds/v1/doors/wood_door_open.ogg',
-    doorSlam: 'https://actions.google.com/sounds/v1/doors/wood_door_close_hard.ogg',
-    doorKnob: 'https://actions.google.com/sounds/v1/doors/door_knob.ogg',
-    lightSwitch: 'https://actions.google.com/sounds/v1/household/wall_light_switch_medium.ogg',
-    flashClick: 'https://actions.google.com/sounds/v1/household/lamp_switch_on_off.ogg',
-    uiClick: 'https://actions.google.com/sounds/v1/office/button_push.ogg',
-    breathRattle: 'https://actions.google.com/sounds/v1/human_voices/death_rattle_breath.ogg',
-    breathEcho: 'https://actions.google.com/sounds/v1/human_voices/breathing_echo_space.ogg',
-    breathHuman: 'https://actions.google.com/sounds/v1/human_voices/human_breathing.ogg',
-    frostIce: 'https://actions.google.com/sounds/v1/impacts/ice_crash_crumble.ogg',
-    frostWind: 'https://actions.google.com/sounds/v1/weather/wind_through_window.ogg',
-    hallowWind: 'https://actions.google.com/sounds/v1/horror/hallow_wind.ogg',
-    ambientHum: 'https://actions.google.com/sounds/v1/horror/ambient_hum_pitched.ogg',
-    ghostSteps: 'https://actions.google.com/sounds/v1/foley/soggy_steps.ogg',
-    woodStep: 'https://actions.google.com/sounds/v1/foley/walking_wood_floor_house.ogg',
-    gravelStep: 'https://actions.google.com/sounds/v1/foley/walk_gravel.ogg',
-    nailScrape: 'https://actions.google.com/sounds/v1/foley/finger_nails_scratch_wood.ogg',
-    ghostScream: 'https://actions.google.com/sounds/v1/horror/female_monster_attacking.ogg',
-    ghostGrowl: 'https://actions.google.com/sounds/v1/horror/female_monster_growls.ogg',
-    ghostWrite: 'https://actions.google.com/sounds/v1/foley/drawing_on_paper_with_charcoal.ogg',
-    glassShatter: 'https://actions.google.com/sounds/v1/impacts/glass_windows_breaking.ogg',
-    propCrash: 'https://actions.google.com/sounds/v1/impacts/crash.ogg',
-    shotgunFire: 'https://actions.google.com/sounds/v1/weapons/rifle_shot_echo.ogg',
-    shotgunReload: 'https://actions.google.com/sounds/v1/weapons/shot_gun_handling.ogg',
-    shellDrop: 'https://actions.google.com/sounds/v1/weapons/shell_casings_handgun.ogg',
-    smudgeLight: 'https://actions.google.com/sounds/v1/household/gas_stove_lighter.ogg',
+    doorCreak: './assets_data/sfx/door_creak.ogg',
+    doorOpen: './assets_data/sfx/wood_door_open.ogg',
+    doorSlam: './assets_data/sfx/door_slam.ogg',
+    doorKnob: './assets_data/sfx/door_knob.ogg',
+    doorKnock: './assets_data/sfx/door_knock.ogg',
+    phoneRing: './assets_data/sfx/phone_ring.ogg',
+    lightSwitch: './assets_data/sfx/light_switch.ogg',
+    flashClick: './assets_data/sfx/lamp_switch.ogg',
+    uiClick: './assets_data/sfx/ui_click.ogg',
+    breathRattle: './assets_data/sfx/death_breath.ogg',
+    deathBreath: './assets_data/sfx/death_breath.ogg',
+    breathEcho: './assets_data/sfx/breath_echo.ogg',
+    breathHuman: './assets_data/sfx/breath_human.ogg',
+    frostIce: './assets_data/sfx/ice_crash.ogg',
+    frostWind: './assets_data/sfx/hallow_wind.ogg',
+    hallowWind: './assets_data/sfx/hallow_wind.ogg',
+    ambientHum: './assets_data/sfx/horror_ambient.ogg',
+    ghostSteps: './assets_data/sfx/soggy_steps.ogg',
+    woodStep: './assets_data/sfx/walking_wood.ogg',
+    gravelStep: './assets_data/sfx/walk_gravel.ogg',
+    nailScrape: './assets_data/sfx/nail_scrape.ogg',
+    ghostScream: './assets_data/sfx/ghost_scream.ogg',
+    ghostGrowl: './assets_data/sfx/ghost_growl.ogg',
+    ghostWrite: './assets_data/sfx/ghost_write.ogg',
+    glassShatter: './assets_data/sfx/glass_shatter.ogg',
+    propCrash: './assets_data/sfx/impact_crash.ogg',
+    impactCrash: './assets_data/sfx/impact_crash.ogg',
+    stingerGlitch: './assets_data/sfx/stinger_glitch.mp3',
+    shotgunFire: './assets_data/sfx/rifle_shot_echo.ogg',
+    shotgunReload: './assets_data/sfx/shot_gun_handling.ogg',
+    shellDrop: './assets_data/sfx/shell_casings.ogg',
+    smudgeLight: './assets_data/sfx/gas_lighter.ogg',
     womanCry: './assets_data/sfx/woman_cry.mp3',
     womanMoan: './assets_data/sfx/woman_moan.mp3',
     womanLaugh: './assets_data/sfx/woman_laugh.mp3',
@@ -1421,7 +1427,7 @@
 
     preloadAllSamples() {
       this.loadingStarted = true;
-      const prio = ['scareHit', 'womanCry', 'womanMoan', 'childLaugh', 'breakerBoom', 'doorOpen', 'doorCreak', 'doorSlam', 'doorKnob', 'lightSwitch', 'flashClick', 'uiClick', 'woodStep', 'gravelStep', 'ghostSteps', 'breathRattle', 'frostIce', 'frostWind', 'ambientHum'];
+      const prio = ['scareHit', 'ghostScream', 'ghostGrowl', 'doorKnock', 'phoneRing', 'impactCrash', 'glassShatter', 'deathBreath', 'nailScrape', 'womanCry', 'womanMoan', 'childLaugh', 'breakerBoom', 'doorOpen', 'doorCreak', 'doorSlam', 'doorKnob', 'lightSwitch', 'flashClick', 'uiClick', 'woodStep', 'gravelStep', 'ghostSteps', 'frostIce', 'ambientHum'];
       prio.forEach(k => this.loadSample(k, SOUND_MANIFEST[k]));
       Object.keys(SOUND_MANIFEST).forEach(k => {
         if (!prio.includes(k)) setTimeout(() => this.loadSample(k, SOUND_MANIFEST[k]), 250);
@@ -1436,29 +1442,17 @@
           const src = this.ctx.createBufferSource();
           src.buffer = rec.buf; src.loop = true; src.playbackRate.value = 0.85;
           const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420;
-          const g = this.humGain = this.ctx.createGain(); g.gain.value = currentMapId === "mansion" ? 0 : .095;
+          const g = this.humGain = this.ctx.createGain(); g.gain.value = currentMapId === "mansion" ? 0 : .026;
           src.connect(lp); lp.connect(g); g.connect(this.dryBus);
           src.start();
           this.ambientHumNode = src;
         }
       } else if (key === 'frostWind' && !this.frostWindNode && this.frostWindGain) {
-        const rec = this.samples.get('frostWind');
-        if (rec) {
-          const src = this.ctx.createBufferSource();
-          src.buffer = rec.buf; src.loop = true; src.playbackRate.value = 0.92;
-          src.connect(this.frostWindGain);
-          src.start();
-          this.frostWindNode = src;
-        }
+        // Disabled continuous frost wind hiss to stop repetitive "shuh-shuh" noise loop
+        return;
       } else if (key === 'breathRattle' && !this.breathSampleSrc && this.breathSampleGain) {
-        const rec = this.samples.get('breathRattle');
-        if (rec) {
-          const src = this.ctx.createBufferSource();
-          src.buffer = rec.buf; src.loop = true; src.playbackRate.value = 0.88;
-          src.connect(this.breathSampleGain);
-          src.start();
-          this.breathSampleSrc = src;
-        }
+        // Disabled continuous looping breath rattle ("shuh-shuh-shuh") — real breaths trigger only on horror cues!
+        return;
       }
     }
 
@@ -1543,47 +1537,14 @@
 
     initBinauralBreathNode() {
       if (!this.ctx || !this.noiseBuf || this.breathPanner) return;
-      // Soft filtered air bed + Real Human Death-Rattle Breathing sample fed straight through 14cm Left-Ear HRTF Panner!
-      const src = this.ctx.createBufferSource();
-      src.buffer = this.noiseBuf; src.loop = true;
-
-      const bp = this.ctx.createBiquadFilter();
-      bp.type = 'bandpass'; bp.frequency.value = 1150; bp.Q.value = 2.0;
-
-      const formLP = this.ctx.createBiquadFilter();
-      formLP.type = 'lowpass'; formLP.frequency.value = 2800;
-
-      const noiseBedG = this.ctx.createGain();
-      noiseBedG.gain.value = 0.25;
-
-      const sampleGain = this.ctx.createGain();
-      sampleGain.gain.value = 1.65;
-
-      const g = this.ctx.createGain();
-      g.gain.value = 0.0;
-
-      const panner = this.ctx.createPanner();
-      panner.panningModel = 'HRTF';
-      panner.distanceModel = 'inverse';
-      panner.refDistance = 0.065;
-      panner.maxDistance = 12.0;
-      panner.rolloffFactor = 2.1;
-
-      const wetSend = this.ctx.createGain();
-      wetSend.gain.value = 0.14;
-
-      src.connect(bp); bp.connect(formLP); formLP.connect(noiseBedG); noiseBedG.connect(g);
-      sampleGain.connect(g);
-      g.connect(panner);
-      panner.connect(this.dryBus);
-      panner.connect(wetSend);
-      wetSend.connect(this.reverbSendBus);
-
-      src.start();
-      this.breathPanner = panner;
-      this.breathGain = g;
-      this.breathBP = bp;
-      this.breathSampleGain = sampleGain;
+      // Keep panner placeholder only (no continuous pink-noise looping source!)
+      this.breathPanner = this.ctx.createPanner();
+      this.breathGain = this.ctx.createGain();
+      this.breathGain.gain.value = 0.0;
+      this.breathBP = this.ctx.createBiquadFilter();
+      this.breathSampleGain = this.ctx.createGain();
+      this.breathSampleGain.gain.value = 0.0;
+      return;
     }
 
     startAmbient() {
@@ -1607,7 +1568,7 @@
       const x0 = local.x, z0 = local.z, x1 = srcPos.x, z1 = srcPos.z;
       const dx = x1 - x0, dz = z1 - z0;
       const dist = Math.hypot(dx, dz);
-      if (currentMapId==='mansion'&&Math.abs(srcPos.y-local.y)>2.45) return {cutoff:650,gainMul:.24,reverbAdd:.05};
+      if (currentMapId==='mansion'&&Math.abs(srcPos.y-local.y)>2.15) return {cutoff:340,gainMul:.14,reverbAdd:.08};
       if (dist < 0.75) return { cutoff: 18000, gainMul: 1.0, reverbAdd: 0 };
 
       let blockedCount = 0;
@@ -1642,8 +1603,8 @@
       }
 
       if (blockedCount === 0) return { cutoff: 18000, gainMul: 1.0, reverbAdd: 0 };
-      if (doorBlocked && blockedCount === 1) return { cutoff: 760, gainMul: 0.68, reverbAdd: 0.25 };
-      return { cutoff: Math.max(320, 580 - blockedCount * 95), gainMul: Math.max(0.28, 0.56 / blockedCount), reverbAdd: 0.35 };
+      if (doorBlocked && blockedCount === 1) return { cutoff: 480, gainMul: 0.36, reverbAdd: 0.22 };
+      return { cutoff: Math.max(240, 420 - blockedCount * 85), gainMul: Math.max(0.11, 0.30 / blockedCount), reverbAdd: 0.28 };
     }
 
     setParam(param, val, t, tau = 0.015) {
@@ -1686,9 +1647,9 @@
         panner = this.ctx.createPanner();
         panner.panningModel = 'HRTF';
         panner.distanceModel = 'inverse';
-        panner.refDistance = opts.refDist || 1.1;
-        panner.maxDistance = opts.maxDist || 32.0;
-        panner.rolloffFactor = opts.rolloff || 1.25;
+        panner.refDistance = opts.refDist || 0.9;
+        panner.maxDistance = opts.maxDist || 19.0;
+        panner.rolloffFactor = opts.rolloff || 2.35;
         this.setPannerPos(panner, worldPos.x, worldPos.y !== undefined ? worldPos.y : 1.3, worldPos.z, t);
         occlFilter.connect(panner);
         tailNode = panner;
@@ -1776,39 +1737,18 @@
         }
       }
 
-      // 3. Centimeter-Exact Binaural Real Ghost Ear Breathing behind Left/Right Ear Pinna!
-      if (this.breathPanner && this.breathGain) {
-        const inGhostRoom = typeof getRoomAt === 'function' && getRoomAt(local.x, local.z).id === match.ghostRoom.id;
+      // 3. Real Recorded Death-Breath One-Shot (no repeating synthetic pink-noise "shuh-shuh-shuh" loop!)
+      if (this.breathGain) this.setParam(this.breathGain.gain, 0, t, 0.08);
+      if (this.breathPanner && local.alive && (match.huntActive || match.ghostVisible)) {
         const gDist = dist2D(local.x, local.z, match.ghostPos.x, match.ghostPos.z);
-        const paranoia = clamp((65 - local.sanity) / 65, 0, 1);
-        const targetInt = local.alive ? clamp(
-          (match.huntActive ? 0.34 : 0) +
-          (match.ghostVisible ? 0.28 : 0) +
-          (inGhostRoom ? 0.18 : 0) +
-          paranoia * 0.16,
-          0, 0.48
-        ) : 0;
-
         this.breathSwitchTimer -= dt;
-        if (this.breathSwitchTimer <= 0) {
-          this.breathSwitchTimer = randRange(4.5, 9.5);
+        if (gDist < 6.0 && this.breathSwitchTimer <= 0) {
+          this.breathSwitchTimer = randRange(8.5, 15.0);
           this.breathSide = Math.random() < 0.72 ? -1 : 1;
+          const bPos = { x: match.ghostPos.x, y: match.ghostPos.y + 1.45, z: match.ghostPos.z };
+          const dest = this.createSpatialEmitter(bPos, { refDist: 1.0, maxDist: 12, rolloff: 2.1, reverb: 0.45, cleanupMs: 3200 });
+          if (dest) this.playSample('deathBreath', { sliceDur: 2.2, vol: match.huntActive ? 0.36 : 0.24, pitch: 0.92, dest });
         }
-
-        if (match.ghostVisible && gDist < 5.5 && worldState.ghostEntity && worldState.ghostEntity.bones.head) {
-          worldState.ghostEntity.bones.head.getWorldPosition(_audPos);
-        } else {
-          _audPos.set(this.breathSide * 0.145, -0.025, 0.165);
-          camera.localToWorld(_audPos);
-        }
-        this.setPannerPos(this.breathPanner, _audPos.x, _audPos.y, _audPos.z, t);
-
-        const cycle = (now * 0.00036) % 1.0;
-        const inhale = cycle < 0.40 ? Math.sin((cycle / 0.40) * Math.PI) : 0;
-        const exhale = cycle > 0.48 && cycle < 0.94 ? Math.sin(((cycle - 0.48) / 0.46) * Math.PI) : 0;
-        const breathEnv = Math.max(inhale * 0.68, exhale);
-        this.setParam(this.breathBP.frequency, inhale > 0.05 ? 1680 + inhale * 420 : 620 + exhale * 320, t, 0.04);
-        this.setParam(this.breathGain.gain, targetInt * (0.18 + breathEnv * 0.82), t, 0.04);
       }
 
       // 4. Real Soggy Barefoot Wet Ghost Heel Slaps & Ceiling Nail Scrapes (HRTF Positioned + Door Occluded!)
@@ -7713,7 +7653,7 @@
       void:    './assets_data/wraith_void_animated.glb',
       ghoul:   './assets_data/wraith_ghoul_animated.glb',
       patient: './assets_data/characters/asylum_patient_animated.glb',
-      girl:    './assets_data/characters/ghost_girl_animated.glb?v=3',
+      girl:    './assets_data/characters/ghost_girl_animated.glb?v=4',
       scary:   './assets_data/characters/scary_ghost_animated.glb',
       ashen2:  './assets_data/characters/the_ashen_wraith_animated.glb',
       wailing: './assets_data/characters/the_wailing_shade_animated.glb'
@@ -7721,6 +7661,10 @@
     meshyGlbBufMap: new Map(),
 
     getDesiredVariantUrl() {
+      // ONE unified ghost inside the mansion house (no random swapping between 9 monsters!)
+      if (typeof currentMapId !== 'undefined' && currentMapId === 'mansion') {
+        return this.GHOST_VARIANT_URLS.girl;
+      }
       const gid = (typeof match !== 'undefined' && match.ghostType && match.ghostType.id) ? match.ghostType.id : 'spirit';
       const map = {
         demon:       this.GHOST_VARIANT_URLS.scary,
@@ -7733,7 +7677,7 @@
         puppeteer:   this.GHOST_VARIANT_URLS.girl,
         mourner:     this.GHOST_VARIANT_URLS.bride
       };
-      return map[gid] || this.GHOST_VARIANT_URLS.ashen;
+      return map[gid] || this.GHOST_VARIANT_URLS.girl;
     },
 
     refreshVariant(rig = worldState.ghostEntity) {
@@ -8993,16 +8937,16 @@
         phase: 'idle', timer: 0, cooldown: 0, savedYaw: 0, savedPitch: 0, savedFov: camera.fov,
         get active() { return this.phase !== 'idle'; }
       };
-      new THREE.GLTFLoader().load('./assets_data/characters/ghost_girl_animated.glb?v=3', g => {
+      new THREE.GLTFLoader().load('./assets_data/characters/ghost_girl_animated.glb?v=4', g => {
         const gm = g.scene;
         gm.scale.setScalar(0.92);
         gm.traverse(c => {
           if (c.isMesh && c.material) {
             c.material = c.material.clone();
             c.material.transparent = true;
-            c.material.opacity = 0.90;
-            c.material.emissive = new THREE.Color(0x283e54);
-            c.material.emissiveIntensity = 0.65;
+            c.material.opacity = 0.96;
+            c.material.emissive = new THREE.Color(0x060608);
+            c.material.emissiveIntensity = 0.08;
             c.castShadow = false;
           }
         });
@@ -9387,7 +9331,7 @@
     const swGeo = makeExtrudedSlab(0.12, 0.2, 0.08, 0.01);
     ROOMS.forEach(r => {
       if (!r.lightPos) return;
-      const bulbMat = new THREE.MeshBasicMaterial({ color: r.id === 'van' ? 0xc2f0ff : 0x2a2a2a });
+      const bulbMat = new THREE.MeshBasicMaterial({ color: r.id === 'van' ? 0xc2f0ff : 0x000000 });
       let fixture;
       const bulb = new THREE.Mesh(bulbGeo, bulbMat);
       bulb.position.set(r.lightPos[0], r.lightPos[1], r.lightPos[2]);
@@ -9408,10 +9352,10 @@
         }
       } else if(currentMapId!=='mansion'||r.id!=='van')scene.add(bulb);
 
-      const pt = new THREE.PointLight(r.id === 'van' ? 0xbbe8ff : 0xffe4b3, r.id === 'van' ? 1.05 : 0, 9.5, 1.9);
+      const pt = new THREE.PointLight(r.id === 'van' ? 0xbbe8ff : 0xffe4b3, r.id === 'van' ? 1.05 : 0, 6.8, 2.35);
       pt.position.copy(bulb.position);
       if(currentMapId==='warehouse')pt.position.y -= .15;
-      if(r.floor===-1)pt.distance=5.8;
+      if(r.floor===-1)pt.distance=5.2;
       if(!fixture)scene.add(pt);
       const light=fixture?.light||pt;
       worldState.roomLights.set(r.id, { light, bulbMat, on: r.id === 'van', flickerTimer: 0 });
@@ -9802,9 +9746,8 @@
       ModularArchLoader.placeGLB('agedSocket', sx, sy, sz, srot, false, null, { castShadow: false });
     }
 
-    // #8 Weathered cast-iron skillet resting on kitchen gasStove burner + 2nd hanging flat on backsplash wall (targetMax=0.48m)
+    // #8 Weathered cast-iron skillet resting cleanly on kitchen gasStove burner (floating window duplicate removed!)
     ModularArchLoader.placeGLB('weatheredSkillet', -7.08, 0.902, -12.88, 0.55, false, null, { scale: 1.0, castShadow: true });
-    ModularArchLoader.placeGLB('weatheredSkillet', -6.42, 1.52, -13.34, 0, false, null, { scale: 0.90, rotX: Math.PI / 2, castShadow: false });
 
     // #11 Wild grass clumps scattered naturally around yard corners, porch flanks, evergreens & angel (clear of walkway & dig sites)
     const grassSpots = [
@@ -11492,7 +11435,7 @@
       if (rl) {
         rl.on = ev.on;
         rl.light.intensity = ev.on ? 1.65 : 0;
-        rl.bulbMat.color.setHex(ev.on ? 0xffe4b3 : 0x2a2a2a);
+        rl.bulbMat.color.setHex(ev.on ? 0xffe4b3 : 0x000000);
         const sw = worldState.switches.find(s => s.roomId === ev.roomId);
         audio.lightSwitch(sw ? sw.pos : null);
       }
@@ -11527,7 +11470,7 @@
       if (!ht) return;
       ht.open = !!ev.open;
       ht.targetAngle = ht.open ? -1.82 : 0.0;
-      if (audio && audio.playSample) audio.playSample('doorCreak', { vol: 0.55, pitch: ht.open ? 0.85 : 1.05 });
+      if (audio && audio.playSample) audio.playSample('doorCreak', { vol: 0.45, pitch: ht.open ? 0.85 : 1.05, dest: audio.createSpatialEmitter ? audio.createSpatialEmitter({ x: 1.98, y: 0.4, z: -1.02 }, { refDist: 0.9, maxDist: 14, reverb: 0.45 }) : undefined });
       if (ht.open) {
         ht.scareLeft = ht.startledOnce ? 0.85 : 1.35;
         ht.lungeTime = ht.scareLeft;
@@ -11554,9 +11497,11 @@
         showToast('Вы присматриваетесь к старинному портрету...');
       }
       sp.phase = 'inspect'; sp.timer = 1.45;
-      if (audio && audio.playSample) audio.playSample('doorCreak', { vol: isActor ? 0.25 : 0.14, pitch: 0.65 });
+      if (audio && audio.playSample) audio.playSample('doorCreak', { vol: isActor ? 0.25 : 0.14, pitch: 0.65, dest: audio.createSpatialEmitter ? audio.createSpatialEmitter({ x: 2.43, y: 1.6, z: -1.02 }, { refDist: 0.9, maxDist: 12, reverb: 0.45 }) : undefined });
     } else if (ev.t === 'musicBoxUpdate' || ev.t === 'gramophoneUpdate' || ev.t === 'faucetUpdate') {
       if (typeof assets2212 !== 'undefined' && assets2212.applyNetEvent) assets2212.applyNetEvent(ev);
+    } else if (ev.t === 'horrorDirectorScare') {
+      if (typeof horrorDirector !== 'undefined' && horrorDirector && horrorDirector.startLocal) horrorDirector.startLocal(ev.kind);
     } else if (ev.t === 'candleUpdate') {
       const c = worldState.candles.find(x => x.id === ev.candleId);
       if (c) {
@@ -12215,6 +12160,8 @@
       broadcastWorldEvent({ t: 'gramophoneUpdate', propId: pkt.propId, playing: !!pkt.playing });
     } else if (pkt.t === 'toggleFaucet') {
       broadcastWorldEvent({ t: 'faucetUpdate', propId: pkt.propId, on: !!pkt.on });
+    } else if (pkt.t === 'horrorDirectorScare') {
+      broadcastWorldEvent({ t: 'horrorDirectorScare', kind: pkt.kind });
     } else if (pkt.t === 'placeSalt') {
       broadcastWorldEvent({
         t: 'spawnSaltBarrier',
@@ -13272,7 +13219,7 @@
         rl.on = on;
         if (rl.flickerTimer <= 0) {
           rl.light.intensity = on ? 1.65 : 0;
-          rl.bulbMat.color.setHex(on ? 0xffe4b3 : 0x2a2a2a);
+          rl.bulbMat.color.setHex(on ? 0xffe4b3 : 0x000000);
         }
       });
     }
@@ -15640,7 +15587,9 @@
     animateWorldObjects(dt, now);
     field.tick(dt);haunt.tick(dt,now,len);if(field.active){kit.tick(dt);expedition.tick(dt);}
     assets2212.tick(dt,now);
-    // Reactive nursery soldier & horror patchwork bear swap (driven by music box, hunt, ghost, look-away head snap & proximity!)
+    // Weeping-angel nursery soldier & patchwork bear:
+    // DEAD STILL when you look at them! Head ONLY turns while completely outside player FOV (dot < -0.15).
+    // Sudden violent startle ONLY when crouching close (<2.25m) or stepping right into them (<1.35m), 22s cooldown!
     const musicBoxOn = (typeof assets2212 !== 'undefined' && assets2212.isAnyMusicBoxPlaying && assets2212.isAnyMusicBoxPlaying());
     const nurseryHorror = !!(musicBoxOn || match.huntActive || match.ghostVisible || window.__NURSERY_PUPPET);
     const camFwdX = -Math.sin(local.yaw), camFwdZ = -Math.cos(local.yaw);
@@ -15650,35 +15599,44 @@
         ns.horror = nurseryHorror;
         if (ns.calm) ns.calm.visible = !nurseryHorror;
         if (ns.scary) ns.scary.visible = nurseryHorror;
-        ns.twitchLeft = 0.72; ns.twitchCd = 2.0;
-        if (audio && audio.playSample) audio.playSample('doorCreak', { vol: 0.28, pitch: nurseryHorror ? 0.58 : 1.15 });
+        ns.twitchLeft = 0; // swap silently into frozen pose — zero random dancing!
+        ns.headYaw = Math.max(-1.05, Math.min(1.05, Math.atan2(Math.sin(Math.atan2(camera.position.x - ns.anchor.position.x, camera.position.z - ns.anchor.position.z) - ns.anchor.rotation.y), Math.cos(Math.atan2(camera.position.x - ns.anchor.position.x, camera.position.z - ns.anchor.position.z) - ns.anchor.rotation.y))));
+        if (audio && audio.playSample) audio.playSample('doorCreak', { vol: 0.28, pitch: nurseryHorror ? 0.58 : 1.15, dest: audio.createSpatialEmitter ? audio.createSpatialEmitter(ns.anchor.position, { refDist: 0.9, maxDist: 12, reverb: 0.45 }) : undefined });
       }
       const dx = camera.position.x - ns.anchor.position.x;
       const dz = camera.position.z - ns.anchor.position.z;
       const dist = Math.hypot(dx, camera.position.y - (ns.anchor.position.y + 0.35), dz);
       const horiz = Math.max(0.01, Math.hypot(dx, dz));
-      const inView = ((-dx / horiz) * camFwdX + (-dz / horiz) * camFwdZ) > 0.38;
-      if (dist < 7.0 && inView && !ns.wasInView) {
+      const dot = (-dx / horiz) * camFwdX + (-dz / horiz) * camFwdZ;
+      if (dot < -0.15) {
+        ns.wasClearlyOut = true;
+      } else if (ns.wasClearlyOut && dot > 0.35 && dist < 8.5) {
+        // Player turned completely away and looked back -> head is ALREADY staring at where player is!
+        ns.wasClearlyOut = false;
         const rel = Math.atan2(dx, dz) - ns.anchor.rotation.y;
-        const normRel = Math.atan2(Math.sin(rel), Math.cos(rel));
-        ns.headYaw = Math.max(-1.05, Math.min(1.05, normRel));
-        if (dist < 4.8 && audio && audio.playSample) audio.playSample('doorKnob', { vol: 0.22, pitch: 0.72 });
+        ns.headYaw = Math.max(-1.12, Math.min(1.12, Math.atan2(Math.sin(rel), Math.cos(rel))));
       }
-      ns.wasInView = inView;
       if (ns.twitchCd > 0) ns.twitchCd -= dt;
-      if (dist < 2.65 && Math.abs(camera.position.y - (ns.anchor.position.y + 1.2)) < 2.2 && ns.twitchCd <= 0) {
-        ns.twitchLeft = 0.85;
-        ns.twitchCd = 7.5;
-        local.camShake = Math.max(local.camShake || 0, ns.horror ? 0.24 : 0.12);
-        if (audio && audio.playSample) audio.playSample('doorCreak', { vol: 0.32, pitch: ns.horror ? 1.35 : 0.92 });
+      const sameFloor = Math.abs(camera.position.y - (ns.anchor.position.y + 1.2)) < 2.1;
+      const deliberateClose = sameFloor && ((local.crouch && dist < 2.25) || dist < 1.35);
+      if (deliberateClose && ns.twitchCd <= 0 && dot > 0.25) {
+        ns.twitchLeft = 0.62;
+        ns.twitchCd = 22.0;
+        local.camShake = Math.max(local.camShake || 0, ns.horror ? 0.52 : 0.30);
+        if (audio && audio.playSample) {
+          const sd = audio.createSpatialEmitter ? audio.createSpatialEmitter(ns.anchor.position, { refDist: 0.9, maxDist: 12, reverb: 0.45 }) : undefined;
+          audio.playSample('scareHit', { sliceDur: 0.70, vol: ns.horror ? 0.78 : 0.52, pitch: 1.22, dest: sd });
+          audio.playSample('doorCreak', { vol: 0.42, pitch: ns.horror ? 1.38 : 0.90, dest: sd });
+        }
         const act = ns.horror ? ns.scaryWalk : ns.calmTwitch;
         if (act) act.reset().play();
       }
       if (ns.twitchLeft > 0) {
         ns.twitchLeft -= dt;
         const mx = ns.horror ? ns.scaryMix : ns.calmMix;
-        if (mx) mx.update(dt * (ns.horror ? 1.45 : 1.25));
+        if (mx) mx.update(dt * 1.6);
       } else {
+        // Completely frozen statue stare (zero idle wobble, zero random twitch!)
         const hd = ns.horror ? ns.scaryHead : ns.calmHead;
         const rq = ns.horror ? ns.scaryRestQ : ns.calmRestQ;
         if (hd && rq) {
@@ -15693,32 +15651,50 @@
         nb.isHorror = nurseryHorror;
         if (nb.calm) nb.calm.visible = !nurseryHorror;
         if (nb.horror) nb.horror.visible = nurseryHorror;
-        nb.twitchLeft = 0.65;
+        nb.twitchLeft = 0;
       }
       if (nb.isHorror) {
         const dx = camera.position.x - nb.anchor.position.x;
         const dz = camera.position.z - nb.anchor.position.z;
         const dist = Math.hypot(dx, camera.position.y - (nb.anchor.position.y + 0.22), dz);
         const horiz = Math.max(0.01, Math.hypot(dx, dz));
-        const inView = ((-dx / horiz) * camFwdX + (-dz / horiz) * camFwdZ) > 0.36;
-        if (dist < 6.5 && inView && !nb.wasInView) {
+        const dot = (-dx / horiz) * camFwdX + (-dz / horiz) * camFwdZ;
+        if (dot < -0.15) {
+          nb.wasClearlyOut = true;
+        } else if (nb.wasClearlyOut && dot > 0.35 && dist < 8.0) {
+          nb.wasClearlyOut = false;
           const rel = Math.atan2(dx, dz) - nb.anchor.rotation.y;
-          nb.headYaw = Math.max(-0.95, Math.min(0.95, Math.atan2(Math.sin(rel), Math.cos(rel))));
+          nb.headYaw = Math.max(-1.02, Math.min(1.02, Math.atan2(Math.sin(rel), Math.cos(rel))));
         }
-        nb.wasInView = inView;
         if (nb.twitchCd > 0) nb.twitchCd -= dt;
-        if (dist < 2.4 && nb.twitchCd <= 0) {
-          nb.twitchLeft = 0.72; nb.twitchCd = 8.5;
+        const deliberateClose = Math.abs(camera.position.y - (nb.anchor.position.y + 1.2)) < 2.1 && ((local.crouch && dist < 2.1) || dist < 1.3);
+        if (deliberateClose && nb.twitchCd <= 0 && dot > 0.25) {
+          nb.twitchLeft = 0.58; nb.twitchCd = 22.0;
+          if (audio && audio.playSample) audio.playSample('scareHit', { sliceDur: 0.65, vol: 0.62, pitch: 1.32 });
           if (nb.twitch) nb.twitch.reset().play();
         }
         if (nb.twitchLeft > 0) {
           nb.twitchLeft -= dt;
-          if (nb.mix) nb.mix.update(dt * 1.3);
+          if (nb.mix) nb.mix.update(dt * 1.45);
         } else if (nb.head && nb.restQ) {
           const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), nb.headYaw);
           nb.head.quaternion.copy(nb.restQ).multiply(qYaw);
         }
       }
+    }
+    if (typeof horrorDirector !== 'undefined' && horrorDirector) horrorDirector.tick(dt);
+    // Strict per-floor light occlusion so lower-floor non-shadow PointLights NEVER bleed up into upper floors (or vice versa!)
+    if (currentMapId === 'mansion' && worldState.roomLights) {
+      const pFy = local.floorY || 0;
+      const onStair = (Math.abs(local.x) < 1.35 && local.z < -2.1 && local.z > -5.9) || (Math.abs(local.x - SERVICE_STAIR.x) < 0.95 && local.z < -9.5 && local.z > -13.1);
+      worldState.roomLights.forEach((rl, rid) => {
+        if (!rl || !rl.light || rid === 'van') return;
+        const lY = rl.light.position.y;
+        const lFloor = lY < 0 ? -3.2 : (lY > 3.15 ? 3.25 : 0);
+        const sameFloor = Math.abs(lFloor - pFy) < 1.6;
+        if (!sameFloor && !onStair && rl.on) rl.light.intensity = 0;
+        else if (sameFloor && rl.on && rl.flickerTimer <= 0 && rl.light.intensity === 0) rl.light.intensity = 1.65;
+      });
     }
     // Interactive portrait inspection -> ghost bursts straight out of the frame!
     if (worldState._scaryPortrait && worldState._scaryPortrait.active) {
@@ -15738,6 +15714,12 @@
           camera.updateProjectionMatrix();
         }
         if (sp.timer <= 0) {
+          if (match.huntActive || (window.__GHOST_ARBITER && window.__GHOST_ARBITER !== 'portrait')) {
+            sp.phase = 'idle'; sp.lockCam = false; return;
+          }
+          window.__GHOST_ARBITER = 'portrait';
+          if (typeof haunt !== 'undefined' && haunt && haunt.suppressActor) haunt.suppressActor(true);
+          if (worldState.ghostEntity && worldState.ghostEntity.root) worldState.ghostEntity.root.visible = false;
           sp.phase = 'scare'; sp.timer = 0.88;
           sp.ghostGrp.visible = true;
           sp.ghostGrp.position.set(0, -0.58, 0.08);
@@ -15755,6 +15737,7 @@
         if (sp.timer <= 0) {
           sp.ghostGrp.visible = false;
           sp.phase = 'idle'; sp.cooldown = performance.now() + 10000;
+          if (window.__GHOST_ARBITER === 'portrait') window.__GHOST_ARBITER = null;
           if (sp.lockCam) {
             camera.fov = sp.savedFov; camera.updateProjectionMatrix();
             local.yaw = sp.savedYaw; local.pitch = sp.savedPitch;
@@ -16585,6 +16568,7 @@
   const expedition=services.expedition=createExpedition(services);
   const kit=services.kit=createMansionDetails(services);
   const assets2212=services.assets2212=createAssets2212({THREE,scene,camera,local,match,worldState,audio,showToast,ModularArchLoader,isSegmentBlocked,getRoomAt,makeCanvasTex,triggerScreamerImpact,emitAction});
+  const horrorDirector=services.horrorDirector=(typeof createHorrorDirector==='function')?createHorrorDirector({THREE,scene,camera,local,match,worldState,audio,showToast,getRoomAt,emitAction,impala,isSegmentBlocked,hauntBusy:()=>!!services.haunt?.busy?.(),suppressHauntActor:f=>services.haunt?.suppressActor?.(f)}):null;
   if(['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&new URLSearchParams(location.search).get('rehearsal')==='1'){
     services.rehearsal=createRehearsal(services);
   }

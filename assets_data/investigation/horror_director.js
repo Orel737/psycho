@@ -1,0 +1,557 @@
+/* Horror Director v4 — ONE unified ghost in the house (ghost_girl_animated.glb?v=4),
+ * 5 real multi-phase Blender skeletal clips (DoorPeekGrab, HeadSlowTurnLunge, WindowSlam,
+ * CorridorSprintGrab, KnockBurstIn), dynamic head-bone eye-level framing, single-ghost mutex
+ * (window.__GHOST_ARBITER), and 100% local studio-recorded SFX (zero 8-bit synth).
+ */
+window.createHorrorDirector = function createHorrorDirector(api) {
+  'use strict';
+  const { THREE, scene, camera, local, match, worldState, audio, showToast, getRoomAt, emitAction, isSegmentBlocked } = api;
+
+  const KINDS = [
+    'redWindow',
+    'sconceBlackout',
+    'paleFaceTurn',
+    'redRoomLock',
+    'corridorSprint',
+    'phoneRingTurn',
+    'doorKnockSlam'
+  ];
+
+  // Lightweight full-screen flash/blackout/red overlay (auto-clears, pointer-events: none)
+  let overlay = null;
+  function ensureOverlay() {
+    if (overlay || !document.body) return overlay;
+    overlay = document.createElement('div');
+    overlay.id = 'horror-dir-overlay';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:9940;pointer-events:none;opacity:0;background:#000;transition:opacity 0.08s linear;';
+    document.body.appendChild(overlay);
+    return overlay;
+  }
+  function setOverlay(bg, opacity, transitionMs = 60) {
+    const el = ensureOverlay();
+    if (!el) return;
+    el.style.transition = transitionMs ? `opacity ${transitionMs}ms linear` : 'none';
+    el.style.background = bg;
+    el.style.opacity = String(opacity);
+  }
+
+  // Preload ONE single rigged ghost scene + all 5 Blender skeletal screamer clips + head bone!
+  let scareGhostScene = null, scareGhostMix = null, scareGhostMats = [], scareHeadBone = null;
+  const scareClips = {};
+  const scareActions = {};
+  let activeAction = null;
+  let loadingGhost = false;
+
+  function ensureGhostProto() {
+    if (scareGhostScene || loadingGhost || !THREE.GLTFLoader) return;
+    loadingGhost = true;
+    new THREE.GLTFLoader().load('./assets_data/characters/ghost_girl_animated.glb?v=4', g => {
+      const m = g.scene;
+      scareGhostMats = [];
+      scareHeadBone = null;
+      m.traverse(c => {
+        if (c.isBone && (c.name === 'mixamorig:Head' || c.name === 'mixamorigHead' || c.name === 'Head')) {
+          scareHeadBone = c;
+        }
+        if (c.isMesh && c.material) {
+          c.material = c.material.clone();
+          c.castShadow = false;
+          c.frustumCulled = false;
+          scareGhostMats.push({ mat: c.material, baseCol: c.material.color.clone() });
+        }
+      });
+      if (g.animations && g.animations.length) {
+        scareGhostMix = new THREE.AnimationMixer(m);
+        for (const a of g.animations) {
+          scareClips[a.name] = a;
+          const act = scareGhostMix.clipAction(a);
+          act.setLoop(THREE.LoopOnce, 1);
+          act.clampWhenFinished = true;
+          scareActions[a.name] = act;
+        }
+      }
+      scareGhostScene = m;
+      loadingGhost = false;
+    }, undefined, () => { loadingGhost = false; });
+  }
+
+  function playClip(name, startTime = 0, speed = 1.0, loop = false) {
+    if (!scareGhostMix) return null;
+    const chosen = scareActions[name] || scareActions['ScreamAttack'] || Object.values(scareActions)[0];
+    if (!chosen) return null;
+    if (activeAction && activeAction !== chosen) activeAction.stop();
+    chosen.reset();
+    chosen.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
+    chosen.clampWhenFinished = !loop;
+    chosen.timeScale = speed;
+    chosen.time = startTime;
+    chosen.play();
+    scareGhostMix.update(0);
+    activeAction = chosen;
+    return chosen;
+  }
+
+  function alignHeadToY(grp, desiredWorldY) {
+    if (!grp) return;
+    grp.updateMatrixWorld(true);
+    if (scareHeadBone) {
+      const wp = new THREE.Vector3();
+      scareHeadBone.getWorldPosition(wp);
+      grp.position.y += (desiredWorldY - wp.y);
+      grp.updateMatrixWorld(true);
+    } else {
+      // Exact measured fallback: WraithMesh head center = 1.255m
+      grp.position.y = desiredWorldY - 1.255;
+    }
+  }
+
+  function suppressOtherGhosts(suppress) {
+    if (api.suppressHauntActor) api.suppressHauntActor(suppress);
+    if (worldState.ghostEntity && worldState.ghostEntity.root) {
+      if (suppress) {
+        if (worldState.ghostEntity.root.visible) worldState.ghostEntity._dirHid = true;
+        worldState.ghostEntity.root.visible = false;
+      } else if (worldState.ghostEntity._dirHid) {
+        worldState.ghostEntity._dirHid = false;
+        worldState.ghostEntity.root.visible = !!match.ghostVisible;
+      }
+    }
+  }
+
+  function spawnGhostActor(pale = false) {
+    ensureGhostProto();
+    const grp = new THREE.Group();
+    grp.name = 'HorrorDirGhost';
+    if (scareGhostScene) {
+      // Keep 100% original dark wet photorealistic ghost textures (ZERO blue/white emissive bleach!)
+      for (const { mat, baseCol } of scareGhostMats) {
+        mat.color.copy(baseCol);
+        mat.emissive.setRGB(0.015, 0.015, 0.018);
+        mat.emissiveIntensity = pale ? 0.06 : 0.04;
+        mat.roughness = pale ? 0.56 : 0.68;
+      }
+      scareGhostScene.visible = true;
+      scareGhostScene.position.set(0, 0, 0);
+      scareGhostScene.rotation.set(0, 0, 0);
+      scareGhostScene.scale.setScalar(1.0);
+      grp.add(scareGhostScene);
+    }
+    scene.add(grp);
+    return { grp, mix: scareGhostMix };
+  }
+
+  function playSfx(name, opts = {}) {
+    if (!audio || !audio.playSample) return null;
+    try {
+      const pOpts = { ...opts };
+      if (pOpts.pos && audio.createSpatialEmitter && !pOpts.dest) {
+        pOpts.dest = audio.createSpatialEmitter(pOpts.pos, { refDist: 1.0, rolloff: 2.25, maxDist: 19, reverb: 0.52 });
+      }
+      delete pOpts.pos;
+      return audio.playSample(name, pOpts);
+    } catch (_) { return null; }
+  }
+
+  let active = null;
+  let autoCd = 32.0; // Calm movie pacing: first event after 32s inside house, then 62-95s!
+  let lastKind = '';
+  let phoneRingStop = null;
+
+  function clearActive() {
+    if (!active) return;
+    if (active.cleanup) {
+      try { active.cleanup(); } catch (_) {}
+    }
+    if (active.actor && active.actor.grp) {
+      if (scareGhostScene && scareGhostScene.parent === active.actor.grp) active.actor.grp.remove(scareGhostScene);
+      scene.remove(active.actor.grp);
+    }
+    if (active.lights) active.lights.forEach(l => scene.remove(l));
+    if (active.meshes) active.meshes.forEach(m => scene.remove(m));
+    if (phoneRingStop) { try { phoneRingStop.stop && phoneRingStop.stop(); } catch (_) {} phoneRingStop = null; }
+    const ip = document.getElementById('interact-prompt');
+    if (ip && ip.dataset.hdHid) { ip.style.visibility = ''; delete ip.dataset.hdHid; }
+    setOverlay('#000', 0, 120);
+    active = null;
+    if (window.__GHOST_ARBITER === 'horrorDir') window.__GHOST_ARBITER = null;
+    suppressOtherGhosts(false);
+  }
+
+  function findNearestDoor(maxDist = 8.5, preferClosed = false) {
+    let best = null, bestD = maxDist;
+    for (const d of (worldState.doors || [])) {
+      if (!d || !d.pos || d.isCloset) continue;
+      if (Math.abs((d.pos.y || 0) - (local.floorY || 0)) > 1.8) continue;
+      if (preferClosed && d.open) continue;
+      const dd = Math.hypot(d.pos.x - local.x, d.pos.z - local.z);
+      if (dd > 0.6 && dd < bestD) { bestD = dd; best = d; }
+    }
+    return best;
+  }
+
+  function startScare(kind) {
+    ensureGhostProto();
+    clearActive();
+    // Single-ghost mutex: hide any other visible instance of the girl while this scare owns her!
+    window.__GHOST_ARBITER = 'horrorDir';
+    suppressOtherGhosts(true);
+
+    const fwdX = -Math.sin(local.yaw), fwdZ = -Math.cos(local.yaw);
+    const s = { kind, t: 0, dur: 4.0, step: 0, lights: [], meshes: [], actor: null, cleanup: null };
+
+    if (kind === 'redWindow') {
+      // 1. Red window slam — plays Blender WindowSlam clip (impact frame 9 = 0.375s -> audio slam!)
+      const wy = local.floorY >= 2.0 ? 4.65 : 1.72;
+      const wz = -13.48;
+      const wx = 0.0;
+      const paneMat = new THREE.MeshBasicMaterial({ color: 0xff1616, transparent: true, opacity: 0.90, side: THREE.DoubleSide, depthWrite: false });
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.14, 1.48), paneMat);
+      pane.position.set(wx, wy, wz);
+      scene.add(pane); s.meshes.push(pane);
+      const rLight = new THREE.PointLight(0xff1818, 4.4, 14, 1.6);
+      rLight.position.set(wx, wy, wz + 0.90);
+      scene.add(rLight); s.lights.push(rLight);
+      const actor = spawnGhostActor(false);
+      actor.grp.position.set(wx, wy - 1.15, wz + 0.22);
+      actor.grp.rotation.y = 0;
+      playClip('WindowSlam', 0.0, 1.0, false);
+      alignHeadToY(actor.grp, wy + 0.36);
+      s.actor = actor;
+      s.dur = 2.05;
+      s.slammed = false;
+      setOverlay('radial-gradient(circle, rgba(255,0,0,0.06) 0%, rgba(110,0,0,0.40) 100%)', 0.72, 60);
+      playSfx('tensionDrone', { vol: 0.34, sliceDur: 1.9 });
+      showToast('Кто-то со всей силы ударил в красное окно!', true);
+      s.tick = dt => {
+        if (s.actor && s.actor.mix) s.actor.mix.update(dt);
+        if (!s.slammed && s.t >= 0.36) {
+          s.slammed = true;
+          playSfx('impactCrash', { vol: 0.95, pitch: 0.74, pos: pane.position });
+          playSfx('glassShatter', { vol: 0.62, pitch: 0.92, pos: pane.position });
+          playSfx('scareHit', { sliceDur: 1.4, vol: 0.86, pitch: 0.85 });
+          local.camShake = Math.max(local.camShake || 0, 0.82);
+          local.sanity = Math.max(0, (local.sanity || 100) - 8);
+        }
+        const flicker = Math.sin(s.t * 38) > -0.22 ? 1.0 : 0.18;
+        paneMat.opacity = (s.t < 1.15 ? 0.90 : Math.max(0, (2.05 - s.t) / 0.90)) * flicker;
+        rLight.intensity = 4.6 * paneMat.opacity;
+        if (s.t > 1.2) setOverlay('radial-gradient(circle, rgba(255,0,0,0) 0%, rgba(80,0,0,0.32) 100%)', Math.max(0, (2.05 - s.t) / 0.85) * 0.45, 80);
+      };
+    }
+
+    else if (kind === 'sconceBlackout') {
+      // 2. Single dim sconce in dark hall -> snaps out on turn-away/return with DoorPeekGrab peek flash!
+      const savedLights = [];
+      for (const [, rl] of (worldState.roomLights || new Map()).entries()) {
+        if (rl && rl.on) { savedLights.push([rl, rl.on]); rl.on = false; if (rl.light) rl.light.intensity = 0; }
+      }
+      const wallX = local.x >= 0 ? -2.32 : 2.32;
+      const sx = wallX, sy = local.floorY + 1.95, sz = local.z - 2.6;
+      const sLight = new THREE.PointLight(0xffb464, 2.0, 6.8, 2.1);
+      sLight.position.set(sx + (sx < 0 ? 0.25 : -0.25), sy, sz);
+      scene.add(sLight); s.lights.push(sLight);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffd599 }));
+      bulb.position.copy(sLight.position); scene.add(bulb); s.meshes.push(bulb);
+      const actor = spawnGhostActor(false);
+      actor.grp.visible = false;
+      s.actor = actor;
+      s.dur = 6.2;
+      s.lookedAway = false;
+      s.baseYaw = local.yaw;
+      playSfx('lightSwitch', { vol: 0.72, pitch: 0.88, pos: sLight.position });
+      playSfx('deathBreath', { vol: 0.40, sliceDur: 2.6 });
+      s.cleanup = () => { savedLights.forEach(([rl, was]) => { rl.on = was; }); };
+      s.tick = dt => {
+        if (s.step === 0) {
+          sLight.intensity = 1.7 + Math.sin(s.t * 17) * 0.30;
+          const dyaw = Math.abs(Math.atan2(Math.sin(local.yaw - s.baseYaw), Math.cos(local.yaw - s.baseYaw)));
+          if (dyaw > 0.42) s.lookedAway = true;
+          if ((s.lookedAway && dyaw < 0.25) || s.t > 3.6) {
+            s.step = 1; s.snapT = s.t;
+            sLight.intensity = 0; bulb.visible = false;
+            playSfx('lightSwitch', { vol: 0.88, pitch: 0.65 });
+            playSfx('scareHit', { sliceDur: 1.0, vol: 0.80, pitch: 1.02 });
+            if (s.actor) {
+              const fx = -Math.sin(local.yaw), fz = -Math.cos(local.yaw);
+              s.actor.grp.position.set(camera.position.x + fx * 1.15, local.floorY, camera.position.z + fz * 1.15);
+              s.actor.grp.rotation.y = Math.atan2(camera.position.x - s.actor.grp.position.x, camera.position.z - s.actor.grp.position.z);
+              playClip('DoorPeekGrab', 2.42, 1.0, false);
+              alignHeadToY(s.actor.grp, camera.position.y - 0.04);
+              s.actor.grp.visible = true;
+            }
+            local.camShake = Math.max(local.camShake || 0, 0.56);
+            setOverlay('#000', 0.96, 30);
+          }
+        } else {
+          if (s.actor && s.actor.mix) s.actor.mix.update(dt);
+          if (s.t - s.snapT > 0.38 && s.step === 1) {
+            s.step = 2;
+            if (s.actor) s.actor.grp.visible = false;
+            setOverlay('#000', 0, 260);
+            s.dur = Math.min(s.dur, s.t + 0.5);
+          }
+        }
+      };
+    }
+
+    else if (kind === 'paleFaceTurn') {
+      // 3. Monochrome dark-wet close-up face 0.55m ahead — DEAD-CENTER via headBone!
+      // Plays HeadSlowTurnLunge (2 micro-steps slow turn -> freeze -> explosive jaw drop on turn-away!).
+      const actor = spawnGhostActor(true);
+      const px = camera.position.x + fwdX * 0.58;
+      const pz = camera.position.z + fwdZ * 0.58;
+      actor.grp.position.set(px, camera.position.y - 1.255, pz);
+      actor.grp.rotation.y = Math.atan2(camera.position.x - px, camera.position.z - pz);
+      playClip('HeadSlowTurnLunge', 0.0, 1.0, false);
+      alignHeadToY(actor.grp, camera.position.y - 0.03);
+      s.actor = actor;
+      // Hide door/prompt badge while face fills the screen
+      const ip = document.getElementById('interact-prompt');
+      if (ip) { ip.style.visibility = 'hidden'; ip.dataset.hdHid = '1'; }
+      // Tight neutral directional side-key light (NO blue/white emissive bleach on the mesh!)
+      const keyL = new THREE.PointLight(0xeae6e0, 2.2, 2.4, 2.0);
+      keyL.position.set(camera.position.x + fwdX * 0.12 - fwdZ * 0.28, camera.position.y + 0.18, camera.position.z + fwdZ * 0.12 + fwdX * 0.28);
+      scene.add(keyL); s.lights.push(keyL);
+      s.baseYaw = local.yaw;
+      s.dur = 3.2;
+      setOverlay('rgba(0,0,0,0.45)', 0.50, 180);
+      playSfx('deathBreath', { vol: 0.72, sliceDur: 2.2 });
+      s.tick = dt => {
+        if (s.actor && s.actor.mix) s.actor.mix.update(dt);
+        if (s.step === 0) {
+          alignHeadToY(actor.grp, camera.position.y - 0.03);
+          const dyaw = Math.abs(Math.atan2(Math.sin(local.yaw - s.baseYaw), Math.cos(local.yaw - s.baseYaw)));
+          if (dyaw > 0.30 || s.t >= 2.08) {
+            s.step = 1; s.lungT = s.t;
+            playClip('HeadSlowTurnLunge', 2.08, 1.15, false);
+            local.camShake = Math.max(local.camShake || 0, 0.90);
+            local.sanity = Math.max(0, (local.sanity || 100) - 12);
+            playSfx('ghostScream', { vol: 0.92, pitch: 0.96 });
+            playSfx('scareHit', { sliceDur: 1.2, vol: 0.88, pitch: 1.12 });
+            setOverlay('rgba(20,18,18,0.55)', 0.65, 25);
+          }
+        } else {
+          const lp = Math.min(1, (s.t - s.lungT) / 0.22);
+          const fx = -Math.sin(local.yaw), fz = -Math.cos(local.yaw);
+          actor.grp.position.x = camera.position.x + fx * (0.56 - lp * 0.22);
+          actor.grp.position.z = camera.position.z + fz * (0.56 - lp * 0.22);
+          actor.grp.rotation.y = Math.atan2(camera.position.x - actor.grp.position.x, camera.position.z - actor.grp.position.z);
+          alignHeadToY(actor.grp, camera.position.y - 0.02);
+          if (s.t - s.lungT > 0.26) setOverlay('#000', Math.max(0, 1 - (s.t - s.lungT - 0.26) / 0.55) * 0.72, 80);
+          if (s.t - s.lungT > 0.76) s.dur = s.t;
+        }
+      };
+    }
+
+    else if (kind === 'redRoomLock') {
+      // 4. Crimson room flood + nearest door slams shut and locks briefly (3.0s)!
+      const door = findNearestDoor(9.0, false);
+      if (door) {
+        s.door = door;
+        s.wasLocked = !!door.locked;
+        door.open = false; door.targetAngle = 0; door.locked = true;
+        playSfx('doorSlam', { vol: 0.95, pitch: 0.85, pos: door.pos });
+      } else {
+        playSfx('doorSlam', { vol: 0.90, pitch: 0.76 });
+      }
+      playSfx('breakerBoom', { vol: 0.75, pitch: 0.72 });
+      playSfx('tensionDrone', { vol: 0.42, sliceDur: 3.1 });
+      const rl = new THREE.PointLight(0xff1018, 4.0, 13, 1.55);
+      rl.position.set(local.x, local.floorY + 2.35, local.z);
+      scene.add(rl); s.lights.push(rl);
+      s.dur = 3.0;
+      local.camShake = Math.max(local.camShake || 0, 0.58);
+      local.sanity = Math.max(0, (local.sanity || 100) - 9);
+      setOverlay('radial-gradient(circle, rgba(160,0,10,0.08) 0%, rgba(150,0,0,0.52) 100%)', 0.82, 140);
+      showToast('Дверь захлопнулась! Комната залилась красным светом!', true);
+      s.cleanup = () => { if (s.door) s.door.locked = s.wasLocked; };
+      s.tick = () => {
+        rl.position.set(local.x, local.floorY + 2.35, local.z);
+        const pulse = 0.65 + 0.35 * Math.sin(s.t * 11.5);
+        rl.intensity = 4.0 * pulse * Math.min(1, (s.dur - s.t) / 0.6);
+        setOverlay('radial-gradient(circle, rgba(160,0,10,0.08) 0%, rgba(150,0,0,0.52) 100%)', 0.72 * pulse * Math.min(1, (s.dur - s.t) / 0.6), 40);
+      };
+    }
+
+    else if (kind === 'corridorSprint') {
+      // 5. Real hunched sprint clip down corridor — raycast stops before any closed door or wall!
+      let distStart = 6.2;
+      if (isSegmentBlocked) {
+        for (let d = 2.0; d <= 6.2; d += 0.35) {
+          if (isSegmentBlocked(camera.position.x, camera.position.z, camera.position.x + fwdX * d, camera.position.z + fwdZ * d, 'sight', local.floorY)) {
+            distStart = Math.max(1.8, d - 0.55);
+            break;
+          }
+        }
+      }
+      const actor = spawnGhostActor(false);
+      const sx = camera.position.x + fwdX * distStart;
+      const sz = camera.position.z + fwdZ * distStart;
+      actor.grp.position.set(sx, local.floorY, sz);
+      actor.grp.rotation.y = Math.atan2(camera.position.x - sx, camera.position.z - sz);
+      playClip('CorridorSprintGrab', 0.0, 1.35, false);
+      // Subtle cold corridor backlight following her silhouette so she reads clearly in dark hallways
+      const rim = new THREE.PointLight(0xd8d8dc, 1.9, 6.5, 1.8);
+      rim.position.set(sx, local.floorY + 1.55, sz - fwdZ * 0.45);
+      scene.add(rim); s.lights.push(rim);
+      s.actor = actor;
+      s.startX = sx; s.startZ = sz;
+      s.dur = 1.25;
+      playSfx('ghostGrowl', { vol: 0.78, pitch: 0.85, pos: actor.grp.position });
+      s.tick = dt => {
+        if (s.actor && s.actor.mix) s.actor.mix.update(dt);
+        if (s.t < 0.72) {
+          const u = s.t / 0.72;
+          const ease = u * u;
+          const tx = camera.position.x + fwdX * 0.42, tz = camera.position.z + fwdZ * 0.42;
+          actor.grp.position.x = s.startX + (tx - s.startX) * ease;
+          actor.grp.position.z = s.startZ + (tz - s.startZ) * ease;
+          actor.grp.rotation.y = Math.atan2(camera.position.x - actor.grp.position.x, camera.position.z - actor.grp.position.z);
+          rim.position.set(actor.grp.position.x, local.floorY + 1.55, actor.grp.position.z);
+        } else if (s.step === 0) {
+          s.step = 1;
+          actor.grp.visible = false;
+          setOverlay('#000', 1.0, 0);
+          local.camShake = Math.max(local.camShake || 0, 0.90);
+          local.sanity = Math.max(0, (local.sanity || 100) - 10);
+          playSfx('scareHit', { sliceDur: 1.2, vol: 0.95, pitch: 0.82 });
+          playSfx('impactCrash', { vol: 0.85, pitch: 0.65 });
+        } else if (s.t > 1.02) {
+          setOverlay('#000', 0, 180);
+        }
+      };
+    }
+
+    else if (kind === 'phoneRingTurn') {
+      // 6. Sharp rotary telephone ring strictly 3D behind player -> turn around -> HeadSlowTurnLunge attack dead-center!
+      const rx = camera.position.x - fwdX * 2.6;
+      const rz = camera.position.z - fwdZ * 2.6;
+      s.ringPos = new THREE.Vector3(rx, camera.position.y - 0.1, rz);
+      s.dur = 9.0;
+      phoneRingStop = playSfx('phoneRing', { vol: 0.90, sliceDur: 5.5, pitch: 0.94, pos: s.ringPos });
+      showToast('Сзади резко зазвонил старый телефон...', true);
+      s.tick = dt => {
+        if (s.step === 0) {
+          const cx = -Math.sin(local.yaw), cz = -Math.cos(local.yaw);
+          const dx = s.ringPos.x - camera.position.x, dz = s.ringPos.z - camera.position.z;
+          const len = Math.max(0.01, Math.hypot(dx, dz));
+          const dot = (dx / len) * cx + (dz / len) * cz;
+          if (dot > 0.45 || s.t > 6.5) {
+            s.step = 1; s.scareT = s.t;
+            if (phoneRingStop) { try { phoneRingStop.stop && phoneRingStop.stop(); } catch (_) {} phoneRingStop = null; }
+            const actor = spawnGhostActor(true);
+            actor.grp.position.set(camera.position.x + cx * 0.56, camera.position.y - 1.255, camera.position.z + cz * 0.56);
+            actor.grp.rotation.y = Math.atan2(camera.position.x - actor.grp.position.x, camera.position.z - actor.grp.position.z);
+            playClip('HeadSlowTurnLunge', 2.15, 1.2, false);
+            alignHeadToY(actor.grp, camera.position.y - 0.03);
+            s.actor = actor;
+            const fl = new THREE.PointLight(0xeae2dc, 2.5, 2.6, 2.0);
+            fl.position.set(camera.position.x + cx * 0.18, camera.position.y + 0.12, camera.position.z + cz * 0.18);
+            scene.add(fl); s.lights.push(fl);
+            local.camShake = Math.max(local.camShake || 0, 0.90);
+            local.sanity = Math.max(0, (local.sanity || 100) - 11);
+            playSfx('ghostScream', { vol: 0.95, pitch: 1.02 });
+            playSfx('scareHit', { sliceDur: 1.3, vol: 0.90, pitch: 0.95 });
+            setOverlay('rgba(20,16,16,0.45)', 0.55, 25);
+          }
+        } else {
+          if (s.actor && s.actor.mix) s.actor.mix.update(dt);
+          if (s.actor) alignHeadToY(s.actor.grp, camera.position.y - 0.02);
+          if (s.t - s.scareT > 0.16) setOverlay('#000', 0, 140);
+          if (s.t - s.scareT > 0.68) s.dur = s.t;
+        }
+      };
+    }
+
+    else if (kind === 'doorKnockSlam') {
+      // 7. 3 escalating 3D knocks -> door bursts open -> real KnockBurstIn skeletal lunge!
+      const door = findNearestDoor(8.0, true) || findNearestDoor(8.0, false);
+      s.door = door;
+      if (door) { door.open = false; door.targetAngle = 0; }
+      s.dur = 3.25;
+      const knockPos = door ? door.pos : new THREE.Vector3(camera.position.x + fwdX * 1.8, local.floorY + 1.2, camera.position.z + fwdZ * 1.8);
+      s.knockPos = knockPos;
+      s.k1 = false; s.k2 = false; s.k3 = false;
+      playSfx('doorKnock', { vol: 0.85, pitch: 0.92, sliceDur: 0.55, pos: knockPos });
+      s.tick = dt => {
+        if (!s.k1 && s.t >= 0.62) { s.k1 = true; playSfx('doorKnock', { vol: 0.92, pitch: 0.96, sliceDur: 0.55, pos: s.knockPos }); }
+        if (!s.k2 && s.t >= 1.20) { s.k2 = true; playSfx('doorKnock', { vol: 1.0, pitch: 0.86, sliceDur: 0.65, pos: s.knockPos }); }
+        if (!s.k3 && s.t >= 1.82) {
+          s.k3 = true;
+          if (s.door) { s.door.open = true; s.door.targetAngle = 1.48; }
+          const fx = -Math.sin(local.yaw), fz = -Math.cos(local.yaw);
+          const actor = spawnGhostActor(false);
+          const gx = s.door ? s.door.pos.x : camera.position.x + fx * 1.0;
+          const gz = s.door ? s.door.pos.z : camera.position.z + fz * 1.0;
+          actor.grp.position.set(gx, local.floorY, gz);
+          actor.grp.rotation.y = Math.atan2(camera.position.x - gx, camera.position.z - gz);
+          playClip('KnockBurstIn', 0.45, 1.25, false);
+          s.actor = actor;
+          const fl = new THREE.PointLight(0xffd2c0, 2.8, 3.8, 1.9);
+          fl.position.set(gx, local.floorY + 1.45, gz);
+          scene.add(fl); s.lights.push(fl);
+          local.camShake = Math.max(local.camShake || 0, 0.92);
+          local.sanity = Math.max(0, (local.sanity || 100) - 12);
+          playSfx('doorSlam', { vol: 0.95, pitch: 1.05, pos: s.knockPos });
+          playSfx('scareHit', { sliceDur: 1.4, vol: 0.95, pitch: 0.88 });
+          playSfx('ghostScream', { vol: 0.82, pitch: 0.92 });
+          setOverlay('rgba(30,20,18,0.45)', 0.50, 20);
+        }
+        if (s.k3) {
+          if (s.actor && s.actor.mix) s.actor.mix.update(dt);
+          if (s.t > 2.02) setOverlay('#000', 0, 120);
+          if (s.t > 2.68 && s.actor) s.actor.grp.visible = false;
+        }
+      };
+    }
+
+    active = s;
+    lastKind = kind;
+  }
+
+  function trigger(kind, syncNet = true) {
+    if (!KINDS.includes(kind)) return false;
+    if (syncNet && emitAction) {
+      emitAction({ t: 'horrorDirectorScare', kind });
+    } else {
+      startScare(kind);
+    }
+    return true;
+  }
+
+  function tick(dt) {
+    ensureGhostProto();
+    if (active) {
+      active.t += dt;
+      if (active.tick) active.tick(dt);
+      if (active.t >= active.dur) clearActive();
+      return;
+    }
+    if (match.ended || match.banished || match.huntActive || (api.impala && api.impala.seated) || !local.alive) return;
+    // Respect single-ghost mutex: NEVER fire while haunt.js or portrait owns the girl!
+    if ((api.hauntBusy && api.hauntBusy()) || (worldState._scaryPortrait && worldState._scaryPortrait.active) || window.__GHOST_ARBITER) return;
+    const rm = getRoomAt ? getRoomAt(local.x, local.z, local.floorY) : null;
+    if (!rm || !rm.inside) return;
+    autoCd -= dt;
+    if (autoCd <= 0) {
+      autoCd = 62 + Math.random() * 33;
+      const pool = KINDS.filter(k => k !== lastKind);
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      trigger(pick, true);
+    }
+  }
+
+  const inst = {
+    KINDS,
+    CLIPS: Object.keys(scareActions),
+    trigger,
+    startLocal: startScare,
+    tick,
+    clear: clearActive,
+    get activeKind() { return active ? active.kind : null; },
+    get ghostReady() { return !!scareGhostScene; },
+    get clipNames() { return Object.keys(scareActions); }
+  };
+  window.__HORROR_DIR = inst;
+  return inst;
+};
