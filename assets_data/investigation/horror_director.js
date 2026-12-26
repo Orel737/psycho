@@ -19,6 +19,8 @@ window.createHorrorDirector = function createHorrorDirector(api) {
   ];
   const AUTO_POOL = KINDS.filter(k => k !== 'foyerLeftPeek');
   let foyerPeekDone = false;
+  let foyerDoorClosed = false;
+  let foyerArmDelay = 0;
 
   // Lightweight full-screen flash/blackout/red overlay (auto-clears, pointer-events: none)
   let overlay = null;
@@ -215,12 +217,9 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       actor.grp.rotation.y = Math.PI / 2;
       playClip('FoyerLeftPeek', 0.0, 1.0, false);
       s.actor = actor;
-      // Cold desaturated teal doorway key/rim light matching our Blender cutscene (foyer_door_peek_cutscene.blend)!
-      const keyL = new THREE.PointLight(0xa4c6cc, 3.6, 5.2, 1.85);
-      keyL.position.set(-1.95, 1.85, -2.18);
-      scene.add(keyL); s.lights.push(keyL);
-      const rimL = new THREE.PointLight(0x7aa4ad, 2.2, 4.4, 1.9);
-      rimL.position.set(-3.45, 1.95, -2.50);
+      // Subtle deep interior backlight ONLY (ZERO foyer wall floodlight!) — darkness + player flashlight drive the horror!
+      const rimL = new THREE.PointLight(0x88a4ab, 0.42, 2.8, 2.2);
+      rimL.position.set(-3.55, 1.92, -2.50);
       scene.add(rimL); s.lights.push(rimL);
       s.dur = 4.82;
       s.c1 = false; s.c2 = false; s.c3 = false; s.c4 = false;
@@ -241,8 +240,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
           s.c4 = true;
           playSfx('doorCreak', { vol: 0.55, pitch: 0.78, sliceDur: 0.8, pos: { x: -2.6, y: 1.2, z: -2.5 } });
         }
-        keyL.intensity = 3.6 * Math.min(1, s.t / 0.25) * Math.min(1, (s.dur - s.t) / 0.55);
-        rimL.intensity = 2.2 * Math.min(1, s.t / 0.25) * Math.min(1, (s.dur - s.t) / 0.55);
+        rimL.intensity = 0.42 * Math.min(1, s.t / 0.25) * Math.min(1, (s.dur - s.t) / 0.55);
       };
     }
 
@@ -579,13 +577,30 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     if ((api.hauntBusy && api.hauntBusy()) || (worldState._scaryPortrait && worldState._scaryPortrait.active) || window.__GHOST_ARBITER) return;
     const rm = getRoomAt ? getRoomAt(local.x, local.z, local.floorY) : null;
     if (!rm || !rm.inside) return;
-    // One-time gaze trigger: first time player enters foyer & looks LEFT into open living room door!
+    // Step 1: Close front door behind player once they step inside foyer; ONLY AFTER it shuts do we arm foyerLeftPeek!
     if (!foyerPeekDone && local.floorY < 1.2 && local.x > -2.35 && local.x < 2.35 && local.z < -0.25 && local.z > -5.35) {
+      if (!foyerDoorClosed) {
+        if (local.z < -1.05) {
+          const fd = (worldState.doors || []).find(d => d && d.isFront);
+          if (fd && fd.open) {
+            fd.open = false;
+            fd.targetAngle = 0;
+            playSfx('doorSlam', { vol: 0.88, pitch: 0.84, pos: fd.pos });
+            local.camShake = Math.max(local.camShake || 0, 0.32);
+          }
+          foyerDoorClosed = true;
+          foyerArmDelay = 0.48;
+        }
+        return;
+      }
+      if (foyerArmDelay > 0) { foyerArmDelay -= dt; return; }
+      const fdCheck = (worldState.doors || []).find(d => d && d.isFront);
+      if (fdCheck && fdCheck.angle > 0.12) return; // wait until front door actually finishes closing!
       const cx = -Math.sin(local.yaw), cz = -Math.cos(local.yaw);
       const dx = -2.60 - local.x, dz = -2.50 - local.z;
       const len = Math.max(0.01, Math.hypot(dx, dz));
       const dot = (dx / len) * cx + (dz / len) * cz;
-      if (dot > 0.58 && len < 4.8) {
+      if (dot > 0.52 && len < 4.8) {
         trigger('foyerLeftPeek', true);
         return;
       }
@@ -606,7 +621,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     startLocal: startScare,
     tick,
     clear: clearActive,
-    resetPeek() { foyerPeekDone = false; },
+    resetPeek() { foyerPeekDone = false; foyerDoorClosed = false; foyerArmDelay = 0; },
     get activeKind() { return active ? active.kind : null; },
     get ghostReady() { return !!scareGhostScene; },
     get clipNames() { return Object.keys(scareActions); }
