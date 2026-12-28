@@ -2,6 +2,31 @@
 // Project a whole object's bounds onto a wall. Only a box hidden in its entirety
 // behind ONE opaque rectangle may be skipped. Doors and panes are never blockers.
 const MansionSightlines = (() => {
+  // r143 normally duplicates the entire material BRDF for every lamp.
+  // On D3D11 a new material in the doorway can take seconds to compile.
+  // Loop over the same uniforms in order. Keep Three's path for shadow
+  // samplers (which require constant indexing), WebGL1 and small sets.
+  function prepareLighting(renderer) {
+    if (!renderer.capabilities.isWebGL2 || THREE.REVISION !== '143') return;
+    const chunks=THREE.ShaderChunk, source=chunks.lights_fragment_begin;
+    const original='#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )';
+    if (!source.includes(original)) return;
+    // A uniform start keeps ANGLE from unrolling the fixed loop a second time.
+    // Custom shaders using the chunk also get WebGL's default value of zero.
+    chunks.lights_pars_begin='uniform int firstPointLight;\n'+chunks.lights_pars_begin;
+    for(const shader of Object.values(THREE.ShaderLib)){
+      if(shader.uniforms.pointLights)shader.uniforms.firstPointLight={value:0};
+    }
+    chunks.lights_fragment_begin=source.replace(original,`
+      #if ( NUM_POINT_LIGHTS > 4 ) && ( NUM_POINT_LIGHT_SHADOWS == 0 ) && defined( RE_Direct )
+        for ( int lamp = firstPointLight; lamp < NUM_POINT_LIGHTS; ++lamp ) {
+          PointLight pt = pointLights[lamp];
+          if ( pt.color == vec3(0.0) ) continue;
+          getPointLightInfo( pt, geometry, directLight );
+          if ( directLight.visible ) RE_Direct( directLight, geometry, material, reflectedLight );
+        }
+      #elif ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )`);
+  }
   const panels = [], items = [], hidden = [];
   const eye = new THREE.Vector3(), view = new THREE.Frustum(), pv = new THREE.Matrix4();
   // WebGLRenderer unrolls a lighting loop for every visible light, even
@@ -147,5 +172,5 @@ const MansionSightlines = (() => {
     try {begin(cam); ultraPipeline.render(dt,now,cam);}
     finally {end();}
   }
-  return {reset,watch,build,render,registerLights,packLights,restoreLights};
+  return {reset,watch,build,render,registerLights,packLights,restoreLights,prepareLighting};
 })();

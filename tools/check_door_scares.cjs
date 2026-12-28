@@ -76,6 +76,44 @@ for (const fps of [20,60,144]) {
     b.clear()
   }
 
+  // The original global scare forced a locked or off-screen door open.
+  // Both opening gestures and walking away must remain the player's choice.
+  for(const test of ['open','ignore','front','closet','lock','wall','turn','blocked','shut again']){
+    const b=fixture(fps), d=b.door
+    Object.assign(d,{open:false,angle:0,targetAngle:0,isFront:test==='front',isCloset:test==='closet',locked:test==='lock'})
+    d.collider.active=true
+    b.flags.wall=test==='wall'
+    b.look(0,1.6)
+    assert.equal(d.targetAngle,0)
+    if(['front','closet','lock','wall'].includes(test)){
+      assert.equal(b.sounds.length,0,test)
+      continue
+    }
+    assert.deepEqual(b.sounds,['doorKnock','doorKnock'])
+    if(test==='ignore') b.look(Math.PI,5)
+    d.open=true
+    d.collider.active=false
+    d.targetAngle=1.48
+    d.angle=.62
+    assert.equal(b.look(0,.22),null)
+    d.angle=1.3
+    b.flags.obstacle=test==='blocked'
+    const kind=b.look(0,.16)
+    if(test==='ignore'||test==='blocked'){
+      assert.equal(kind,null,test)
+      continue
+    }
+    assert.equal(kind,'doorKnockSlam')
+    const ghost=b.scene.getObjectByName('HorrorDirGhost')
+    assert.equal(ghost.visible,false,'a beat of empty space before the hit')
+    if(test==='shut again') d.open=false
+    b.look(test==='turn'?Math.PI:0,.25)
+    assert.equal(b.sounds.includes('scareHit'),test==='open',test)
+    if(test==='open')assert.equal(ghost.visible,true)
+    b.look(0,1.4)
+    b.clear()
+  }
+
   const f=fixture(fps,true)
   assert.equal(f.look(Math.PI/2,.8),null,'railing obscures the doorway')
   f.local.x=-1.35

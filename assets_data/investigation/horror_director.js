@@ -11,8 +11,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     'paleFaceTurn',
     'redRoomLock',
     'corridorSprint',
-    'phoneRingTurn',
-    'doorKnockSlam'
+    'phoneRingTurn'
   ];
   const AUTO_POOL = KINDS.filter(k => k !== 'foyerLeftPeek');
   let foyerPeekDone = false;
@@ -239,27 +238,34 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     return best;
   }
 
-  // An empty doorway is the cue. We only remember a door actually
-  // inspected by the player, then require it to leave the field of view.
-  let watched=null,quietFor=16,nextCheck=0,returned=false;
+  // Two one-shot local encounters. A glance back into an empty passage,
+  // or a voluntary opening of a door that has just knocked.
+  let watched=null,quietFor=16,nextCheck=0,returned=false,knocked=false;
   const threatFloor=d=>d.pos.y-1.2;
-  function openThreshold(d){
-    return d?.open && !d.isCloset && !d.isFront && !d.locked && d.pos &&
-      Math.abs(d.angle)>1.03 && !d.collider?.active &&
+  function interiorDoor(d){
+    return d?.pos && !d.isCloset && !d.isFront && !d.locked &&
       Math.abs(threatFloor(d)-local.floorY)<.29;
+  }
+  function openThreshold(d){
+    return interiorDoor(d) && d.open && Math.abs(d.angle)>1.03 && !d.collider?.active;
   }
   function facing(d){
     const dx=d.pos.x-local.x,dz=d.pos.z-local.z;
     return -(Math.sin(local.yaw)*dx+Math.cos(local.yaw)*dz)/Math.max(.01,Math.hypot(dx,dz));
   }
-  function thresholdVisible(d){
+  function doorSide(d){
+    return Math.sign(d.axis==='x'?d.pos.x-local.x:d.pos.z-local.z);
+  }
+  function thresholdVisible(d,shut=false){
     const dx=d.pos.x-local.x,dz=d.pos.z-local.z;
     const across=d.axis==='x'?dx:dz,dist=Math.hypot(dx,dz);
-    if(dist<1.22||dist>4.75||Math.abs(across)<dist*.75)return false;
-    return !isSegmentBlocked(local.x,local.z,d.pos.x,d.pos.z,'sight',local.floorY);
+    if(dist<1.05||dist>(shut?3.25:4.75)||Math.abs(across)<dist*.75)return false;
+    // Stop in front of a closed leaf; its own collider must not count as a wall.
+    const k=shut?1-.23/Math.abs(across):1;
+    return !isSegmentBlocked(local.x,local.z,local.x+dx*k,local.z+dz*k,'sight',local.floorY);
   }
-  function secondLook(dt){
-    if(returned||!scareGhostScene)return false;
+  function observeDoors(dt){
+    if(!watched&&returned&&knocked)return false;
     if(quietFor>0){quietFor-=dt;return false;}
     const hfov=Math.atan(Math.tan((camera.fov||72)*Math.PI/360)*(camera.aspect||1));
     const centered=Math.cos(Math.min(.41,hfov*.6));
@@ -268,19 +274,42 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       if(nextCheck>0||Math.abs(local.pitch)>.46)return false;
       nextCheck=.1;
       for(const d of worldState.doors){
-        if(!openThreshold(d)||facing(d)<centered||!thresholdVisible(d))continue;
-        const side=Math.sign(d.axis==='x'?d.pos.x-local.x:d.pos.z-local.z);
-        watched={door:d,side,focus:0,away:0,heard:false};
+        if(!interiorDoor(d)||facing(d)<centered)continue;
+        const shut=!d.open && Math.abs(d.angle)<.08 && !d.targetAngle;
+        if(shut ? knocked : returned || !openThreshold(d))continue;
+        if(!thresholdVisible(d,shut))continue;
+        watched={door:d,side:doorSide(d),focus:0,away:0,heard:false,shut};
         break;
       }
       return false;
     }
-    const w=watched,d=w.door,dot=facing(d);
-    const side=Math.sign(d.axis==='x'?d.pos.x-local.x:d.pos.z-local.z);
-    if(!openThreshold(d)||w.side!==side||w.away>4.6||Math.hypot(d.pos.x-local.x,d.pos.z-local.z)>5.25){
+    const w=watched,d=w.door,dot=facing(d),side=doorSide(d);
+    if(!interiorDoor(d)||w.side!==side||w.away>4.6||Math.hypot(d.pos.x-local.x,d.pos.z-local.z)>5.25){
       if(w.heard)quietFor=9;
       watched=null;return false;
     }
+    if(w.shut){
+      // Two quiet knocks only when the player hesitates at a closed door.
+      // Let them open it, walk away or leave it shut indefinitely.
+      if(!w.heard){
+        if(dot<centered||Math.abs(local.pitch)>.46||d.open||d.targetAngle){watched=null;return false;}
+        w.focus+=dt;
+        if(w.focus<.82)return false;
+        if(!thresholdVisible(d,true)){watched=null;return false;}
+        knocked=w.heard=true;
+        playSfx('doorKnock',{vol:.47,pitch:.82,sliceDur:.29,pos:d.pos});
+        return false;
+      }
+      w.away+=dt;
+      if(!w.twice&&!d.open&&w.away>.43){
+        w.twice=true;
+        playSfx('doorKnock',{vol:.6,pitch:.97,sliceDur:.36,pos:d.pos});
+      }
+      if(!openThreshold(d)||Math.abs(d.angle)<1.17)return false;
+      watched=null;quietFor=10;
+      return revealDoor(d,side,'doorKnockSlam');
+    }
+    if(!openThreshold(d)){watched=null;return false;}
     if(w.focus<.32){
       if(dot>=centered&&Math.abs(local.pitch)<.46)w.focus+=dt;
       else watched=null;
@@ -299,7 +328,11 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     w.away+=dt;
     if(dot<Math.cos(Math.min(.57,hfov*.78))||Math.abs(local.pitch)>.48)return false;
     watched=null;quietFor=10;
-    if(!thresholdVisible(d))return false;
+    return revealDoor(d,side,'thresholdReturn');
+  }
+
+  function revealDoor(d,side,kind){
+    if(facing(d)<.82||Math.abs(local.pitch)>.48||!thresholdVisible(d))return false;
     // Stand just inside the far room. Check both ends of the step so a
     // closed door or solid prop can never be used as the apparition point.
     const nx=d.axis==='x'?side:0,nz=d.axis==='z'?side:0,y=threatFloor(d);
@@ -307,14 +340,15 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       const x=d.pos.x+t*nx,z=d.pos.z+t*nz;
       if(!api.canStandAt(x,z,y)||isSegmentBlocked(local.x,local.z,x,z,'sight',y))return false;
     }
-    returned=true;
-    // A personal sighting has no gameplay damage or network door mutation.
-    startScare('thresholdReturn',{door:d,nx,nz,y});
+    if(kind==='thresholdReturn')returned=true;
+    // Local only. Never move a door or inflict damage on other players.
+    startScare(kind,{door:d,nx,nz,y});
     return true;
   }
 
   function startScare(kind,threshold) {
-    if(!KINDS.includes(kind)&&!(kind==='thresholdReturn'&&threshold))return;
+    const doorway=kind==='thresholdReturn'||kind==='doorKnockSlam';
+    if(doorway ? !threshold : !KINDS.includes(kind))return;
     watched=null;
     ensureGhostProto();
     clearActive();
@@ -323,34 +357,39 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     suppressOtherGhosts(true);
 
     const fwdX = -Math.sin(local.yaw), fwdZ = -Math.cos(local.yaw);
-    const s = { kind, t: 0, dur: 4.0, step: 0, light: null, spare: null, meshes: [], actor: null, cleanup: null };
+    const s = { kind, doorway, t: 0, dur: 4.0, step: 0, light: null, spare: null, meshes: [], actor: null, cleanup: null };
 
-    if(kind==='thresholdReturn'){
+    if(doorway){
+      const burst=kind==='doorKnockSlam';
       const {door,nx,nz,y}=threshold,p=door.pos;
       const actor=s.actor=spawnGhostActor();
       actor.grp.position.set(p.x+.4*nx,y,p.z+.4*nz);
       actor.grp.rotation.y=Math.atan2(-nx,-nz);
       const reach=playClip('KnockBurstIn',.47,0,false);
-      const rim=new THREE.PointLight(0xa3bcca,.78,2.24,2);
+      // Leave the opening empty for a beat after the leaf clears the frame.
+      actor.grp.visible=!burst;
+      const rim=new THREE.PointLight(0xa3bcca,burst?0:.78,2.24,2);
       rim.position.set(p.x-.47*nx-.41*nz,y+1.94,p.z-.47*nz+.41*nx);
       cueLight(s,rim);
       s.dur=1.21;
       s.tick=dt=>{
-        if(!openThreshold(door)||Math.hypot(p.x-local.x,p.z-local.z)<.82){
+        if(!openThreshold(door)||Math.hypot(p.x-local.x,p.z-local.z)<.82||
+           (p.x-local.x)*nx+(p.z-local.z)*nz<=0){
           s.dur=0;return;
         }
         actor.mix?.update(dt);
         if(!s.step&&s.t>=.26){
           s.step=1;
-          if(facing(door)<.6){s.dur=0;return;}
-          if(reach)reach.timeScale=1.72;
+          if(facing(door)<.68||Math.abs(local.pitch)>.6||!thresholdVisible(door)){s.dur=0;return;}
+          actor.grp.visible=true;
+          if(reach)reach.timeScale=burst?2.12:1.72;
           playSfx('scareHit',{pos:p,sliceDur:.57,vol:.79,pitch:.88,useStart:true});
-          playSfx('deathBreath',{pos:p,vol:.47,sliceDur:.62});
+          playSfx(burst?'ghostScream':'deathBreath',{pos:p,vol:burst?.69:.47,sliceDur:.62,useStart:true});
           local.camShake=Math.max(local.camShake||0,.41);
         }
         const t=THREE.MathUtils.smoothstep(s.t,.26,.52);
         // The skinned hands already travel about 65 cm. Keep feet planted.
-        rim.intensity=s.step===2?0:1.14+1.65*t;
+        rim.intensity=actor.grp.visible?1.14+1.65*t:0;
         if(s.t>.67&&s.step===1){
           s.step=2;actor.grp.visible=false;rim.intensity=0;
           playSfx('ghostSteps',{vol:.28,sliceDur:.29,pitch:.78,pos:p});
@@ -682,48 +721,6 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       };
     }
 
-    else if (kind === 'doorKnockSlam') {
-      // 7. 3 escalating 3D knocks -> door bursts open -> real KnockBurstIn skeletal lunge!
-      const door = findNearestDoor(8.0, true) || findNearestDoor(8.0, false);
-      s.door = door;
-      if (door) { door.open = false; door.targetAngle = 0; }
-      s.dur = 3.25;
-      const knockPos = door ? door.pos : new THREE.Vector3(camera.position.x + fwdX * 1.8, local.floorY + 1.2, camera.position.z + fwdZ * 1.8);
-      s.knockPos = knockPos;
-      s.k1 = false; s.k2 = false; s.k3 = false;
-      playSfx('doorKnock', { vol: 0.85, pitch: 0.92, sliceDur: 0.55, pos: knockPos });
-      s.tick = dt => {
-        if (!s.k1 && s.t >= 0.62) { s.k1 = true; playSfx('doorKnock', { vol: 0.92, pitch: 0.96, sliceDur: 0.55, pos: s.knockPos }); }
-        if (!s.k2 && s.t >= 1.20) { s.k2 = true; playSfx('doorKnock', { vol: 1.0, pitch: 0.86, sliceDur: 0.65, pos: s.knockPos }); }
-        if (!s.k3 && s.t >= 1.82) {
-          s.k3 = true;
-          if (s.door) { s.door.open = true; s.door.targetAngle = 1.48; }
-          const fx = -Math.sin(local.yaw), fz = -Math.cos(local.yaw);
-          const actor = spawnGhostActor(false);
-          const gx = s.door ? s.door.pos.x : camera.position.x + fx * 1.0;
-          const gz = s.door ? s.door.pos.z : camera.position.z + fz * 1.0;
-          actor.grp.position.set(gx, local.floorY, gz);
-          actor.grp.rotation.y = Math.atan2(camera.position.x - gx, camera.position.z - gz);
-          playClip('KnockBurstIn', 0.45, 1.25, false);
-          s.actor = actor;
-          const fl = new THREE.PointLight(0xffd2c0, 2.8, 3.8, 1.9);
-          fl.position.set(gx, local.floorY + 1.45, gz);
-          cueLight(s, fl);
-          local.camShake = Math.max(local.camShake || 0, 0.92);
-          local.sanity = Math.max(0, (local.sanity || 100) - 12);
-          playSfx('doorSlam', { vol: 0.95, pitch: 1.05, pos: s.knockPos });
-          playSfx('scareHit', { sliceDur: 1.4, vol: 0.95, pitch: 0.88 });
-          playSfx('ghostScream', { vol: 0.82, pitch: 0.92 });
-          setOverlay('rgba(30,20,18,0.45)', 0.50, 20);
-        }
-        if (s.k3) {
-          if (s.actor && s.actor.mix) s.actor.mix.update(dt);
-          if (s.t > 2.02) setOverlay('#000', 0, 120);
-          if (s.t > 2.68 && s.actor) s.actor.grp.visible = false;
-        }
-      };
-    }
-
     active = s;
     lastKind = kind;
     quietFor=kind==='foyerLeftPeek'?15:31;
@@ -731,6 +728,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
   }
 
   function trigger(kind, syncNet = true) {
+    // Doorway events require a verified spatial context on this client.
     if (!KINDS.includes(kind)) return false;
     if (syncNet && emitAction) {
       emitAction({ t: 'horrorDirectorScare', kind });
@@ -746,7 +744,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     else if (!warmed && !match.ended && !api.impala?.seated) warmGhost();
     if (active) {
       if(match.ended||match.banished||match.huntActive||!local.alive||
-         (active.kind==='thresholdReturn'&&api.suspended?.())){clearActive();return;}
+         (active.doorway && api.suspended?.())){clearActive();return;}
       if (active.spare?.intensity > 0) restoreSpare(active);
       active.t += dt;
       if (active.tick) active.tick(dt);
@@ -792,7 +790,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
         return;
       }
     }
-    if(secondLook(dt))return;
+    if(observeDoors(dt))return;
     if(watched?.heard)return;
     autoCd -= dt;
     if (autoCd <= 0) {
@@ -813,7 +811,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     clear: clearActive,
     resetPeek() {
       foyerPeekDone=false;foyerDoorClosed=false;foyerArmDelay=0;
-      watched=null;returned=false;quietFor=16;nextCheck=0;autoCd=32;lastKind='';
+      watched=null;returned=false;knocked=false;quietFor=16;nextCheck=0;autoCd=32;lastKind='';
     },
     get activeKind() { return active ? active.kind : null; },
     get ghostReady() { return !!scareGhostScene; },

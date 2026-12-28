@@ -810,7 +810,7 @@
 <script src="assets_data/investigation/grip.js?v=night11"></script>
 <link rel="stylesheet" href="assets_data/investigation/cargo.css?v=storm1">
 <script src="assets_data/investigation/cargo.js?v=night14"></script>
-<script src="assets_data/investigation/sightlines.js?v=night14"></script>
+<script src="assets_data/investigation/sightlines.js?v=night16"></script>
 <script src="assets_data/investigation/cellar.js?v=estate1"></script>
 <script src="assets_data/investigation/farmhouse.js?v=night11"></script>
 <script src="assets_data/investigation/wardrobes.js?v=estate1"></script>
@@ -820,7 +820,7 @@
 <script src="assets_data/investigation/rehearsal.js"></script>
 <script src="assets_data/investigation/attention.js?v=1"></script>
 <script src="assets_data/investigation/haunt.js?v=night15"></script>
-<script src="assets_data/investigation/horror_director.js?v=9"></script>
+<script src="assets_data/investigation/horror_director.js?v=10"></script>
 <script src="assets_data/investigation/preloader.js?v=4"></script>
 <script>
 (() => {
@@ -8553,6 +8553,7 @@
     renderer.toneMapping = THREE.NoToneMapping;
     renderer.toneMappingExposure = 0.84;
 
+    MansionSightlines.prepareLighting(renderer);
     ModularArchLoader.init(renderer);
   }
 
