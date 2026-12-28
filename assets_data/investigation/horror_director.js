@@ -1,11 +1,8 @@
-/* Horror Director v4 — ONE unified ghost in the house (ghost_girl_animated.glb?v=4),
- * 5 real multi-phase Blender skeletal clips (DoorPeekGrab, HeadSlowTurnLunge, WindowSlam,
- * CorridorSprintGrab, KnockBurstIn), dynamic head-bone eye-level framing, single-ghost mutex
- * (window.__GHOST_ARBITER), and 100% local studio-recorded SFX (zero 8-bit synth).
- */
+// One shared wraith rig. Sight-dependent encounters use the player's own
+// viewpoint, with the same exclusion and cleanup rules as scripted cues.
 window.createHorrorDirector = function createHorrorDirector(api) {
   'use strict';
-  const { THREE, scene, camera, local, match, worldState, audio, showToast, getRoomAt, emitAction, isSegmentBlocked } = api;
+  const { THREE, scene, camera, local, match, worldState, audio, getRoomAt, emitAction, isSegmentBlocked } = api;
 
   const KINDS = [
     'foyerLeftPeek',
@@ -37,7 +34,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     if (!el) return;
     el.style.transition = transitionMs ? `opacity ${transitionMs}ms linear` : 'none';
     el.style.background = bg;
-    el.style.opacity = String(opacity);
+    el.style.opacity = String(opacity*(api.scareMotion?.()??1));
   }
 
   // Preload ONE single rigged ghost scene + all 5 Blender skeletal screamer clips + head bone!
@@ -171,7 +168,9 @@ window.createHorrorDirector = function createHorrorDirector(api) {
   function playSfx(name, opts = {}) {
     if (!audio || !audio.playSample) return null;
     try {
-      const pOpts = { ...opts };
+      const volume=api.scareVolume?.()??1;
+      if(volume<=0)return null;
+      const pOpts = { ...opts, vol:(opts.vol??.65)*volume };
       if (pOpts.pos && audio.createSpatialEmitter && !pOpts.dest) {
         pOpts.dest = audio.createSpatialEmitter(pOpts.pos, { refDist: 1.0, rolloff: 2.25, maxDist: 19, reverb: 0.52 });
       }
@@ -240,7 +239,83 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     return best;
   }
 
-  function startScare(kind) {
+  // An empty doorway is the cue. We only remember a door actually
+  // inspected by the player, then require it to leave the field of view.
+  let watched=null,quietFor=16,nextCheck=0,returned=false;
+  const threatFloor=d=>d.pos.y-1.2;
+  function openThreshold(d){
+    return d?.open && !d.isCloset && !d.isFront && !d.locked && d.pos &&
+      Math.abs(d.angle)>1.03 && !d.collider?.active &&
+      Math.abs(threatFloor(d)-local.floorY)<.29;
+  }
+  function facing(d){
+    const dx=d.pos.x-local.x,dz=d.pos.z-local.z;
+    return -(Math.sin(local.yaw)*dx+Math.cos(local.yaw)*dz)/Math.max(.01,Math.hypot(dx,dz));
+  }
+  function thresholdVisible(d){
+    const dx=d.pos.x-local.x,dz=d.pos.z-local.z;
+    const across=d.axis==='x'?dx:dz,dist=Math.hypot(dx,dz);
+    if(dist<1.22||dist>4.75||Math.abs(across)<dist*.75)return false;
+    return !isSegmentBlocked(local.x,local.z,d.pos.x,d.pos.z,'sight',local.floorY);
+  }
+  function secondLook(dt){
+    if(returned||!scareGhostScene)return false;
+    if(quietFor>0){quietFor-=dt;return false;}
+    const hfov=Math.atan(Math.tan((camera.fov||72)*Math.PI/360)*(camera.aspect||1));
+    const centered=Math.cos(Math.min(.41,hfov*.6));
+    if(!watched){
+      nextCheck-=dt;
+      if(nextCheck>0||Math.abs(local.pitch)>.46)return false;
+      nextCheck=.1;
+      for(const d of worldState.doors){
+        if(!openThreshold(d)||facing(d)<centered||!thresholdVisible(d))continue;
+        const side=Math.sign(d.axis==='x'?d.pos.x-local.x:d.pos.z-local.z);
+        watched={door:d,side,focus:0,away:0,heard:false};
+        break;
+      }
+      return false;
+    }
+    const w=watched,d=w.door,dot=facing(d);
+    const side=Math.sign(d.axis==='x'?d.pos.x-local.x:d.pos.z-local.z);
+    if(!openThreshold(d)||w.side!==side||w.away>4.6||Math.hypot(d.pos.x-local.x,d.pos.z-local.z)>5.25){
+      if(w.heard)quietFor=9;
+      watched=null;return false;
+    }
+    if(w.focus<.32){
+      if(dot>=centered&&Math.abs(local.pitch)<.46)w.focus+=dt;
+      else watched=null;
+      return false;
+    }
+    if(!w.heard){
+      if(dot>Math.cos(hfov+.27)){w.away=0;return false;}
+      w.away+=dt;
+      if(w.away>=.52){
+        if(!thresholdVisible(d)){watched=null;return false;}
+        w.heard=true;
+        playSfx('ghostSteps',{vol:.47,sliceDur:.28,pitch:.85,pos:d.pos});
+      }
+      return false;
+    }
+    w.away+=dt;
+    if(dot<Math.cos(Math.min(.57,hfov*.78))||Math.abs(local.pitch)>.48)return false;
+    watched=null;quietFor=10;
+    if(!thresholdVisible(d))return false;
+    // Stand just inside the far room. Check both ends of the step so a
+    // closed door or solid prop can never be used as the apparition point.
+    const nx=d.axis==='x'?side:0,nz=d.axis==='z'?side:0,y=threatFloor(d);
+    for(const t of [.54,.06,-.38]){
+      const x=d.pos.x+t*nx,z=d.pos.z+t*nz;
+      if(!api.canStandAt(x,z,y)||isSegmentBlocked(local.x,local.z,x,z,'sight',y))return false;
+    }
+    returned=true;
+    // A personal sighting has no gameplay damage or network door mutation.
+    startScare('thresholdReturn',{door:d,nx,nz,y});
+    return true;
+  }
+
+  function startScare(kind,threshold) {
+    if(!KINDS.includes(kind)&&!(kind==='thresholdReturn'&&threshold))return;
+    watched=null;
     ensureGhostProto();
     clearActive();
     // Single-ghost mutex: hide any other visible instance of the girl while this scare owns her!
@@ -250,7 +325,39 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     const fwdX = -Math.sin(local.yaw), fwdZ = -Math.cos(local.yaw);
     const s = { kind, t: 0, dur: 4.0, step: 0, light: null, spare: null, meshes: [], actor: null, cleanup: null };
 
-    if (kind === 'foyerLeftPeek') {
+    if(kind==='thresholdReturn'){
+      const {door,nx,nz,y}=threshold,p=door.pos;
+      const actor=s.actor=spawnGhostActor();
+      actor.grp.position.set(p.x+.4*nx,y,p.z+.4*nz);
+      actor.grp.rotation.y=Math.atan2(-nx,-nz);
+      const reach=playClip('KnockBurstIn',.47,0,false);
+      const rim=new THREE.PointLight(0xa3bcca,.78,2.24,2);
+      rim.position.set(p.x-.47*nx-.41*nz,y+1.94,p.z-.47*nz+.41*nx);
+      cueLight(s,rim);
+      s.dur=1.21;
+      s.tick=dt=>{
+        if(!openThreshold(door)||Math.hypot(p.x-local.x,p.z-local.z)<.82){
+          s.dur=0;return;
+        }
+        actor.mix?.update(dt);
+        if(!s.step&&s.t>=.26){
+          s.step=1;
+          if(facing(door)<.6){s.dur=0;return;}
+          if(reach)reach.timeScale=1.72;
+          playSfx('scareHit',{pos:p,sliceDur:.57,vol:.79,pitch:.88,useStart:true});
+          playSfx('deathBreath',{pos:p,vol:.47,sliceDur:.62});
+          local.camShake=Math.max(local.camShake||0,.41);
+        }
+        const t=THREE.MathUtils.smoothstep(s.t,.26,.52);
+        // The skinned hands already travel about 65 cm. Keep feet planted.
+        rim.intensity=s.step===2?0:1.14+1.65*t;
+        if(s.t>.67&&s.step===1){
+          s.step=2;actor.grp.visible=false;rim.intensity=0;
+          playSfx('ghostSteps',{vol:.28,sliceDur:.29,pitch:.78,pos:p});
+        }
+      };
+    }
+    else if (kind === 'foyerLeftPeek') {
       // 0. Signature first-entry cutscene at open LEFT foyer door (living_door: x=-2.6, z=-3.13..-1.87)!
       // Uses wraith_bride_animated.glb's OWN left arm & hand reaching around the jamb -> peek -> scream -> retreat!
       foyerPeekDone = true;
@@ -259,34 +366,56 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       if (door && !door.open) { door.open = true; door.swing = -1; door.targetAngle = 1.32; door.collider.active = false; }
       const actor = spawnGhostActor(false);
       // rotation.y = +PI/2: local +Z (front) -> +X (into foyer), local -X (hiding jamb) -> +Z (z=-1.87 left side of doorway!)
-      actor.grp.position.set(-2.82, 0.0, -2.50);
+      actor.grp.position.set(-3.16, 0.0, -2.50);
       actor.grp.rotation.y = Math.PI / 2;
-      playClip('FoyerLeftPeek', 0.0, 1.0, false);
+      const peek=playClip('FoyerLeftPeek',0,0,false);
       s.actor = actor;
-      // Subtle deep interior backlight ONLY (ZERO foyer wall floodlight!) — darkness + player flashlight drive the horror!
-      const rimL = new THREE.PointLight(0x88a4ab, 0.42, 2.8, 2.2);
-      rimL.position.set(-3.55, 1.92, -2.50);
+      // Pivot the forearm into the opening from the shoulder. Return to
+      // the authored pose once the wrist is clear of the wall.
+      const arm=scareGhostScene?.getObjectByName('mixamorigLeftArm');
+      const pose=arm?.quaternion.clone(),axis=new THREE.Vector3(),turn=new THREE.Quaternion();
+      if(arm)s.cleanup=()=>arm.quaternion.copy(pose);
+      const rimL = new THREE.PointLight(0xb4cbd8, 0, 2.18, 2);
+      rimL.position.set(-2.12, 1.98, -2.91);
       cueLight(s, rimL);
-      s.dur = 4.82;
-      s.c1 = false; s.c2 = false; s.c3 = false; s.c4 = false;
-      s.tick = dt => {
-        if (s.actor && s.actor.mix) s.actor.mix.update(dt);
-        if (!s.c1 && s.t >= 0.32) { s.c1 = true; playSfx('nailScrape', { vol: 0.58, sliceDur: 1.0, pos: { x: -2.6, y: 1.35, z: -1.90 } }); }
-        if (!s.c2 && s.t >= 1.25) { s.c2 = true; playSfx('deathBreath', { vol: 0.52, sliceDur: 1.8, pos: { x: -2.75, y: 1.55, z: -2.45 } }); }
-        if (!s.c3 && s.t >= 2.75) {
+      // Retiming uses clip seconds so the scrape, breath and lunge
+      // stay aligned at both low and high frame rates.
+      s.dur=5.45;
+      s.tick = () => {
+        if(door&&!door.open){s.dur=0;return;}
+        const t=s.t;
+        const frame=t<.32?0:t<1.52?(t-.32)*.7:
+          t<3.35?.84+(t-1.52):t<3.58?2.67+(t-3.35)*2.08:3.1484+(t-3.58)*.89;
+        const ease=THREE.MathUtils.smoothstep;
+        actor.grp.position.x=-3.16+.16*ease(t,.02,.31)+.05*ease(frame,.18,.95)-.21*ease(frame,4.06,4.78);
+        if(arm)arm.quaternion.copy(pose);
+        if(peek){peek.time=Math.min(frame,peek.getClip().duration);actor.mix.update(0);}
+        if(arm){
+          pose.copy(arm.quaternion);
+          if(frame<1.21){
+            const angle=(.53+.16*ease(frame,0,.5))*(1-ease(frame,.55,1.21));
+            arm.parent.getWorldQuaternion(turn).invert();
+            axis.set(0,1,0).applyQuaternion(turn);
+            arm.quaternion.premultiply(turn.setFromAxisAngle(axis,angle));
+          }
+        }
+        if (!s.c1 && t>=.12) {s.c1=true;playSfx('nailScrape',{vol:.5,sliceDur:.62,pos:{x:-2.6,y:1.21,z:-1.82}});}
+        if (!s.c2 && frame>=.86) {s.c2=true;playSfx('deathBreath',{vol:.45,sliceDur:1.13,pos:{x:-2.75,y:1.55,z:-2.45}});}
+        if (!s.c3 && frame>=2.74) {
           s.c3 = true;
           local.camShake = Math.max(local.camShake || 0, 0.72);
-          local.sanity = Math.max(0, (local.sanity || 100) - 8);
+          local.sanity = Math.max(0, (local.sanity ?? 100) - 8);
           playSfx('ghostScream', { vol: 0.90, pitch: 0.94, pos: { x: -2.65, y: 1.58, z: -2.50 } });
           playSfx('scareHit', { sliceDur: 1.35, vol: 0.85, pitch: 0.90 });
           setOverlay('rgba(16,24,26,0.42)', 0.45, 30);
         }
-        if (s.t >= 2.95 && s.t < 3.4) setOverlay('#000', 0, 220);
-        if (!s.c4 && s.t >= 4.20) {
+        if(frame>=3.13&&!s.released){s.released=true;setOverlay('#000',0,170);}
+        if (!s.c4 && frame>=4.2) {
           s.c4 = true;
           playSfx('doorCreak', { vol: 0.55, pitch: 0.78, sliceDur: 0.8, pos: { x: -2.6, y: 1.2, z: -2.5 } });
         }
-        rimL.intensity = 0.42 * Math.min(1, s.t / 0.25) * Math.min(1, (s.dur - s.t) / 0.55);
+        const hit=ease(frame,2.67,3.11)*(1-ease(frame,3.3,3.82));
+        rimL.intensity=(1.25+1.36*hit)*ease(t,0,.36)*(1-ease(t,4.45,5.4));
       };
     }
 
@@ -312,7 +441,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       s.slammed = false;
       setOverlay('radial-gradient(circle, rgba(255,0,0,0.06) 0%, rgba(110,0,0,0.40) 100%)', 0.72, 60);
       playSfx('tensionDrone', { vol: 0.34, sliceDur: 1.9 });
-      showToast('Кто-то со всей силы ударил в красное окно!', true);
+      // The glass impact is the cue.
       s.tick = dt => {
         if (s.actor && s.actor.mix) s.actor.mix.update(dt);
         if (!s.slammed && s.t >= 0.36) {
@@ -454,7 +583,6 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       local.camShake = Math.max(local.camShake || 0, 0.58);
       local.sanity = Math.max(0, (local.sanity || 100) - 9);
       setOverlay('radial-gradient(circle, rgba(160,0,10,0.08) 0%, rgba(150,0,0,0.52) 100%)', 0.82, 140);
-      showToast('Дверь захлопнулась! Комната залилась красным светом!', true);
       s.cleanup = () => { if (s.door) s.door.locked = s.wasLocked; };
       s.tick = () => {
         rl.position.set(local.x, local.floorY + 2.35, local.z);
@@ -520,14 +648,14 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       s.ringPos = new THREE.Vector3(rx, camera.position.y - 0.1, rz);
       s.dur = 9.0;
       phoneRingStop = playSfx('phoneRing', { vol: 0.90, sliceDur: 5.5, pitch: 0.94, pos: s.ringPos });
-      showToast('Сзади резко зазвонил старый телефон...', true);
       s.tick = dt => {
         if (s.step === 0) {
           const cx = -Math.sin(local.yaw), cz = -Math.cos(local.yaw);
           const dx = s.ringPos.x - camera.position.x, dz = s.ringPos.z - camera.position.z;
           const len = Math.max(0.01, Math.hypot(dx, dz));
           const dot = (dx / len) * cx + (dz / len) * cz;
-          if (dot > 0.45 || s.t > 6.5) {
+          if(s.t>6.5){s.dur=s.t;return;}
+          if (dot > 0.7) {
             s.step = 1; s.scareT = s.t;
             if (phoneRingStop) { try { phoneRingStop.stop && phoneRingStop.stop(); } catch (_) {} phoneRingStop = null; }
             const actor = spawnGhostActor(true);
@@ -598,6 +726,8 @@ window.createHorrorDirector = function createHorrorDirector(api) {
 
     active = s;
     lastKind = kind;
+    quietFor=kind==='foyerLeftPeek'?15:31;
+    autoCd=Math.max(autoCd,kind==='foyerLeftPeek'?40:47);
   }
 
   function trigger(kind, syncNet = true) {
@@ -615,19 +745,24 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     if (warming) finishWarmup();
     else if (!warmed && !match.ended && !api.impala?.seated) warmGhost();
     if (active) {
+      if(match.ended||match.banished||match.huntActive||!local.alive||
+         (active.kind==='thresholdReturn'&&api.suspended?.())){clearActive();return;}
       if (active.spare?.intensity > 0) restoreSpare(active);
       active.t += dt;
       if (active.tick) active.tick(dt);
       if (active.t >= active.dur) clearActive();
       return;
     }
-    if (match.ended || match.banished || match.huntActive || (api.impala && api.impala.seated) || !local.alive) return;
+    if (!match.started||match.ended||match.banished||match.huntActive||match.ghostVisible||
+        api.impala?.seated||!local.alive||api.suspended?.()){
+      watched=null;return;
+    }
     // Respect single-ghost mutex: NEVER fire while haunt.js or portrait owns the girl!
-    if ((api.hauntBusy && api.hauntBusy()) || (worldState._scaryPortrait && worldState._scaryPortrait.active) || window.__GHOST_ARBITER) return;
+    if ((api.hauntBusy && api.hauntBusy()) || (worldState._scaryPortrait && worldState._scaryPortrait.active) || window.__GHOST_ARBITER) {watched=null;return;}
     const rm = getRoomAt ? getRoomAt(local.x, local.z, local.floorY) : null;
-    if (!rm || !rm.inside) return;
+    if (!rm || !rm.inside||!scareGhostScene){watched=null;return;}
     // Step 1: Close front door behind player once they step inside foyer; ONLY AFTER it shuts do we arm foyerLeftPeek!
-    if (!foyerPeekDone && local.floorY < 1.2 && local.x > -2.35 && local.x < 2.35 && local.z < -0.25 && local.z > -5.35) {
+    if (!foyerPeekDone && Math.abs(local.floorY)<.32 && local.x > -2.35 && local.x < 2.35 && local.z < -0.25 && local.z > -5.35) {
       if (!foyerDoorClosed) {
         if (local.z < -1.05) {
           const fd = (worldState.doors || []).find(d => d && d.isFront);
@@ -644,16 +779,21 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       }
       if (foyerArmDelay > 0) { foyerArmDelay -= dt; return; }
       const fdCheck = (worldState.doors || []).find(d => d && d.isFront);
-      if (fdCheck && fdCheck.angle > 0.12) return; // wait until front door actually finishes closing!
+      if (fdCheck && Math.abs(fdCheck.angle) > 0.12) return;
       const cx = -Math.sin(local.yaw), cz = -Math.cos(local.yaw);
       const dx = -2.60 - local.x, dz = -2.50 - local.z;
       const len = Math.max(0.01, Math.hypot(dx, dz));
       const dot = (dx / len) * cx + (dz / len) * cz;
-      if (dot > 0.52 && len < 4.8) {
+      // Don't waste this encounter behind the staircase railing.
+      const acrossStair=local.x>-1.25 && local.z<=-2.35;
+      if (!acrossStair && dot > Math.cos(.8*Math.atan(camera.aspect*Math.tan(camera.fov*Math.PI/360))) &&
+          Math.abs(local.pitch)<.61 && len > .85 && len < 4.8) {
         trigger('foyerLeftPeek', true);
         return;
       }
     }
+    if(secondLook(dt))return;
+    if(watched?.heard)return;
     autoCd -= dt;
     if (autoCd <= 0) {
       autoCd = 62 + Math.random() * 33;
@@ -671,7 +811,10 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     prepare: ensureGhostProto,
     tick,
     clear: clearActive,
-    resetPeek() { foyerPeekDone = false; foyerDoorClosed = false; foyerArmDelay = 0; },
+    resetPeek() {
+      foyerPeekDone=false;foyerDoorClosed=false;foyerArmDelay=0;
+      watched=null;returned=false;quietFor=16;nextCheck=0;autoCd=32;lastKind='';
+    },
     get activeKind() { return active ? active.kind : null; },
     get ghostReady() { return !!scareGhostScene; },
     get clipNames() { return Object.keys(scareActions); }

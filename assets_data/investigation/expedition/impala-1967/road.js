@@ -4,7 +4,7 @@ import {landscape} from './landscape.js?v=night14';
 import {streetLamps} from './street-lamps.js?v=rain2';
 
 // Local road set. One strip of geometry per surface; all roadside furniture
-// is batched, including trees and the reflectors on the delineators.
+// is batched, including trees and the reflectors on the highway rails.
 export function buildRoute(T,scene){
   const group=new T.Group();group.name='Road to the manor';scene.add(group);
   const z0=9.75, {PI,sin,cos}=Math;
@@ -25,7 +25,6 @@ export function buildRoute(T,scene){
     if(!batches.has(m))batches.set(m,{g,items:[]});
     batches.get(m).items.push(dummy.matrix.clone());
   }
-  const post=new T.MeshStandardMaterial({color:0xb3b6b4,emissive:0x172027,roughness:.65});
   const red=basic(0xff4627),cold=basic(0xe6ded0),timber=new T.MeshStandardMaterial({color:0x342a21,roughness:.88});
   const wood=photo(T,'soil',512);
   wood.repeat.set(.16,2.2);
@@ -134,14 +133,6 @@ export function buildRoute(T,scene){
   const pool=new T.PointLight(0xffbd75,10,17,1.75);group.add(pool);
   const ambient=new T.HemisphereLight(0x9ac4ed,0x695341,.54);group.add(ambient);
   const scenery=landscape(T,group);
-  for(const k of [-1,1]){
-    for(let d=19;d<197;d+=9){
-      if(d>169&&k<0)continue;
-      const x=route(d)+k*2.8;
-      batch(post,x,.35,d,.11,.96,.11);batch(timber,x,.704,d,.123,.203,.123);
-      batch(k>0?red:cold,x,.71,d,.134,.077,.129);
-    }
-  }
   const wireCableMat = new T.MeshStandardMaterial({color:0x0f1218,roughness:0.55,metalness:0.18});
   const wireInsMat = new T.MeshStandardMaterial({color:0x5f7472,roughness:0.25,metalness:0.06});
   const insGeo = new T.CylinderGeometry(0.055,0.072,0.16,10);

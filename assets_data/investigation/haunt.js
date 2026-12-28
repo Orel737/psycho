@@ -57,6 +57,7 @@ function createHaunting(api){
   }
   function begin(){
     end();active=api.mansion();if(!active)return;
+    api.horrorDirector?.resetPeek();
     api.horrorDirector?.prepare();
     api.kit.loadVoices();
     const token=sceneId;

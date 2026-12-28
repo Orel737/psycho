@@ -178,7 +178,7 @@ function createImpala(api) {
       dash.querySelector('[data-drive=Camera]').textContent='B · Камера';
       dash.querySelector('.route-cue').textContent='Загрузка дороги…';
       dash.querySelector('.distance').textContent='';
-      import('./drive.js?v=night14').then(m=>{if(token===pending)makeTrip=m.drive;})
+      import('./drive.js?v=night15').then(m=>{if(token===pending)makeTrip=m.drive;})
         .catch(e=>{console.warn('Impala route',e);if(token===pending){closeRoad();toast('Дорога не загрузилась · старт у дома');}});
     }
     try{
