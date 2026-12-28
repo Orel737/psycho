@@ -396,7 +396,7 @@ const MansionGrass=(()=>{
         attr.updateRange.count=n*attr.itemSize;attr.needsUpdate=true;
       }
     };
-    import('./expedition/impala-1967/grove.js?v=night13').then(m=>{
+    import('./expedition/impala-1967/grove.js?v=night14').then(m=>{
       // One gust field for the crowns and both levels of grass detail.
       for(const material of [mat,close]){
         m.bendGrass(material,true);

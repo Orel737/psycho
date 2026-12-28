@@ -371,7 +371,7 @@ export function estate(T,parent){
   const ring=forest(T,parent,locations,true);
   // The verge inside the gate remains after the road has been unloaded.
   let hedge;
-  import('./landscape.js?v=night13').then(({arrivalBorder})=>{
+  import('./landscape.js?v=night14').then(({arrivalBorder})=>{
     hedge=arrivalBorder(T,parent);
   }).catch(err=>console.warn('Driveway planting',err));
   const update=ring.update;
