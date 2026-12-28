@@ -156,6 +156,7 @@ function createMansionDetails(api) {
       models.attach(frame,white?'ex_window':'weatheredWindow',{scaleVec:white?
         [(width+.19)/.948,size.y+.14,1.08]:[(width+.24)/.75,size.y+.16,1.35],
         onAttach:()=>{
+          MansionSightlines.watch(frame);
           for(const strip of ['wbot','wtop']){
             const old=shell.getObjectByName(pane.name.replace('glass',strip));if(old)old.visible=false;
           }

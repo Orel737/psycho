@@ -1,4 +1,4 @@
-import {forest,bendGrass} from './grove.js?v=night13';
+import {forest,bendGrass,plantBatch} from './grove.js?v=night13';
 import {route,highway,blend,grade} from './handling.js?v=night13';
 
 // Small seed heads for the roadside tufts.
@@ -386,7 +386,8 @@ export function landscape(T,group){
   // Three r143 has no per-instance frustum culling. Refresh a compact
   // window every few metres, retaining the 58 m view in the mirrors.
   group.userData.roadTrees=trees;
-  const grove=forest(T,group,trees);
+  const scene=group.parent?.isScene?group.parent:null;
+  const grove=forest(T,group,trees,false,!!scene);
   // Short secondary layer grows along the damp shoulder. Insert it
   // after laying out the trees so their original silhouettes stay put.
   for(const k of [-1,1])for(let d=19;d<510;d+=.27+.48*rnd()){
@@ -436,27 +437,48 @@ export function landscape(T,group){
     const mesh=new T.InstancedMesh(geo[kind],grass,items.length);
     mesh.name='Roadside '+kind;
     mesh.frustumCulled=false;group.add(mesh);
-    return {mesh,items,radius:ranges[kind]};
+    // Keep the layout and wind phases. Select only the stretches of
+    // ditch that can fall within this species' original visibility radius.
+    const sectors=[];
+    for(const item of items)(sectors[Math.floor(item.d/16)]??=[]).push(item);
+    mesh.count=0;
+    return {batch:plantBatch(T,mesh),sectors,radius:ranges[kind]};
   });
-  let last=Infinity;
+  const frustum=new T.Frustum(),vp=new T.Matrix4();
+  const previous=scene?.onBeforeRender;
+  let last=Infinity,closed=false;
+  function before(renderer,world,camera,target){
+    previous.call(this,renderer,world,camera,target);
+    if(closed||!group.visible)return;
+    // r143 has already updated the view matrix here. Mesh callbacks
+    // instead run too late to upload the compacted instance buffers.
+    frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    grove.draw(frustum);
+    for(let k=0;k<batches.length;k++)batches[k].batch.draw(frustum);
+  }
+  if(scene)scene.onBeforeRender=before;
   function update(dt,d,camera,speed){
     sky?.(dt);grove.update(d,camera.position.x);
     if(Math.abs(d-last)<4)return;
     last=d;
-    for(const {mesh,items,radius} of batches){
-      let i=0;
-      for(const p of items){
-        const dz=p.d-d,dx=p.x-camera.position.x;
-        if(dz>64||dz*dz+dx*dx>radius*radius)continue;
-        mesh.setMatrixAt(i,p.m);mesh.setColorAt(i,p.tint);i++;
+    for(const {batch,sectors,radius} of batches){
+      batch.clear();
+      const end=Math.floor((d+radius)/16);
+      for(let r=Math.floor((d-radius)/16);r<=end;r++){
+        const items=sectors[r];
+        if(!items)continue;
+        for(let j=0;j<items.length;j++){
+          const p=items[j],dz=p.d-d,dx=p.x-camera.position.x;
+          if(dz*dz+dx*dx<=radius*radius)batch.push(p);
+        }
       }
-      mesh.count=i;mesh.visible=i>0;
-      if(i)for(const attr of [mesh.instanceMatrix,mesh.instanceColor]){
-        attr.updateRange.count=i*attr.itemSize;
-        attr.needsUpdate=true;
-      }
+      if(!scene)batch.draw(null);
     }
   }
-  update.release=grove.release;
+  update.release=()=>{
+    closed=true;
+    if(scene?.onBeforeRender===before)scene.onBeforeRender=previous;
+    grove.release();
+  };
   return update;
 }

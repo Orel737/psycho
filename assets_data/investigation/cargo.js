@@ -33,7 +33,8 @@ function createCargo(api,actions){
     </div>`;
   document.body.append(modal);
   let car=false,active=false,tray,carrier,lid,card,light,index=0,slot=0,secret=false;
-  let power=0,elapsed=0,loaded=false,poses=[],lastWheel=-Infinity;
+  let power=0,elapsed=0,poses=[],lastWheel=-Infinity,width=0,height=0;
+  const measured=new WeakMap();
   const label=()=>car?'Багажник':'Кофр';
   function near(){
     return !!tray&&l.alive&&match.started&&!match.ended&&!impala.seated&&
@@ -100,7 +101,10 @@ function createCargo(api,actions){
     carrier.visible=!car;tray.visible=false;
     const snapshot=tray;
     Promise.allSettled([...api.models.cache.values()]).then(()=>{
-      if(tray===snapshot){loaded=true;if(active)display();}
+      if(tray===snapshot){
+        for(const item of w.vanRackItems)measured.delete(item.mesh);
+        if(active)display();
+      }
     });
   }
   function clearItems(){
@@ -115,21 +119,43 @@ function createCargo(api,actions){
       const model=w.vanRackItems.find(t=>t.toolId===id).mesh;
       const holder=new THREE.Group();
       holder.add(model);model.visible=true;
-      const bounds=new THREE.Box3();
-      model.traverseVisible(p=>{
-        if(!p.isMesh||p.material?.opacity===0)return;
-        if(!p.geometry.boundingBox)p.geometry.computeBoundingBox();
-        p.updateWorldMatrix(true,false);
-        bounds.union(p.geometry.boundingBox.clone().applyMatrix4(p.matrixWorld));
-      });
-      if(bounds.isEmpty())continue;
+      let shape=measured.get(model);
+      if(!shape){
+        // Fit the visible vertices once. The slanted detector shaft makes
+        // a transformed axis-aligned GLB box much taller than the object.
+        const bounds=new THREE.Box3(),v=new THREE.Vector3();
+        let yy=0,yz=0,zz=0,y=0,z=0,n=0;
+        const measure=()=>{
+          bounds.makeEmpty();
+          holder.updateMatrixWorld(true);
+          model.traverseVisible(p=>{
+            if(!p.isMesh||p.material?.opacity===0||!p.geometry.attributes.position)return;
+            const a=p.geometry.attributes.position;
+            for(let i=0;i<a.count;i++){
+              v.fromBufferAttribute(a,i).applyMatrix4(p.matrixWorld);
+              bounds.expandByPoint(v);
+              if(id==='detector'){
+                yy+=v.y*v.y;yz+=v.y*v.z;zz+=v.z*v.z;y+=v.y;z+=v.z;n++;
+              }
+            }
+          });
+        };
+        measure();
+        if(bounds.isEmpty()){holder.remove(model);continue;}
+        const tilt=n?.5*Math.atan2(2*(yz-y*z/n),zz-yy+(y*y-z*z)/n):0;
+        if(tilt){holder.rotation.x=tilt;measure();}
+        shape={bounds,tilt};measured.set(model,shape);
+      }
+      const {bounds,tilt}=shape;
       const size=bounds.getSize(new THREE.Vector3());
       const max=Math.max(size.x,size.y,size.z);
+      holder.rotation.order='YXZ';
       if(size.y===max)holder.rotation.x=-Math.PI/2;
       if((size.x===max)===!!side)holder.rotation.y=Math.PI/2;
       const center=bounds.getCenter(new THREE.Vector3()).applyEuler(holder.rotation);
       const span=size.applyEuler(holder.rotation);
       const factor=Math.min((side?.246:.58)/Math.max(.001,Math.abs(span.x)),.55/Math.max(.001,Math.abs(span.z)),.158/Math.max(.001,Math.abs(span.y)));
+      holder.rotation.x+=tilt;
       holder.scale.setScalar(factor);
       holder.position.copy(center).multiplyScalar(-factor);
       holder.position.add(new THREE.Vector3(side*.469,.036+Math.abs(span.y)*factor*.5,0));
@@ -180,7 +206,7 @@ function createCargo(api,actions){
     if(car&&!impala.ready&&impala.travelling)return;
     if(document.pointerLockElement)document.exitPointerLock();
     actions.release();slot=l.belt.findIndex(s=>!s.toolId);if(slot<0)slot=l.slotIdx;
-    secret=false;active=true;elapsed=0;
+    secret=false;active=true;elapsed=0;width=0;
     if(car)impala.cargoLid(true);
     document.body.classList.add('cargo-open');modal.hidden=false;
     draw();display();update(0);$('cargo-next').focus({preventScroll:true});
@@ -203,22 +229,23 @@ function createCargo(api,actions){
     tray.visible=active&&power>.14&&!secret&&!(impala.value('FalseFloor')>.01);
     light.intensity=power*3.32;
     if(!active)return;
-    const aspect=camera.aspect=api.camera.aspect;
-    const narrow=aspect<.93;
     const fade=Math.min(1,elapsed/.87);
     const t=1-(1-fade)**3;
-    camera.fov=narrow?52:43;
     const unit=car?1:.54;
     camera.position.copy(carrier.position).addScaledVector(toward.set(-.045,1.46,.96),unit*(1+.39*(1-t)));
     camera.lookAt(carrier.position);
-    camera.clearViewOffset();
-    const width=innerWidth,height=innerHeight,panel=modal.lastElementChild.getBoundingClientRect();
-    camera.setViewOffset(width,height,narrow?0:panel.width*.5,narrow?panel.height*.5:0,width,height);
+    if(width!==innerWidth||height!==innerHeight){
+      width=innerWidth;height=innerHeight;
+      const view=$('cargo-view').getBoundingClientRect();
+      const sceneHeight=Math.max(1.38,1.48*height/Math.max(1,view.width),.93*height/Math.max(1,view.height));
+      camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(sceneHeight/(2*1.75)));
+      camera.setViewOffset(width,height,(width-view.width)*.5,(height-view.height)*.5,width,height);
+    }
     camera.updateMatrixWorld(true);
     if($('cargo-flood').getAttribute('aria-pressed')!==String(w.vanFloodlight.on))draw();
   }
   function reset(){
-    close();tray=carrier=lid=light=null;power=index=0;loaded=false;
+    close();tray=carrier=lid=light=null;power=index=0;
     if(card){card.geometry.dispose();card.material.map.dispose();card.material.dispose();card=null;}
     const b=$('btn-hud-van');b.title='Стеллаж [I]';b.setAttribute('aria-label',b.title);
     if(b.querySelector('span'))b.querySelector('span').textContent=b.title;

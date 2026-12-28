@@ -4,7 +4,39 @@
 const MansionSightlines = (() => {
   const panels = [], items = [], hidden = [];
   const eye = new THREE.Vector3(), view = new THREE.Frustum(), pv = new THREE.Matrix4();
+  // WebGLRenderer unrolls a lighting loop for every visible light, even
+  // unlit ones. Keep a few spare slots so a flicker or candle doesn't
+  // recompile the whole scene. Never drop a light that contributes energy.
+  const fixtures=[],muted=[];
+  let slots=8;
+  function registerLights(world){
+    const known=new Set();
+    for(const {light} of world.roomLights.values())known.add(light);
+    for(const {light} of world.candles)known.add(light);
+    for(const {light} of world.chandeliers||[])known.add(light);
+    for(const light of known)if(light?.isPointLight&&!light.castShadow&&!light.children.length)fixtures.push(light);
+  }
+  function packLights(){
+    let lit=0;
+    for(const light of fixtures)if(light.visible&&light.intensity!==0)lit++;
+    // If many rooms are switched on at once, grow once and keep the
+    // allocation for the rest of this round. Mirrors see the same set.
+    if(lit>slots)slots=Math.ceil(lit/8)*8;
+    let spare=slots-lit;
+    for(const light of fixtures){
+      if(!light.visible||light.intensity!==0)continue;
+      if(spare>0){spare--;continue;}
+      light.visible=false;
+      muted.push(light);
+    }
+  }
+  function restoreLights(){
+    for(const light of muted)light.visible=true;
+    muted.length=0;
+  }
   function reset() {
+    restoreLights();
+    fixtures.length=0;slots=8;
     items.length = panels.length = hidden.length = 0;
   }
   function watch(node, dynamic=false) {
@@ -13,6 +45,29 @@ const MansionSightlines = (() => {
     const bounds = new THREE.Box3().setFromObject(node);
     if (bounds.isEmpty()) return;
     items.push({node, bounds, dynamic, matrix:node.matrixWorld.clone(), last:null});
+  }
+  // The facade mesh is cut at each opening. Join its contiguous sills
+  // and lintels to their neighbours so a seam through a solid wall
+  // doesn't make everything behind that seam visible.
+  function joinWalls(){
+    const runs=new Map();
+    for(const p of panels){
+      const key=p.n+Math.round(p.pos*1000);
+      if(!runs.has(key))runs.set(key,[]);
+      runs.get(key).push(p);
+    }
+    for(const group of runs.values()){
+      group.sort((a,b)=>a.l-b.l);
+      for(const p of group){
+        let l=p.l,r=p.r;
+        for(const q of group){
+          if(q.b>p.b+.001||q.t<p.t-.001)continue;
+          if(Math.abs(q.r-l+.08)<.002)l=q.l;
+          if(Math.abs(q.l-r-.08)<.002)r=q.r;
+        }
+        if(l!==p.l||r!==p.r)panels.push({...p,l,r});
+      }
+    }
   }
   function build(shell,worldState,scene) {
     shell.updateWorldMatrix(true,true);
@@ -24,6 +79,14 @@ const MansionSightlines = (() => {
       const n=zWall?'z':'x', u=zWall?'x':'z';
       if (hi[n]-lo[n]>.4 || hi[u]-lo[u]<.35 || hi.y-lo.y<.3) return;
       panels.push({n,u,pos:(lo[n]+hi[n])*.5,l:lo[u]+.04,r:hi[u]-.04,b:lo.y+.04,t:hi.y-.04});
+    });
+    joinWalls();
+    // Include static interior trim, partitions and cellar meshes, leaving
+    // interactive glass, moving leaves and light-bearing groups untouched.
+    shell.traverseVisible(o=>{
+      if(!o.isMesh||o.isInstancedMesh||o.isSkinnedMesh||o.children.length||
+         o.material?.transparent||!o.geometry||!/^F[12]_Int_|^Basement_|^Cellar_/.test(o.name))return;
+      watch(o);
     });
     // Pivot bounds follow rotating doors and include the original handle.
     for (const door of worldState.doors) watch(door.pivot,true);
@@ -62,6 +125,10 @@ const MansionSightlines = (() => {
       }
       if (!view.intersectsBox(bounds)) continue;
       const {min,max}=bounds;
+      // There is no external opening into the cellar from the front yard.
+      if(eye.z>3&&eye.y>0&&max.y<-.1&&max.z<0&&min.x>-9&&max.x<9){
+        hidden.push(node);node.visible=false;continue;
+      }
       let obstruction=item.last;
       if (!obstruction || !blocks(obstruction,min,max)) {
         obstruction=null;
@@ -80,5 +147,5 @@ const MansionSightlines = (() => {
     try {begin(cam); ultraPipeline.render(dt,now,cam);}
     finally {end();}
   }
-  return {reset,watch,build,render};
+  return {reset,watch,build,render,registerLights,packLights,restoreLights};
 })();

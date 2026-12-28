@@ -46,6 +46,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
   const scareActions = {};
   let activeAction = null;
   let loadingGhost = false;
+  let warming = false, warmed = false;
 
   function ensureGhostProto() {
     if (scareGhostScene || loadingGhost || !THREE.GLTFLoader) return;
@@ -78,6 +79,28 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       scareGhostScene = m;
       loadingGhost = false;
     }, undefined, () => { loadingGhost = false; });
+  }
+
+  // Draw the rig once during the normal opening frame, using the real scene's
+  // light counts and render target. No extra pass or colour/depth contribution.
+  function warmGhost() {
+    if (warmed || warming || !scareGhostScene || active) return;
+    warming = true;
+    for (const { mat } of scareGhostMats) {
+      mat.colorWrite = false;
+      mat.depthWrite = false;
+    }
+    scene.add(scareGhostScene);
+  }
+  function finishWarmup() {
+    if (!warming) return;
+    warming = false;
+    warmed = true;
+    scene.remove(scareGhostScene);
+    for (const { mat } of scareGhostMats) {
+      mat.colorWrite = true;
+      mat.depthWrite = true;
+    }
   }
 
   function playClip(name, startTime = 0, speed = 1.0, loop = false) {
@@ -162,7 +185,25 @@ window.createHorrorDirector = function createHorrorDirector(api) {
   let lastKind = '';
   let phoneRingStop = null;
 
+  // Three r143 bakes NUM_POINT_LIGHTS into every lit shader. Exchange the
+  // dormant ritual lamp for the one cue lamp, leaving the ritual's own state
+  // untouched. If a remote player completes a ritual, both lights may coexist.
+  function cueLight(s, light) {
+    const spare = worldState.banishLight;
+    if (spare?.parent === scene && spare.visible && spare.intensity === 0) {
+      s.spare = spare;
+      scene.remove(spare);
+    }
+    s.light = light;
+    scene.add(light);
+  }
+  function restoreSpare(s) {
+    if (s.spare && s.spare === worldState.banishLight) scene.add(s.spare);
+    s.spare = null;
+  }
+
   function clearActive() {
+    finishWarmup();
     if (!active) return;
     if (active.cleanup) {
       try { active.cleanup(); } catch (_) {}
@@ -171,8 +212,13 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       if (scareGhostScene && scareGhostScene.parent === active.actor.grp) active.actor.grp.remove(scareGhostScene);
       scene.remove(active.actor.grp);
     }
-    if (active.lights) active.lights.forEach(l => scene.remove(l));
-    if (active.meshes) active.meshes.forEach(m => scene.remove(m));
+    if (active.light) scene.remove(active.light);
+    restoreSpare(active);
+    for (const m of active.meshes) {
+      scene.remove(m);
+      m.geometry.dispose();
+      m.material.dispose();
+    }
     if (phoneRingStop) { try { phoneRingStop.stop && phoneRingStop.stop(); } catch (_) {} phoneRingStop = null; }
     const ip = document.getElementById('interact-prompt');
     if (ip && ip.dataset.hdHid) { ip.style.visibility = ''; delete ip.dataset.hdHid; }
@@ -202,7 +248,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     suppressOtherGhosts(true);
 
     const fwdX = -Math.sin(local.yaw), fwdZ = -Math.cos(local.yaw);
-    const s = { kind, t: 0, dur: 4.0, step: 0, lights: [], meshes: [], actor: null, cleanup: null };
+    const s = { kind, t: 0, dur: 4.0, step: 0, light: null, spare: null, meshes: [], actor: null, cleanup: null };
 
     if (kind === 'foyerLeftPeek') {
       // 0. Signature first-entry cutscene at open LEFT foyer door (living_door: x=-2.6, z=-3.13..-1.87)!
@@ -220,7 +266,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       // Subtle deep interior backlight ONLY (ZERO foyer wall floodlight!) — darkness + player flashlight drive the horror!
       const rimL = new THREE.PointLight(0x88a4ab, 0.42, 2.8, 2.2);
       rimL.position.set(-3.55, 1.92, -2.50);
-      scene.add(rimL); s.lights.push(rimL);
+      cueLight(s, rimL);
       s.dur = 4.82;
       s.c1 = false; s.c2 = false; s.c3 = false; s.c4 = false;
       s.tick = dt => {
@@ -255,7 +301,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       scene.add(pane); s.meshes.push(pane);
       const rLight = new THREE.PointLight(0xff1818, 4.4, 14, 1.6);
       rLight.position.set(wx, wy, wz + 0.90);
-      scene.add(rLight); s.lights.push(rLight);
+      cueLight(s, rLight);
       const actor = spawnGhostActor(false);
       actor.grp.position.set(wx, wy - 1.15, wz + 0.22);
       actor.grp.rotation.y = 0;
@@ -294,7 +340,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       const sx = wallX, sy = local.floorY + 1.95, sz = local.z - 2.6;
       const sLight = new THREE.PointLight(0xffb464, 2.0, 6.8, 2.1);
       sLight.position.set(sx + (sx < 0 ? 0.25 : -0.25), sy, sz);
-      scene.add(sLight); s.lights.push(sLight);
+      cueLight(s, sLight);
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffd599 }));
       bulb.position.copy(sLight.position); scene.add(bulb); s.meshes.push(bulb);
       const actor = spawnGhostActor(false);
@@ -356,7 +402,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       // Tight neutral directional side-key light (NO blue/white emissive bleach on the mesh!)
       const keyL = new THREE.PointLight(0xeae6e0, 2.2, 2.4, 2.0);
       keyL.position.set(camera.position.x + fwdX * 0.12 - fwdZ * 0.28, camera.position.y + 0.18, camera.position.z + fwdZ * 0.12 + fwdX * 0.28);
-      scene.add(keyL); s.lights.push(keyL);
+      cueLight(s, keyL);
       s.baseYaw = local.yaw;
       s.dur = 3.2;
       setOverlay('rgba(0,0,0,0.45)', 0.50, 180);
@@ -403,7 +449,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       playSfx('tensionDrone', { vol: 0.42, sliceDur: 3.1 });
       const rl = new THREE.PointLight(0xff1018, 4.0, 13, 1.55);
       rl.position.set(local.x, local.floorY + 2.35, local.z);
-      scene.add(rl); s.lights.push(rl);
+      cueLight(s, rl);
       s.dur = 3.0;
       local.camShake = Math.max(local.camShake || 0, 0.58);
       local.sanity = Math.max(0, (local.sanity || 100) - 9);
@@ -438,7 +484,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       // Subtle cold corridor backlight following her silhouette so she reads clearly in dark hallways
       const rim = new THREE.PointLight(0xd8d8dc, 1.9, 6.5, 1.8);
       rim.position.set(sx, local.floorY + 1.55, sz - fwdZ * 0.45);
-      scene.add(rim); s.lights.push(rim);
+      cueLight(s, rim);
       s.actor = actor;
       s.startX = sx; s.startZ = sz;
       s.dur = 1.25;
@@ -492,7 +538,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
             s.actor = actor;
             const fl = new THREE.PointLight(0xeae2dc, 2.5, 2.6, 2.0);
             fl.position.set(camera.position.x + cx * 0.18, camera.position.y + 0.12, camera.position.z + cz * 0.18);
-            scene.add(fl); s.lights.push(fl);
+            cueLight(s, fl);
             local.camShake = Math.max(local.camShake || 0, 0.90);
             local.sanity = Math.max(0, (local.sanity || 100) - 11);
             playSfx('ghostScream', { vol: 0.95, pitch: 1.02 });
@@ -534,7 +580,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
           s.actor = actor;
           const fl = new THREE.PointLight(0xffd2c0, 2.8, 3.8, 1.9);
           fl.position.set(gx, local.floorY + 1.45, gz);
-          scene.add(fl); s.lights.push(fl);
+          cueLight(s, fl);
           local.camShake = Math.max(local.camShake || 0, 0.92);
           local.sanity = Math.max(0, (local.sanity || 100) - 12);
           playSfx('doorSlam', { vol: 0.95, pitch: 1.05, pos: s.knockPos });
@@ -566,7 +612,10 @@ window.createHorrorDirector = function createHorrorDirector(api) {
 
   function tick(dt) {
     ensureGhostProto();
+    if (warming) finishWarmup();
+    else if (!warmed && !match.ended && !api.impala?.seated) warmGhost();
     if (active) {
+      if (active.spare?.intensity > 0) restoreSpare(active);
       active.t += dt;
       if (active.tick) active.tick(dt);
       if (active.t >= active.dur) clearActive();
@@ -619,6 +668,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     CLIPS: Object.keys(scareActions),
     trigger,
     startLocal: startScare,
+    prepare: ensureGhostProto,
     tick,
     clear: clearActive,
     resetPeek() { foyerPeekDone = false; foyerDoorClosed = false; foyerArmDelay = 0; },

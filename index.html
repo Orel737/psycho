@@ -810,7 +810,7 @@
 <script src="assets_data/investigation/grip.js?v=night11"></script>
 <link rel="stylesheet" href="assets_data/investigation/cargo.css?v=storm1">
 <script src="assets_data/investigation/cargo.js?v=storm1"></script>
-<script src="assets_data/investigation/sightlines.js?v=rain2"></script>
+<script src="assets_data/investigation/sightlines.js?v=night14"></script>
 <script src="assets_data/investigation/cellar.js?v=estate1"></script>
 <script src="assets_data/investigation/farmhouse.js?v=night11"></script>
 <script src="assets_data/investigation/wardrobes.js?v=estate1"></script>
@@ -8536,6 +8536,8 @@
   function initWorldRenderer() {
     initTexturesAndMaterials();
     scene = new THREE.Scene();
+    scene.onBeforeRender=MansionSightlines.packLights;
+    scene.onAfterRender=MansionSightlines.restoreLights;
     scene.background = new THREE.Color(0x020306);
     scene.fog = new THREE.FogExp2(0x030408, 0.068);
 
@@ -9958,6 +9960,7 @@
     buildRoomLightsSwitchesAndBreaker();
     buildVanBase();
     populateCategorizedMapProps(currentMapId);
+    if(currentMapId==='mansion')MansionSightlines.registerLights(worldState);
 
     // Ghost Orbs Group (only visible in Camera Night Vision!)
     worldState.orbGroup = new THREE.Group();
@@ -10527,7 +10530,8 @@
     if(field.active&&slot.toolId===toolId){rebuildViewmodel();return;}
     // Return previous item back to Van stock if swapping inside Van!
     if (slot.toolId && worldState.vanSupply[slot.toolId] !== undefined) {
-      worldState.vanSupply[slot.toolId] = Math.min(TOOLS[slot.toolId].maxStock || 4, worldState.vanSupply[slot.toolId] + 1);
+      const returned=worldState.vanSupply[slot.toolId]+1;
+      worldState.vanSupply[slot.toolId] = field.active ? returned : Math.min(TOOLS[slot.toolId].maxStock || 4, returned);
     }
     worldState.vanSupply[toolId] = Math.max(0, stock - 1);
 
@@ -15267,7 +15271,10 @@
       this.runPass(bilat, this.rtAOBlurB);
 
       // 3. Screen Space Reflections (Ultra mode only)
-      const useSSR = this.quality === 'ultra' && activeCam === camera;
+      // This SSR shader only reflects parquet under the house (world z <= 2.5).
+      // Road water and bodywork have their own material reflections.
+      const useSSR = this.quality === 'ultra' && activeCam === camera &&
+        (!impala.travelling || activeCam.position.z < 30);
       if (useSSR) {
         const ssr = this.mats.ssr;
         ssr.uniforms.tScene.value = this.rtScene.texture;
@@ -15335,7 +15342,7 @@
       comp.uniforms.tScene.value = this.rtScene.texture;
       comp.uniforms.tDepth.value = this.rtScene.depthTexture;
       comp.uniforms.tAO.value = this.rtAOBlurB.texture;
-      comp.uniforms.tSSR.value = this.rtSSR.texture;
+      comp.uniforms.tSSR.value = useSSR ? this.rtSSR.texture : this.blackTex;
       comp.uniforms.uUseAir.value = useVol && StormAir.active ? 1 : 0;
       comp.uniforms.tVol.value = useVol ? this.rtVolA.texture : this.blackTex;
       if (!useVol) vol.uniforms.uSpotIntensity.value = 0.0;
@@ -15393,7 +15400,10 @@
       if(playerSpotLight)playerSpotLight.intensity=0;
       if(playerSpillLight)playerSpillLight.intensity=0;
       if (window.GraphicsUpgrades) window.GraphicsUpgrades.tick(dt, now);
-      if(impala.driveFrame(dt,keys,joyVec))ultraPipeline.render(dt,now,camera);
+      if(impala.driveFrame(dt,keys,joyVec)){
+        if(camera.position.z<55)MansionSightlines.render(ultraPipeline,dt,now,camera);
+        else ultraPipeline.render(dt,now,camera);
+      }
       return;
     }
 

@@ -215,25 +215,87 @@ function plates(T,count){
   return g;
 }
 
-export function forest(T,parent,locations,yard=false){
+// WebGLRenderer r143 culls an InstancedMesh as one object. Keep a coarse
+// distance window, then compact its visible members immediately before
+// each view. The mirror, side windows and chase camera get independent
+// frusta. Reuse the last buffer when the same plants remain in view.
+export function plantBatch(T,mesh,kind='ground'){
+  const candidates=[],previous=[];
+  const cell=mesh.geometry.attributes.cell;
+  const sphere=new T.Sphere();
+  const tree=kind==='stem'||kind==='crown';
+  let count=0;
+  if(tree&&!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
+  function inside(frustum,p){
+    if(tree)return frustum.intersectsBox(p[kind]);
+    // A conservative sphere includes the tip of a leaning grass blade
+    // or both crossed silhouettes, even at the strongest wind phase.
+    const m=p.m.elements;
+    sphere.center.set(m[12],m[13]+m[5]*.5,m[14]);
+    sphere.radius=p.radius;
+    return frustum.intersectsSphere(sphere);
+  }
+  function upload(attr,n){
+    attr.updateRange.count=n*attr.itemSize;
+    attr.needsUpdate=true;
+  }
+  return {
+    clear(){count=0;},
+    push(p){
+      candidates[count++]=p;
+      const m=p.m.elements;
+      if(tree){
+        if(!p[kind]){
+          // Stem and canopy have distinct extents. Include the sway,
+          // shear and twist in the vertex shader in the bounds once.
+          const w=Math.max(Math.hypot(m[0],m[1],m[2]),Math.hypot(m[8],m[9],m[10]));
+          p[kind]=mesh.geometry.boundingBox.clone().applyMatrix4(p.m)
+            .expandByScalar(.16*w+.05*m[5]);
+        }
+      }else if(!p.radius){
+        const w=Math.max(Math.hypot(m[0],m[1],m[2]),Math.hypot(m[8],m[9],m[10]));
+        p.radius=cell ? .83*(w+m[5]) : 1.72*w+m[5];
+      }
+    },
+    draw(frustum){
+      let n=0,dirty=false;
+      for(let i=0;i<count;i++){
+        const p=candidates[i];
+        if(frustum&&!inside(frustum,p))continue;
+        if(previous[n]!==p){
+          mesh.setMatrixAt(n,p.m);mesh.setColorAt(n,p.tint);
+          if(cell)cell.setXY(n,p.type%3,1-Math.floor(p.type/3));
+          previous[n]=p;dirty=true;
+        }
+        n++;
+      }
+      mesh.count=n;mesh.visible=n>0;
+      if(!dirty)return;
+      upload(mesh.instanceMatrix,n);
+      upload(mesh.instanceColor,n);
+      if(cell)upload(cell,n);
+    }
+  };
+}
+
+export function forest(T,parent,locations,yard=false,perView=false){
   const lib=resources(T),root=new T.Group(),byType=species.map(()=>[]);
   root.name=yard?'Estate woodland':'Roadside woodland';parent.add(root);
   for(const p of locations)byType[p.type].push(p);
   let closed=false,last=Infinity,near=null;
   const detail=matchMedia('(pointer:coarse)').matches?26:43;
-  function batch(geometry,mat,count,name){
+  function batch(geometry,mat,count,name,kind){
     const mesh=new T.InstancedMesh(geometry,mat,count);
     mesh.name=name;mesh.count=0;mesh.frustumCulled=false;mesh.raycast=()=>{};
     root.add(mesh);
-    return mesh;
+    return plantBatch(T,mesh,kind);
   }
-  const far=batch(plates(T,locations.length),lib.distant,locations.length,'GroveScape | edge');
-  const cell=far.geometry.attributes.cell;
-  function show(o,n){
-    o.count=n;o.visible=n>0;
-    if(n)for(const attr of [o.instanceMatrix,o.instanceColor]){
-      attr.updateRange.count=n*attr.itemSize;
-      attr.needsUpdate=true;
+  const farGeo=plates(T,locations.length);
+  const far=batch(farGeo,lib.distant,locations.length,'GroveScape | edge','edge');
+  function draw(frustum){
+    far.draw(frustum);
+    if(near)for(let k=0;k<near.length;k++){
+      near[k][0].draw(frustum);near[k][1].draw(frustum);
     }
   }
   let lastX=0;
@@ -244,38 +306,30 @@ export function forest(T,parent,locations,yard=false){
       root.visible=Math.abs(x)<85 && Math.abs(d+4)<87;
       if(!root.visible)return;
     }
-    let nf=0;
+    far.clear();
     for(let k=0;k<species.length;k++){
-      let n=0;
+      if(near){near[k][0].clear();near[k][1].clear();}
       for(const p of byType[k]){
         const dz=p.d-d,range=dz*dz+(p.x-x)**2;
         if(!yard&&(dz>62||range>108*108))continue;
         if(near&&p.full&&range<detail*detail){
-          for(const mesh of near[k]){
-            mesh.setMatrixAt(n,p.m);mesh.setColorAt(n,p.tint);
-          }
-          n++;
-        }else{
-          far.setMatrixAt(nf,p.m);far.setColorAt(nf,p.tint);
-          cell.setXY(nf,k%3,1-Math.floor(k/3));nf++;
-        }
+          near[k][0].push(p);near[k][1].push(p);
+        }else far.push(p);
       }
-      if(near)for(const mesh of near[k])show(mesh,n);
     }
-    show(far,nf);
-    cell.updateRange.count=nf*2;cell.needsUpdate=true;
+    if(!perView)draw(null);
   }
   const ready=lib.models.then(models=>{
     if(!models||closed)return;
     near=models.map((parts,k)=>parts.map(({geometry,mat},i)=>
-      batch(geometry,mat,byType[k].length,'GroveScape '+species[k]+(i?' | leaves':' | trunk'))));
+      batch(geometry,mat,byType[k].length,'GroveScape '+species[k]+(i?' | leaves':' | trunk'),i?'crown':'stem')));
     const d=last;last=Infinity;update(Number.isFinite(d)?d:465,lastX);
   });
   if(yard)update();
-  return {ready,update,release(){
+  return {ready,update,draw,release(){
     closed=true;root.removeFromParent();
     for(const mesh of root.children)mesh.dispose();
-    far.geometry.dispose();
+    farGeo.dispose();
   }};
 }
 

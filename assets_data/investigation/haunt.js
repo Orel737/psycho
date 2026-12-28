@@ -39,6 +39,7 @@ function createHaunting(api){
     {room:'guest_bed',x:-4.9,z:-10.87,dx:1,dz:0}
   ];
   function end(){
+    api.horrorDirector?.clear();
     active=false;api.kit.stopVoice();sceneId++;echo='';grabbing=null;
     interrupt();stage.props?.root.removeFromParent();stage.props=null;document.body.classList.remove('field-injury','night-sleep');
     if(stage.rainSound){try{stage.rainSound.stop();}catch{}stage.rainSound=null;}
@@ -56,6 +57,7 @@ function createHaunting(api){
   }
   function begin(){
     end();active=api.mansion();if(!active)return;
+    api.horrorDirector?.prepare();
     api.kit.loadVoices();
     const token=sceneId;
     time=quietEnd=alone=crowd=dark=turns=lastYaw=trail=watch=hidden=mirrorTime=arrival=0;
