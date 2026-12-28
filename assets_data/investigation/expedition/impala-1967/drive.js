@@ -1,5 +1,5 @@
-import {vehicle,limit,blend,FORK,STOP} from './handling.js?v=grove1';
-import {buildRoute} from './road.js?v=night8';
+import {vehicle,grade,roadHeight,limit,blend,FORK,STOP} from './handling.js?v=night13';
+import {buildRoute} from './road.js?v=night13';
 import {shots} from './arrival.js?v=ride1';
 
 function tires(audio){
@@ -180,6 +180,8 @@ function seatDriver(T,api,rig){
 
 export function drive(T,api,car,model,rig,hud){
   const {scene,camera,local:l}=api, road=buildRoute(T,scene),wheels=axles(T,model,rig);
+  // The finish pass samples these same lenses even between light pools.
+  road.pool.userData.lenses=road.lamps;
   const s=vehicle(), noise=tires(api.audio);
   const restoreVisors=foldVisors(T,rig.parts.Suspension);
   const park=car.position.clone(),parkRot=car.rotation.y;
@@ -220,11 +222,27 @@ export function drive(T,api,car,model,rig,hud){
       s.d=STOP*(1-cut)**2+(5.2-closing)*5*cut*(1-cut)**2;
       s.yaw=approachYaw*(1-blend(cut,0,.44))+(approachX-park.x)*.12*Math.sin(Math.PI*cut)*f;
       s.speed=dt>0?(oldD-s.d)/dt:0;s.spin+=(oldD-s.d)/.336;
-      s.roll*=.87;s.lift*=.85;s.shock*=.84;s.contacts.fill(0);
-      s.pitch=-.007*Math.sin(Math.PI*cut)-.005*Math.sin(18*cut)*cut*(1-cut);
+      // The wheel anchors keep sampling the ruts right through the
+      // automatic parking manoeuvre; don't snap to a flat cutscene plane.
+      s.elevation=grade(s.d);
+      const c=s.contacts,k=1-Math.exp(-dt*10);
+      for(let i=0;i<4;i++){
+        const side=(i%2?1:-1)*.879,axle=i<2?1.814:-1.21;
+        const z=s.d-axle*Math.cos(s.yaw)-side*Math.sin(s.yaw);
+        const x=s.x-axle*Math.sin(s.yaw)+side*Math.cos(s.yaw);
+        c[i]=roadHeight(z,x)-s.elevation;
+      }
+      s.roll+=k*((c[1]+c[3]-c[0]-c[2])/3.516-s.roll);
+      s.lift+=k*((c[0]+c[1]+c[2]+c[3])*.25-s.lift);
+      s.shock*=Math.exp(-dt*9);
+      s.pitch+=k*((c[0]+c[1]-c[2]-c[3])/6.048-.007*Math.sin(Math.PI*cut)-.005*Math.sin(18*cut)*cut*(1-cut)-s.pitch);
       s.steer*=.89;gas=0;brake=cut>.18?1:0;
     }
-    car.position.set(s.x,park.y,park.z+s.d);car.rotation.y=parkRot+s.yaw;
+    car.position.set(s.x,park.y+s.elevation,park.z+s.d);car.rotation.y=parkRot+s.yaw;
+    // Ease the headlights down as the fence and pale house come into the
+    // near field. The switch remains entirely in the driver's control.
+    const lowBeam=1-.13*blend(s.d,45,21)-.48*blend(s.d,19,3);
+    rig.exteriorLights(view===2||cut>=0,lowBeam);
     rig.set('Steering',s.steer);rig.set('Throttle',gas);rig.set('Brake',brake);
     rig.update(dt);rig.roadFeedback(s.roll,s.pitch,s.speed,s.shock,dt,s.steer);wheels.animate(s);noise?.update(s);
     driver??=seatDriver(T,api,rig);
@@ -239,11 +257,16 @@ export function drive(T,api,car,model,rig,hud){
       if(view===2){
         // Chase from above with yaw lag. Keep the suspension visible below
         // the camera, without feeding the wheel impacts back into this view.
-        const yaw=followYaw+look,range=7.15+limit((1.55-camera.aspect)*3.5,0,4);
-        camera.position.set(0,3.25+tilt*2.5,range).applyAxisAngle(up,yaw).add(car.position);
-        aim.set(0,.46,-1.96).applyAxisAngle(up,yaw).add(car.position);
+        const trail=blend(s.d,212,164)*blend(s.d,35,65);
+        // Rise over the boot as the gate opens up. The left offset puts
+        // the farmhouse to the left of the bonnet without a forced yaw.
+        const estate=blend(s.d,42,17),gate=blend(s.d,21,13);
+        const lateral=estate*blend(camera.aspect,.85,1.6);
+        const yaw=followYaw+look,range=7.4+.6*estate+limit((1.55-camera.aspect)*3.5,0,4);
+        camera.position.set(-1.88*trail-1.15*lateral,3.04-.14*trail+.3*estate+tilt*2.5,range).applyAxisAngle(up,yaw).add(car.position);
+        aim.set(-.46*trail+.32*lateral, .84+.14*trail+.405*estate+.18*gate,-1.96).applyAxisAngle(up,yaw).add(car.position);
         camera.lookAt(aim);
-        camera.fov=46.5+limit((1.65-camera.aspect)*19,0,19)+Math.abs(s.speed)*.105;
+        camera.fov=46.5+limit((1.65-camera.aspect)*19,0,19)+Math.abs(s.speed)*.105+1.9*gate;
       }else if(view===1){
         camera.position.set(.26,1.06+s.lift,-.526).applyAxisAngle(up,s.yaw).add(car.position);
         aim.set(-.402,.974+s.lift,.078).applyAxisAngle(up,s.yaw).add(car.position);
@@ -261,7 +284,7 @@ export function drive(T,api,car,model,rig,hud){
       cue.textContent=!running?'I   Зажигание':gear===0?'G   Выберите передачу':gear===2?'G   Включите D':
         elapsed<1.42?'Запуск двигателя':s.shoulder?'Обочина · сбросьте газ':
         remaining>80?'Р–17   /   Шоссе':remaining>0?'↗   Съезд через '+Math.ceil(remaining)+' м':
-        s.d<49?'Лагерь · притормозите':s.speed>16.5?'Неровности · сбросьте газ':'Просёлок   /   Морозово';
+        s.d<49?'Усадьба · притормозите':s.speed>16.5?'Неровности · сбросьте газ':'Просёлок   /   Морозово';
       if(previousD>=FORK&&s.d<FORK)hud.classList.add('dirt');
       else if(s.d>=FORK)hud.classList.remove('dirt');
       previousD=s.d;
@@ -276,10 +299,10 @@ export function drive(T,api,car,model,rig,hud){
     camera.updateProjectionMatrix();camera.updateMatrixWorld();
     previousYaw=l.yaw=camera.rotation.y;previousPitch=l.pitch=camera.rotation.x;
     l.x=camera.position.x;l.y=camera.position.y;l.z=camera.position.z;
-    road.update(dt,s.d,camera,s.speed,cut<0?s.sprays:null,car.position,s.yaw,rig.get('StopLamp'),rig.get('Headlights'));
+    road.update(dt,s.d,camera,s.speed,cut<0?s.sprays:null,car.position,s.yaw,rig.get('StopLamp'),rig.get('Headlights'),rig.get('Engine'));
     return cut>=1;
   }
-  return {frame,state:s,get cut(){return cut;},
+  return {frame,state:s,lamp:road.pool,lamps:road.lamps,get cut(){return cut;},
   get showHands(){return cut<0;},
   get inCabin(){return cut<0&&view===0;},
   get chase(){return cut<0&&view===2;},
@@ -295,6 +318,7 @@ export function drive(T,api,car,model,rig,hud){
   toggleAssist(){
     s.assist=!s.assist;assist.setAttribute('aria-pressed',String(s.assist));
   },dispose(){
+    rig.exteriorLights(false);
     driver?.dispose();restoreVisors();wheels.dispose();road.dispose();noise?.dispose();
     car.position.copy(park);car.rotation.y=parkRot;
     Object.assign(camera,old);camera.updateProjectionMatrix();

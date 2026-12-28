@@ -21,6 +21,10 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
   for (const name of ['Engine','Radio','Headlights','Seat','Panel','Courtesy','StopLamp','Reverse']) state(name);
   const suspension=controls.get('Suspension');
   if (!suspension) throw Error('Missing Impala suspension pivot');
+  // The GLB prism grid is only 1 mm in front of the ruby lens. It fights
+  // the depth buffer from the chase camera. Filter that pattern on the
+  // lens itself instead and retain the independent white reversing lamp.
+  const prisms=new Map();
   const groups = {
     'Instrument | luminous vermilion':['Panel',1,.065,.02,.94],
     'Instrument | tungsten indices':['Panel',1,.50,.19,1.15],
@@ -31,16 +35,42 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
     'Lens':['Headlights',1,.71,.415,1.85],
     'Amber':['Headlights',1,.212,.027,.87],
     'Tail | striated ruby lens':['StopLamp',1,.024,.004,6.6],
-    'Tail | moulded prism':['StopLamp',1,.087,.013,12.3],
     'Tail | reversing light':['Reverse',1,.81,.55,1.37],
   };
   root.traverse(o => {
     const m = o.material, spec = groups[m?.name];
+    if(m?.name==='Tail | moulded prism'){
+      prisms.set(o,o.visible);
+      o.visible=false;
+      return;
+    }
     if (!o.isMesh || !spec || !m.emissive) return;
     if (!copies.has(m)) {
       const local = m.clone(), [channel,r,g,b,strength] = spec;
       local.emissive.setRGB(r,g,b);
       local.emissiveIntensity = 0;
+      // Preserve the fine prism cuts, with two incandescent centres behind
+      // each lens. The intensity still follows the brake and light switches.
+      if(channel==='StopLamp'){
+        local.customProgramCacheKey=()=>'impala-stop-prisms';
+        local.onBeforeCompile=shader=>{
+          shader.vertexShader='varying vec2 tailUV;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+            '#include <begin_vertex>\ntailUV=vec2(abs(position.x),position.y);');
+          shader.fragmentShader='varying vec2 tailUV;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+            #include <emissivemap_fragment>
+            vec2 glass67=vec2((abs(tailUV.x-.572)-.134)*12.8,(tailUV.y-.35)*31.);
+            float radius67=dot(glass67,glass67);
+            float core=exp(-radius67);
+            float filament=exp(-radius67*3.7);
+            vec2 uv67=tailUV*vec2(401.,514.);
+            vec2 prism=cos(uv67)*(1.-smoothstep(vec2(1.),vec2(4.),fwidth(uv67)));
+            float ribs=.97+dot(prism,vec2(.144,.093));
+            float edge67=1.-.64*smoothstep(1.1,1.69,abs(glass67.y));
+            totalEmissiveRadiance*=ribs*edge67*(vec3(.89,.37,.31)
+              +core*vec3(2.69,4.74,2.31)+filament*vec3(3.1,13.8,22.));
+          `);
+        };
+      }
       copies.set(m,local);emit.push({local,channel,strength});
     }
     originals.set(o,m);o.material = copies.get(m);
@@ -52,12 +82,39 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
     bulbs.push({channel,light,intensity});
   }
   if (lights) {
-    bulb('Panel',new THREE.PointLight(0xffb668,0,.91,2),[.26,.879,.292],.96);
+    bulb('Panel',new THREE.PointLight(0xffb668,0,.91,2),[.26,.879,.292],.64);
     bulb('Courtesy',new THREE.PointLight(0xffc583,0,1.65,2),[0,1.292,-.218],1.31);
     for (const side of [-1,1]) {
-      bulb('Headlights',new THREE.SpotLight(0xffdfa8,0,27,.44,.78,1),
-        [.71*side,.676,2.675],6,[.98*side,.19,13]);
+      bulb('Headlights',new THREE.SpotLight(0xffdba6,0,29,.598,.79,1),
+        [.71*side,.676,2.675],8.2,[1.58*side,-.19,13]);
     }
+  }
+  // The cabin and chase views never need their fill lights simultaneously.
+  // Exchange the two light rigs without growing the shader's global light
+  // array or recompiling all of the forest materials on a camera cut.
+  const cabin=bulbs.filter(b=>b.channel==='Courtesy'||b.channel==='Panel').map(b=>({
+    bulb:b, channel:b.channel, intensity:b.intensity, color:b.light.color.clone(),
+    distance:b.light.distance, position:b.light.position.clone()
+  }));
+  let exterior=false,beamPower=1;
+  function exteriorLights(on,power=1){
+    beamPower=power;
+    if(on===exterior)return;
+    exterior=on;
+    cabin.forEach(({bulb:b,position,color,distance,channel,intensity},i)=>{
+      if(on){
+        // A short diffuse bounce just behind each reflector also reaches
+        // the bumper, grass, stones and reflective posts beside the car.
+        b.channel='StopLamp';b.intensity=1.8;
+        b.light.position.set(i?.62:-.62,.61,-2.94).sub(suspension.position);
+        b.light.color.setRGB(1,.014,.003);
+        b.light.distance=4.9;
+      }else{
+        b.channel=channel;b.intensity=intensity;
+        b.light.position.copy(position);b.light.color.copy(color);
+        b.light.distance=distance;
+      }
+    });
   }
   const get = name => {
     const c=controls.get(name);
@@ -265,11 +322,13 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
     const dip=ease(clamp((1.26-crank)/.122))*ease(clamp(crank/.17));
     const level=channel => get(channel) * (channel==='Courtesy' ? 1 : 1-dip*.39);
     for (const {local,channel,strength} of emit) local.emissiveIntensity=level(channel)*strength;
-    for (const {light,channel,intensity} of bulbs) light.intensity=level(channel)*intensity;
+    for (const {light,channel,intensity} of bulbs)
+      light.intensity=level(channel)*intensity*(channel==='Headlights'?beamPower:1);
     syncAudio();
   }
   function dispose() {
     if (disposed) return;
+    for(const [piece,visible] of prisms)piece.visible=visible;
     disposed=true;
     for (const c of controls.values()) if (c.node) {c.value=0;pose(c);}
     for (const [o,m] of originals) o.material=m;
@@ -299,5 +358,5 @@ export function createImpalaRig(THREE, scene, { audio = null, lights = true } = 
       audio?.rev?.(clamp(.53*rpm+.4*get('Throttle')+.045*shock));
     }
   }
-  return {set,toggle,update,get,dispose,parts,selectTape,dials,roadFeedback};
+  return {set,toggle,update,get,dispose,parts,selectTape,dials,roadFeedback,exteriorLights};
 }

@@ -3,6 +3,38 @@
 // and the deck height used by the player controller.
 const Farmhouse=(()=>{
   'use strict';
+  // The door swings and the chair can be pushed. Light their current
+  // world positions, never the reverse face from inside the dark entry.
+  const lightLevel={get value(){return window.__PORCH_LANTERNS?.circuit.value??0;}};
+  function porchFinish(root,door=false){
+    const local=new Map();
+    root.traverse(mesh=>{
+      const src=mesh.material;
+      if(!mesh.isMesh||!src?.isMeshStandardMaterial)return;
+      if(!local.has(src)){
+        const m=src.clone();
+        m.customProgramCacheKey=()=>door?'entry-oak':'veranda-seat';
+        m.onBeforeCompile=s=>{
+          s.uniforms.entryWatts=lightLevel;
+          s.vertexShader='varying vec3 entryPoint;\n'+s.vertexShader.replace('#include <begin_vertex>',
+            '#include <begin_vertex>\nentryPoint=(modelMatrix*vec4(transformed,1.)).xyz;');
+          s.fragmentShader='varying vec3 entryPoint; uniform float entryWatts;\n'+s.fragmentShader.replace('#include <output_fragment>',`
+            vec3 lamp=vec3(-1.32,1.92,.39)-entryPoint;
+            vec3 n=inverseTransformDirection(normal,viewMatrix);
+            float side=${door?'smoothstep(-.01,.031,entryPoint.z)*smoothstep(.01,.45,n.z)':'smoothstep(.24,.65,entryPoint.z)'};
+            float b=dot(lamp,lamp);
+            float bounce=.3+.7*max(dot(n,normalize(lamp)),0.);
+            vec3 oakLight=vec3(.17,.218,.29)*(.72+.28*n.y)
+              +entryWatts*vec3(2.52,1.34,.63)*bounce/(.61+1.31*b);
+            outgoingLight+=side*oakLight*${door?'(diffuseColor.rgb*2.28+.079*sqrt(max(diffuseColor.rgb,vec3(.0))))':'diffuseColor.rgb*1.'};
+            #include <output_fragment>
+          `);
+        };
+        local.set(src,m);
+      }
+      mesh.material=local.get(src);
+    });
+  }
   function exterior(shell,hasPower=()=>true){
     // The entry light has a dim pilot glow during an outage. Only local
     // materials receive this spill, with no extra scene-wide point light.
@@ -39,12 +71,28 @@ const Farmhouse=(()=>{
           #include <emissivemap_fragment>
           // The surviving coach lantern casts an amber pool on the siding.
           // Keep its influence local, with no extra dynamic lights indoors.
-          vec3 delta=vFacade-vec3(-1.32,2.006,.39);
+          vec3 delta=vFacade-vec3(-1.32,1.92,.39);
           float d2=dot(delta,delta);
-          float pool=porchPower*(1.-smoothstep(.1,4.8,d2))/(1.+d2*4.6);
+          float pool=porchPower*(1.-smoothstep(.29,7.34,d2))/(1.+d2*2.89);
+          // A thin shadow below the hood, with warm light passing between
+          // the iron bars. Keep the moving bulb's edge soft on the boards.
+          float eaves=1.-smoothstep(.34,.93,delta.y);
+          pool*=.53+.47*eaves;
+          float patio=smoothstep(-.02,.12,vFacade.z)*(1.-smoothstep(2.76,3.87,vFacade.y));
           float openSky=.68+.32*smoothstep(.45,2.68,vFacade.z);
           openSky=max(openSky,smoothstep(2.75,4.7,vFacade.y));
-          totalEmissiveRadiance+=diffuseColor.rgb*(openSky*vec3(.178,.236,.318)+pool*vec3(1.87,.80,.28));
+          totalEmissiveRadiance+=diffuseColor.rgb*(openSky*vec3(.178,.236,.318)+pool*vec3(3.09,1.55,.57));
+          totalEmissiveRadiance+=patio*diffuseColor.rgb*vec3(.148,.174,.221);
+          ${kind==='siding'?`
+            // Broken paint catches a grazing highlight. The darker timber
+            // beneath remains matte and absorbs most of the lamp light.
+            float paint=smoothstep(.084,.37,diffuseColor.r);
+            float grooves=clamp(2.9*(dFdx(diffuseColor.r)-dFdy(diffuseColor.r)),-.145,.149);
+            float board=1.-smoothstep(.0,.016,mod(vFacade.y,.156));
+            float lap=1.-smoothstep(.132,.157,mod(vFacade.y,.156));
+            float relief=clamp(.93+.17*paint+grooves+.085*board-.34*(1.-lap),.54,1.31);
+            totalEmissiveRadiance*=mix(1.,relief,patio*(1.-smoothstep(4.,11.,length(vViewPosition))));
+          `:''}
           ${kind==='metal'?`
             // Only the milky glass in the left-hand frame is self-lit.
             if(d2<.035 && diffuseColor.r>.46)
@@ -54,14 +102,42 @@ const Farmhouse=(()=>{
             if(vFacade.y<.251 && vFacade.z>.0){
               vec3 V=normalize(cameraPosition-vFacade);
               vec3 H=normalize(V-normalize(delta));
-              float grain=smoothstep(.018,.21,diffuseColor.r);
+              float grain=smoothstep(.004,.089,diffuseColor.r);
               float damp=.42+.58*grain;
               float sky=pow(1.-max(0.,V.y),3.)*damp;
-              float amber=pow(max(.0,H.y),25.)*.66+.12;
+              float amber=pow(max(.0,H.y),19.)*.74+.095;
               amber*=porchPower*damp/(1.+d2*.26);
               float edge=smoothstep(1.12,2.57,vFacade.z);
-              totalEmissiveRadiance+=vec3(.032,.062,.106)*sky*(.26+.74*edge)
-                +vec3(.49,.216,.071)*amber;
+              // Wind wets the outer planks more than the ones under the roof.
+              float plank=fract((2.537-vFacade.z)*6.25);
+              float bevel=smoothstep(.0,.045,plank)*(1.-smoothstep(.93,1.,plank));
+              float patina=clamp((diffuseColor.r-.011)*12.,.045,.83);
+              float wetPatch=smoothstep(.06,.81,patina+.22*sin(3.1*vFacade.x+4.*vFacade.z));
+              float gloss=(.21+.79*wetPatch)*(.5+.5*edge);
+              vec3 sheen=vec3(.172,.266,.361)*sky*gloss+vec3(.56,.27,.087)*amber*(.39+.61*wetPatch);
+              // Trace the reflection to the open rail plane. Broken patches
+              // of sky move with the eye, grain and water stay on the wood.
+              if(edge>0. && V.y>0. && vFacade.z<2.56){
+                float wet=edge*(.35+.65*smoothstep(.13,.61,patina+.14*sin(plank*13.+vFacade.x)));
+                float ray=max(0.,2.35-vFacade.z)/max(.04,-V.z);
+                vec2 hit=vFacade.xy+vec2(-V.x,V.y)*ray+vec2(.039,.025)*(patina-.4);
+                float post=abs(mod(abs(hit.x)-.055,3.46)-1.73);
+                float gate=smoothstep(1.64,1.83,abs(hit.x));
+                float stile=abs(fract((hit.x-.045)*6.1)-.5);
+                float gaps=smoothstep(.095,.182,post);
+                float rail=1.-smoothstep(.028,.086,abs(hit.y-1.15));
+                float pickets=(1.-smoothstep(1.04,1.14,hit.y))*(1.-smoothstep(.10,.28,stile));
+                gaps*=1.-gate*max(rail,pickets)*.88;
+                float fresnel=pow(1.-clamp(V.y,.0,1.),2.);
+                float opening=1.-smoothstep(2.49,2.83,hit.y);
+                float fleck=.036+.18*opening*gaps;
+                sheen+=vec3(.56,.762,.99)*wet*fresnel*fleck;
+                diffuseColor.rgb*=1.-.34*wet;
+              }
+              vec3 boards=diffuseColor.rgb*vec3(.53,.45,.43)+vec3(.012,.008,.007)*patina;
+              float contact=1.-smoothstep(.0,.47,abs(vFacade.z-.24));
+              totalEmissiveRadiance+=(sheen+boards)*(.42+.58*bevel)*(1.-.52*contact);
+              totalEmissiveRadiance+=vec3(.034,.042,.052)*gloss*(1.-smoothstep(.0,.042,plank));
               ${kind==='step'?`
                 float moss=smoothstep(.42,1.4,abs(vFacade.x))*(1.-smoothstep(.055,.35,diffuseColor.r));
                 diffuseColor.rgb*=mix(vec3(.73,.72,.65),vec3(.26,.46,.185),moss);
@@ -79,7 +155,7 @@ const Farmhouse=(()=>{
       batches.set(name,b);
       return b;
     }
-    const wood=batch('Faded poplar',paint);
+    const wood=batch('Faded poplar',paint,.78,'siding');
     const oak=batch('Veranda boards',timber,.39,'deck');
     oak.mat.bumpMap=timber;oak.mat.bumpScale=.003;
     const masonry=batch('Rubble plinth',stone);
@@ -442,7 +518,7 @@ const Farmhouse=(()=>{
           const w = Math.sin(now * 0.0023) * Math.sin(now * 0.0137);
           fMul = w < -0.86 ? 0.25 : 0.92 + 0.08 * Math.sin(now * 0.007);
         }
-        circuit.value = basePwr * (.24 + .76 * fMul);
+        circuit.value = basePwr * (.43 + .57 * fMul);
         // Zero-bleed wall occlusion: non-shadow PointLights must NOT shine through solid walls into dark interior rooms!
         const insideHouse = (playerZ < -0.12 && Math.abs(playerX) < 9.15);
         const insideMul = insideHouse ? 0.0 : 1.0;
@@ -503,8 +579,8 @@ const Farmhouse=(()=>{
         map:glowMap, color:0xffb459, transparent:true, blending:T.AdditiveBlending,
         depthWrite:false, opacity:0
       }));
-      halo.position.set(0,-.32,.137);
-      halo.scale.set(.68,.82,1);
+      halo.position.set(0,-.33,.082);
+      halo.scale.set(.54,.68,1);
       halo.renderOrder=2;
       pivot.add(halo);
       porchLanternState.lamps.push({ pivot, bulbMat, halo, light: lLight });
@@ -620,5 +696,5 @@ const Farmhouse=(()=>{
     tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.anisotropy=4;
     return tex;
   }
-  return {exterior};
+  return {exterior,porchFinish};
 })();

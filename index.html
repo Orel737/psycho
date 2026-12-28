@@ -755,7 +755,7 @@
       </div>
       <div class="case-columns hidden" id="journal-help">
         <section><h3>Порядок действий</h3><p>Найдите холодную комнату. Проверьте ЭМП, осветите следы ультрафиолетом. Оставьте блокнот и штатив. В темноте задайте вопрос по радиоприёмнику.</p>
-        <p>Для снимка возьмите ручную камеру и нажмите P или «Снимок». Для записи на штатив смотрите трансляцию с проявлением из фургона.</p>
+        <p>Для снимка возьмите ручную камеру и нажмите P или «Снимок». Для записи на штатив откройте трансляцию с камеры во время проявления.</p>
         <p>Версию можно сдать на базе. Для выплаты нужно верно определить сущность или изгнать её и вернуться хотя бы одному охотнику.</p>
         <p class="ink">Шкаф защитит, если закрыть дверцу, выключить свет и шумные приборы.</p></section>
         <section><h3>Обряд имени</h3><p>Отыщите ключ в прихожей, удостоверение в гостиной и дневник в кабинете. Выберите тип сущности. Подойдите к свече, соли или возьмите распятие в комнате призрака. В меню речи выберите обряд. Ошибка вызовет охоту.</p>
@@ -798,25 +798,28 @@
 </div>
 
 <link rel="stylesheet" href="assets_data/investigation/expedition/impala-1967/seat.css?v=drive3">
-<script src="assets_data/investigation/expedition/impala-1967/seat.js?v=night8"></script>
-<script src="assets_data/investigation/expedition.js?v=ride4"></script>
-<script src="assets_data/investigation/assets_2212.js?v=new7_2"></script>
-<script src="assets_data/investigation/field.js?v=drive1"></script>
+<script src="assets_data/investigation/expedition/impala-1967/seat.js?v=night13"></script>
+<script src="assets_data/investigation/expedition.js?v=storm1"></script>
+<script src="assets_data/investigation/assets_2212.js?v=storm1"></script>
+<script src="assets_data/investigation/field.js?v=storm1"></script>
 <script src="assets_data/investigation/hud.js"></script>
-<script src="assets_data/investigation/anatomy.js?v=night6"></script>
-<script src="assets_data/investigation/meadow.js?v=cottage1"></script>
-<script src="assets_data/investigation/grip.js"></script>
-<script src="assets_data/investigation/camp.js?v=rain2"></script>
+<script src="assets_data/investigation/anatomy.js?v=night11"></script>
+<script src="assets_data/investigation/storm-weather.js?v=night13"></script>
+<script src="assets_data/investigation/storm-air.js?v=night13"></script>
+<script src="assets_data/investigation/meadow.js?v=night13"></script>
+<script src="assets_data/investigation/grip.js?v=night11"></script>
+<link rel="stylesheet" href="assets_data/investigation/cargo.css?v=storm1">
+<script src="assets_data/investigation/cargo.js?v=storm1"></script>
 <script src="assets_data/investigation/sightlines.js?v=rain2"></script>
 <script src="assets_data/investigation/cellar.js?v=estate1"></script>
-<script src="assets_data/investigation/farmhouse.js?v=night5"></script>
+<script src="assets_data/investigation/farmhouse.js?v=night11"></script>
 <script src="assets_data/investigation/wardrobes.js?v=estate1"></script>
 <script src="assets_data/investigation/mansion-surfaces.js?v=night7"></script>
-<script src="assets_data/investigation/room.js"></script>
+<script src="assets_data/investigation/room.js?v=storm1"></script>
 <script src="assets_data/investigation/motion.js"></script>
 <script src="assets_data/investigation/rehearsal.js"></script>
 <script src="assets_data/investigation/attention.js?v=1"></script>
-<script src="assets_data/investigation/haunt.js?v=realghost3"></script>
+<script src="assets_data/investigation/haunt.js?v=night13"></script>
 <script src="assets_data/investigation/horror_director.js?v=7"></script>
 <script src="assets_data/investigation/preloader.js?v=4"></script>
 <script>
@@ -1076,7 +1079,7 @@
       ceilingY: 3.04,
       ceilingY2: 6.00,
       rooms: [
-        { id: 'van', name: 'Полевой штаб', minX: -3.2, maxX: 3.2, minZ: 7.5, maxZ: 14.5, lightPos: [0, 3.0, 10.5], switchPos: null, inside: false },
+        { id: 'van', name: 'У транспорта', minX: 3.78, maxX: 7.52, minZ: 10.72, maxZ: 14.5, lightPos: [5.65, 1.4, 11.96], switchPos: null, inside: false },
         { id: 'yard', name: 'Двор особняка', minX: -20, maxX: 20, minZ: 0.05, maxZ: 20, lightPos: null, switchPos: null, inside: false },
         // Floor 1 (y: 0.0 .. 3.10)
         { id: 'foyer', name: 'Прихожая', floor: 0, minX: -2.6, maxX: 2.6, minZ: -6.0, maxZ: 0.0, lightPos: [0, 2.95, -1.6], switchPos: [1.15, 1.35, -0.14], inside: true },
@@ -1143,7 +1146,7 @@
   const randPick = arr => arr[Math.floor(Math.random() * arr.length)];
 
   function showToast(msg, isDanger = false) {
-    if(currentMapId==='mansion'&&typeof msg==='string')msg=msg.replace(/из фургона( \(трейлера\))?/gi,'из штаба').replace(/фургона/g,'штаба').replace(/фургоне/g,'штабе');
+    if(currentMapId==='mansion'&&typeof msg==='string')msg=msg.replace(/из фургона( \(трейлера\))?/gi,'у багажника').replace(/фургона/g,'багажника').replace(/фургоне/g,'багажнике');
     const el = document.createElement('div');
     el.className = 'toast' + (isDanger ? ' danger' : '');
     el.textContent = plainLabel(msg);
@@ -1179,7 +1182,7 @@
       return (stair.bottomZ - z) / (stair.bottomZ - stair.topZ) * 3.25;
     }
     if (curBaseY >= 2.15 && x >= -9.05 && x <= 9.05 && z >= -13.55 && z <= -1.25) return 3.25;
-    return 0;
+    return z>3.65 ? MansionGrass.height(x,z) : 0;
   }
 
   function colliderMatchesFloor(c, refY = 0) {
@@ -4397,6 +4400,7 @@
     // Project the oak grain along each rail and stile, including the edges of the bevels.
     if (!isWarehouse) for(const part of proceduralLeafMeshes) kit.woodGrain(part,axis);
 
+    if(isFront && currentMapId==='mansion')Farmhouse.porchFinish(pivot,true);
     scene.add(pivot);
 
     const col = axis === 'z'
@@ -5746,7 +5750,7 @@
       this.poseSpecs = {};
       // Custom tailored single- and two-handed poses for every item
       regIdleSpec('pose_tool',   [0.155, -0.135, -0.360], [-1.32, 0.36, 0.14], gripCurls);
-      regIdleSpec('pose_emf',    [0.150, -0.138, -0.355], [-1.24, 0.34, 0.20], emfCurls);
+      regIdleSpec('pose_emf',    [0.175, -0.098, -0.342], [-1.24, 0.34, 0.20], emfCurls);
       regIdleSpec('pose_radio',  [0.152, -0.132, -0.355], [-1.12, 0.30, 0.16], radioCurls);
       regIdleSpec('pose_uv',     [0.160, -0.136, -0.370], [-1.34, 0.24, 0.12], uvCurls);
       regIdleSpec('pose_thermo', [0.158, -0.138, -0.365], [-1.36, 0.32, 0.12], thermoCurlsR);
@@ -6247,7 +6251,7 @@
             float rake = max(0., dot(normal,Htool));
             float spec = pow(rake,mix(94.,17.,roughnessFactor));
             float rim = pow(1.-max(0.,dot(normal,Vtool)),3.);
-            outgoingLight += (vec3(.16,.19,.23)*sqrt(max(diffuseColor.rgb,vec3(.002)))
+            outgoingLight += (vec3(.197,.224,.261)*sqrt(max(diffuseColor.rgb,vec3(.002)))
                 *(.27+.73*rake) + vec3(.18,.21,.25)*(spec+.33*rim)*(1.-.7*roughnessFactor));
             #include <output_fragment>
           `);
@@ -6278,8 +6282,9 @@
         // Aligned directly over the 5 horizontal colored dots on emf_signal_module.glb (front rotated to +Y, top to -Z)
         const lx = (-0.0245 + i * 0.01225) * scEmf;
         const lm = new THREE.MeshBasicMaterial({ color: 0x1a1e26 });
-        const led = new THREE.Mesh(new THREE.SphereGeometry(0.0052 * scEmf, 10, 10), lm);
-        led.position.set(lx, 0.0232 * scEmf, -0.051 * scEmf);
+        const led = new THREE.Mesh(new THREE.SphereGeometry(0.0054 * scEmf, 16, 10), lm);
+        led.position.set(lx-.0014*scEmf, 0.0225 * scEmf, -0.049 * scEmf);
+        led.scale.y=.57;
         g.add(led);
         leds.push({ mesh: led, onColor: ledColors[i] });
       }
@@ -6298,10 +6303,8 @@
         emfGlow.position.set(0, 0.055, -0.04);
         g.add(emfGlow);
         g.userData.emfGlowLight = emfGlow;
-        const emfWrap = new THREE.Group();
-        emfWrap.rotation.set(0.08, 0, 0.24);
-        while (g.children.length) emfWrap.add(g.children[0]);
-        g.add(emfWrap);
+        // The instrument body arrives asynchronously. LEDs and the glass
+        // share its socket space so all five positions stay registered.
       }
       g.userData.emfLeds = leds;
     } else if (toolId === 'spiritBox') {
@@ -8703,6 +8706,7 @@
         Cellar.cut(shell.getObjectByName('Yard_Ground'));
         for(const c of Farmhouse.exterior(shell,()=>worldState.breaker.on))addWallCol(c.minX,c.maxX,c.minZ,c.maxZ,0,1.22);
         MansionSurfaces.house(shell,ROOMS,worldState);
+        MansionGrass.paving(shell);
         MansionSightlines.build(shell,worldState,scene);
         if (typeof assets2212 !== 'undefined') assets2212.replaceStairRailings(shell);
         fallbackFloor.visible = false;
@@ -8872,7 +8876,7 @@
     addThrowableProp('cup', -2.30, 0.78, -0.51, 0xd4c7b4);
     addThrowableProp('book', -2.25, 0.78, -1.31, 0x5c1a1a);
     addCandle(-2.22, 0.78, -0.85, 'single');
-    ModularArchLoader.placeGLB('plasticChair', -4.34, 0.24, 0.68, .42, false, null, {restOn:.24, onAttach:(inst,grp)=>{ if(window.GraphicsUpgrades) window.GraphicsUpgrades.registerDynamicProp(grp,{halfExtents:[0.26,0.42,0.26],mass:2.0,pushable:true}); }});
+    ModularArchLoader.placeGLB('plasticChair', -4.34, 0.24, 0.68, .42, false, null, {restOn:.24, onAttach:(inst,grp)=>{ Farmhouse.porchFinish(inst); if(window.GraphicsUpgrades) window.GraphicsUpgrades.registerDynamicProp(grp,{halfExtents:[0.26,0.42,0.26],mass:2.0,pushable:true}); }});
     ModularArchLoader.placeGLB('barbedKey', -2.04, 0.782, -1.1, 0.35, false, null, {
       scale: 0.18,
       interactData: { interactType: 'clueProp', clueId: 'mansion_key', title: 'Старый ключ особняка', bonus: 50 },
@@ -9411,11 +9415,15 @@
 
   function buildVanBase() {
     if(currentMapId==='mansion'){
-      // The old shell is kept only on the other map. Thin colliders follow canvas seams.
-      for(const [x,z,dx,dz] of [[-3.1,11,.2,7],[3.1,11,.2,7],[0,14.4,6.4,.2],[-2.4,11.4,1,4.9],[0,13.82,3.1,.85]]){
-        worldState.colliders.push({minX:x-dx/2,maxX:x+dx/2,minZ:z-dz/2,maxZ:z+dz/2,kind:'van',active:true,minY:-.3,maxY:3});
+      // The estate's gear travels with the selected vehicle. Keep the source
+      // models off the scene graph until a tray is displayed or a mirror needs one.
+      for(const tid of Object.keys(TOOLS)){
+        const mesh=createToolMesh(tid,false);
+        worldState.vanRackItems.push({toolId:tid,mesh});
       }
-    }else{
+      cargo.prepare();
+      return;
+    }
     // --- HUNTER BASE VAN (X: -3.2..3.2, Z: 7.5..14.5) ---
     const vanMetal = new THREE.MeshStandardMaterial({ color: 0x1b212c, metalness: 0.48, roughness: 0.58 });
     const vanFloor = new THREE.Mesh(makeExtrudedSlab(6.4, 0.14, 7.0, 0.015), new THREE.MeshStandardMaterial({ color: 0x242830, roughness: 0.7 }));
@@ -9427,9 +9435,7 @@
 
     // Van Equipment Workbench (left wall inside van)
     addSculptedBlock(1.0, 0.9, 4.9, -2.4, 0.45, 11.4, new THREE.MeshStandardMaterial({ color: 0x2b303a, roughness: 0.5 }), true, 0.02, 'van');
-    }
     const rackTools = Object.keys(TOOLS).filter(t=>t!=='detector');
-    if(currentMapId==='mansion')rackTools.push('detector');
     rackTools.forEach((tid, idx) => {
       const m = createToolMesh(tid, false);
       const tz = 9.20 + idx * 0.36;
@@ -9504,7 +9510,7 @@
     });
     // Operator chair & victim ID dossier in Van HQ
     ModularArchLoader.placeGLB('plasticChair', 1.65, 0.14, 12.65, -0.56, false, null, { scale: 0.86, onAttach:(inst,grp)=>{ if(window.GraphicsUpgrades) window.GraphicsUpgrades.registerDynamicProp(grp,{halfExtents:[0.26,0.40,0.26],mass:2.0,pushable:true}); } });
-    }else kit.van(saltBox);
+    }
     ModularArchLoader.placeGLB('fadedIdCard', -1.18, 0.89, 13.72, 0.35, false, null, {
       scale: 0.18,
       interactData: { interactType: 'clueProp', clueId: 'van_id', title: 'Архивная ID-карта жертвы', bonus: 40 }
@@ -9751,10 +9757,10 @@
 
     // #11 Wild grass clumps scattered naturally around yard corners, porch flanks, evergreens & angel (clear of walkway & dig sites)
     const grassSpots = [
-      [-2.55, 1.25, 0.3, 0.92], [2.45, 1.15, 1.4, 1.04], [-3.85, 2.35, 2.1, 1.15], [3.65, 2.10, -0.6, 0.96],
-      [-5.60, 1.45, 0.8, 1.12], [5.85, 1.55, 1.9, 1.06], [-8.40, 2.40, -1.2, 1.22], [8.55, 2.60, 2.7, 1.10],
+      [-2.55, 3.22, 0.3, 0.92], [2.45, 3.05, 1.4, 1.04], [-3.85, 3.15, 2.1, 1.15], [3.65, 3.36, -0.6, 0.96],
+      [-5.60, 3.58, 0.8, 1.12], [5.85, 3.08, 1.9, 1.06], [-8.40, 3.28, -1.2, 1.22], [8.55, 3.39, 2.7, 1.10],
       [-10.85, 4.95, 0.5, 1.28], [11.20, 5.45, 1.8, 1.24], [-13.65, 11.95, 2.4, 1.32], [13.60, 11.20, -0.9, 1.18],
-      [-7.20, 8.80, 1.1, 1.05], [7.40, 9.10, -1.5, 1.08], [-4.85, 12.20, 0.2, 1.02], [4.95, 11.80, 2.6, 0.98],
+      [-7.20, 8.80, 1.1, 1.05], [9.24, 7.60, -1.5, 1.08], [-4.85, 12.20, 0.2, 1.02], [2.15, 10.20, 2.6, 0.98],
       [-15.80, -4.10, 0.7, 1.25], [15.90, -5.90, 2.0, 1.22], [-10.40, -14.80, 1.5, 1.15], [10.60, -14.40, -0.8, 1.12],
       [-2.90, -15.60, 0.4, 0.96], [2.85, -15.80, 2.2, 1.04], [-9.20, -19.50, 1.2, 1.18], [-3.10, -21.20, -0.5, 1.08],
       [-6.55, -17.35, 2.9, 0.86], [0.85, -18.90, 1.7, 1.14]
@@ -9792,8 +9798,8 @@
     assets2212.placeGildedFrame(2.474, 4.91, -6.03, -Math.PI / 2);
 
     // Exterior Yard, Porch, Perimeter Fence & Backyard Dig Site
-    ModularArchLoader.placeGLB('tinFlowerPot', -2.14, 0.24, 0.46, 0.3, false);
-    ModularArchLoader.placeGLB('tinFlowerPot', 2.14, 0.24, 0.46, -0.4, false);
+    ModularArchLoader.placeGLB('tinFlowerPot', -2.14, 0.245, 0.46, 0.3, false, null, {onAttach:inst=>Farmhouse.porchFinish(inst)});
+    ModularArchLoader.placeGLB('tinFlowerPot', 2.14, 0.245, 0.46, -0.4, false, null, {onAttach:inst=>Farmhouse.porchFinish(inst)});
     // #19 vintage bicycle leaned against front exterior house wall beside porch
     ModularArchLoader.placeGLB('vintageBicycle', 4.55, .24, .57, .025, true, null, {rotX:-.14, restOn:.24});
     // #13 rustic wheelbarrow tucked/leaned against west exterior house wall
@@ -9827,18 +9833,6 @@
     ModularArchLoader.placeGLB('ashenBloom', -8.80, 0.0, -19.80, 0.9, false);
     ModularArchLoader.placeGLB('ashenBloom', 8.60, 0.0, -18.20, -0.5, false);
     ModularArchLoader.placeGLB('weatheredSentinel', 14.80, 0.0, -1.80, 1.3, true, null, { trunkRadius: 0.28 });
-    // Assets 25.12 #1 elongated_skull — eerie occult prop on the clear corner of the tent tactical table (beside radio, clear of laptop)
-    ModularArchLoader.placeGLB('elongatedSkull', 2.70, 0.884, 11.52, -Math.PI * 0.65, false, null, {
-      restOn: 0.884, castShadow: false, receiveShadow: true,
-      onAttach: (inst) => {
-        inst.traverse(c => {
-          if (c.isMesh && c.material && c.material.isMeshStandardMaterial) {
-            c.material.envMapIntensity = 1.65;
-            c.material.needsUpdate = true;
-          }
-        });
-      }
-    });
     // Assets 25.12 #12 harvest_moon_horror + #11 rustic_wooden_sign ("УЕЗЖАЙ" handwritten in dried coagulated blood)
     worldState._scarecrowSignPivot = null;
     ModularArchLoader.placeGLB('harvestMoonHorror', -3.75, 0.0, 15.85, 0.30, true, null, {
@@ -9939,7 +9933,7 @@
       });
     }
     const bushSpots = [
-      [-6.8, 1.6, 0.4, 0.95], [7.1, 1.8, -0.7, 1.08], [-10.2, 3.2, 1.5, 1.15], [10.4, 3.6, 2.2, 1.10],
+      [-6.8, 3.92, 0.4, 0.95], [7.1, 4.15, -0.7, 1.08], [-10.2, 3.2, 1.5, 1.15], [10.4, 3.6, 2.2, 1.10],
       [-12.6, -1.5, 0.8, 1.22], [12.4, -4.2, 1.9, 1.18], [-9.4, -15.8, 2.5, 1.05], [9.8, -15.2, -0.4, 1.12]
     ];
     for (const [bx, bz, brot, bsc] of bushSpots) {
@@ -9951,6 +9945,7 @@
     setActiveMapConfig(mapId);
     hud.reset(currentMapId==="mansion");
     FirstPersonRigSystem.setMapGrips(currentMapId);
+    cargo.reset();
     expedition.reset();
     resetSceneForMap();
     const gen = worldBuildGen;
@@ -10471,6 +10466,7 @@
   }
 
   function openVanModal() {
+    if(currentMapId==='mansion'){cargo.open();return;}
     if (document.pointerLockElement) document.exitPointerLock();
     $('van-modal').querySelector('h3').textContent=field.active?'Полевой штаб · Снаряжение':'Снаряжение в фургоне';
     const beltBar = $('van-belt-bar');
@@ -11044,6 +11040,13 @@
     if (!local.alive || !match.started || local.cctvOpen) { $('interact-prompt').style.display = 'none'; return; }
     camera.updateMatrixWorld(true);
     raycaster.setFromCamera({ x: 0, y: 0 }, camera);
+    if(cargo.active){lastInteractTarget=null;$('interact-prompt').style.display='none';return;}
+    if(cargo.aim()){
+      lastInteractTarget={interactType:'cargo'};
+      hud.prompt(lastInteractTarget,'[E] '+cargo.label+' · снаряжение');
+      $('interact-prompt').style.display='block';
+      return;
+    }
     const control=field.active&&impala.aim();
     if(control){
       lastInteractTarget={interactType:'survey',impala:control};
@@ -11066,7 +11069,7 @@
     worldState.worldItems.forEach(w => targets.push(w.mesh));
     worldState.placedCameras.forEach(c => targets.push(c.group));
     worldState.saltBarriers.forEach(s => targets.push(s.mesh));
-    worldState.vanRackItems.forEach(v => targets.push(v.mesh));
+    if(!field.active)worldState.vanRackItems.forEach(v => targets.push(v.mesh));
     worldState.cursedMirrors.forEach(m => targets.push(m.grp));
     worldState.clueProps.forEach(c => { if (!c.collected && c.grp) targets.push(c.grp); });
     worldState.candles.forEach(c => { if (c.hitGrp) targets.push(c.hitGrp); });
@@ -11184,6 +11187,7 @@
   function triggerInteract() {
     if (!lastInteractTarget||!local.alive||match.ended||field.viewing) return;
     const u = lastInteractTarget;
+    if(u.interactType==='cargo'){if(cargo.aim())cargo.open();return;}
     if(field.active&&u.impala){impala.act(impala.aim());return;}
     if(field.active&&u.interactType==='survey'){expedition.interact(u.action);return;}
     if(typeof assets2212 !== 'undefined' && assets2212.interact(u))return;
@@ -13026,6 +13030,7 @@
     setSpeechListening(false);
     if (document.pointerLockElement) document.exitPointerLock();
     $('hud').classList.add('hidden');
+    cargo.close();
     $('van-modal').classList.add('hidden');
     $('journal-modal').classList.add('hidden');
     $('debrief-modal').classList.remove('hidden');
@@ -13358,8 +13363,9 @@
   function updateLocalSensorsAndEffects(dt, now) {
     const room = getRoomAt(local.x, local.z);
     $('hud-room-name').textContent = room.name;
-    $('btn-hud-van').classList.toggle('hidden', room.id !== 'van');
-    $('btn-hud-cctv').classList.toggle('hidden', room.id !== 'van');
+    const atGear=field.active?cargo.near():room.id==='van';
+    $('btn-hud-van').classList.toggle('hidden',!atGear);
+    $('btn-hud-cctv').classList.toggle('hidden',!atGear);
     $('btn-hud-finish').classList.toggle('hidden', !match.banished);
 
     // Banishment / Anchor Status Pill in HUD
@@ -14698,6 +14704,7 @@
       // 4. VOLUMETRIC FOG & SHADOWED RAYMARCHED GOD RAYS
       this.mats.volumetric = new THREE.ShaderMaterial({
         uniforms: {
+          ...StormAir.uniforms(),
           tDepth: { value: null },
           uSpotShadowMap: { value: this.dummyTex },
           uIESTex: { value: this.dummyTex },
@@ -14734,6 +14741,7 @@
           uniform float uTime;
           varying vec2 vUv;
 
+          ${StormAir.glsl}
           float hash31(vec3 p) {
             p = fract(p * 0.1031);
             p += dot(p, p.yzx + 33.33);
@@ -14791,7 +14799,7 @@
             float cosInner = 0.968;
             float cosOuter = 0.865;
 
-            for (int i = 0; i < STEPS; i++) {
+            if (uSpotIntensity > .05 || uGhostVisible > .5) for (int i = 0; i < STEPS; i++) {
               float t = 0.35 + (float(i) + jitter) * stepLen;
               vec3 P = uCamPos + rayDir * t;
 
@@ -14834,7 +14842,8 @@
               }
             }
 
-            gl_FragColor = vec4(min(accum, vec3(1.1)), 1.0);
+            vec4 air=rainAir(rayDir,hitDist,ign(gl_FragCoord.xy));
+            gl_FragColor=vec4(min(accum+air.rgb,vec3(1.7)),air.a);
           }
         `,
         depthTest: false, depthWrite: false
@@ -14889,6 +14898,7 @@
           tAO: { value: null },
           tSSR: { value: null },
           tVol: { value: null },
+          uUseAir: { value: 0 },
           tBloom: { value: null },
           tLensDirt: { value: this.lensDirtTex },
           uSpotShadowMap: { value: this.dummyTex },
@@ -14917,6 +14927,7 @@
           uniform sampler2D tAO;
           uniform sampler2D tSSR;
           uniform sampler2D tVol;
+          uniform float uUseAir;
           uniform sampler2D tBloom;
           uniform sampler2D tLensDirt;
           uniform sampler2D uSpotShadowMap;
@@ -14971,8 +14982,8 @@
             float lumaBase = dot(base, vec3(0.299, 0.587, 0.114));
             float aoWeight = mix(ao, 1.0, smoothstep(0.45, 1.15, lumaBase));
             vec3 ssr = uEnableSSR > 0.5 ? texture2D(tSSR, uv).rgb : vec3(0.0);
-            vec3 vol = texture2D(tVol, uv).rgb;
-            return base * aoWeight + ssr + vol;
+            vec4 air = texture2D(tVol, uv);
+            return (base * aoWeight + ssr)*(1.-uUseAir*air.a) + air.rgb;
           }
 
           vec3 acesFilmic(vec3 x) {
@@ -15071,7 +15082,7 @@
             // 4b. Atmospheric Fog Scattering (adapted from Three.js webgpu_custom_fog_scattering)
             if (linD > 6.5) {
               float fogDen = 1.0 - exp(-pow((linD - 6.5) * 0.021, 1.5));
-              float fogAmt = clamp(fogDen * 0.56, 0.0, 0.48);
+              float fogAmt = clamp(fogDen * 0.56, 0.0, 0.48) * (1.-uUseAir);
               if (fogAmt > 0.015) {
                 vec2 sOff = uTexel * (2.4 + fogAmt * 4.8);
                 vec3 fogBlur = (
@@ -15161,6 +15172,8 @@
 
     render(dt, now, activeCam = camera) {
       this.init();
+      const useVol = this.supported && (this.quality === 'ultra' || this.quality === 'high' || this.quality === 'legacy');
+      StormAir.prepare(scene,activeCam,impala,currentMapId==='mansion',useVol);
       // The only shadow caster on foot is the hand lamp. Retain its map when off.
       if(playerSpotLight)playerSpotLight.shadow.autoUpdate=playerSpotLight.intensity>0;
       if (this.quality === 'fast' || !this.supported) {
@@ -15268,7 +15281,6 @@
       }
 
       // 4. Volumetric Fog & Shadowed Raymarched God Rays + Bilateral Smooth (Ultra / High)
-      const useVol = this.quality === 'ultra' || this.quality === 'high' || this.quality === 'legacy';
       const vol = this.mats.volumetric;
       const isPlayerCam = (activeCam === camera);
       const hasShadow = !!(isPlayerCam && playerSpotLight && playerSpotLight.shadow && playerSpotLight.shadow.map && playerSpotLight.shadow.map.texture && playerSpotLight.intensity > 0.05);
@@ -15324,6 +15336,7 @@
       comp.uniforms.tDepth.value = this.rtScene.depthTexture;
       comp.uniforms.tAO.value = this.rtAOBlurB.texture;
       comp.uniforms.tSSR.value = this.rtSSR.texture;
+      comp.uniforms.uUseAir.value = useVol && StormAir.active ? 1 : 0;
       comp.uniforms.tVol.value = useVol ? this.rtVolA.texture : this.blackTex;
       if (!useVol) vol.uniforms.uSpotIntensity.value = 0.0;
       comp.uniforms.tBloom.value = this.rtBloomA.texture;
@@ -15436,7 +15449,7 @@
     } else {
       moveX = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0) + joyVec.x;
       moveZ = (keys['KeyS'] ? 1 : 0) - (keys['KeyW'] ? 1 : 0) + joyVec.y;
-      if(impala.seated||field.viewing||haunt.locked()||(worldState._scaryPortrait&&worldState._scaryPortrait.active&&worldState._scaryPortrait.lockCam))moveX=moveZ=0;
+      if(cargo.active||impala.seated||field.viewing||haunt.locked()||(worldState._scaryPortrait&&worldState._scaryPortrait.active&&worldState._scaryPortrait.lockCam))moveX=moveZ=0;
       len = Math.hypot(moveX, moveZ);
       if (len > 1) { moveX /= len; moveZ /= len; }
 
@@ -15471,7 +15484,7 @@
     local.floorY = getFloorBaseY(local.x, local.z, local.floorY);
     const targetY = local.floorY + (local.alive ? (local.crouch ? 1.05 : 1.65) : 1.8);
     local.y += (targetY - local.y) * Math.min(1, dt * 10);
-    if(field.active)impala.update(dt,keys,joyVec);
+    if(field.active){impala.update(dt,keys,joyVec);cargo.update(dt);}
     local.gait=((local.gait||0)+((len>.05?1:0)-(local.gait||0))*Math.min(1,dt*14));
     local.strafe=Number(!!(keys.KeyA||keys.KeyD||Math.abs(joyVec.x)>.1));
     const bobY = (len > 0.05 && local.alive && !local.cctvOpen) ? Math.sin(local.walkBob) * 0.032 : 0;
@@ -15845,7 +15858,7 @@
           worldState.vanCctvMat.uniforms.uHasSignal.value = worldState.placedCameras.length > 0 ? 1.0 : 0.0;
         }
       }
-      const arrival=field.active&&expedition.establishingShot();
+      const arrival=cargo.active?cargo.camera:field.active&&expedition.establishingShot();
       if(arrival){
         const shown=viewmodelPivot.visible;viewmodelPivot.visible=false;
         try{ultraPipeline.render(dt,now,arrival);}
@@ -15871,6 +15884,7 @@
     window.addEventListener('keydown', e => {
       if (!$('office').classList.contains('hidden')){if(e.key==='Escape')field.closeOffice();return;}
       if (!match.started) return;
+      if(cargo.active){cargo.key(e);return;}
       if(field.viewing){if(e.code==='Escape')field.closeInspect();return;}
       if(e.key==='Escape'){for(const id of ['van-modal','journal-modal','phrase-drawer']) $(id).classList.add('hidden');}
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) {
@@ -15925,7 +15939,7 @@
           $('journal-modal').classList.remove('hidden');
         }
       } else if (e.code === 'KeyM') {
-        if (getRoomAt(local.x, local.z).id === 'van') openCctvConsole();
+        if (field.active?cargo.near():getRoomAt(local.x, local.z).id === 'van') openCctvConsole();
         else showToast('Смотреть камеры можно из фургона (трейлера)!', true);
       } else if (e.code === 'KeyT') {
         e.preventDefault();
@@ -16549,7 +16563,7 @@
     buildQuickPhraseButtons,makeCanvasTex,rebuildViewmodel,speak,depart:attemptDepart,mansion:()=>currentMapId==='mansion',hands:()=>viewmodelPivot,
     driverPose:applyHunterPose,mirrors:MansionMirrors,scares:ScareDirector,canStandAt,triggerInteract,target:()=>lastInteractTarget,randPick,randRange,clamp,
     isPlayerHidden,TeammateAvatar,volume:()=>gameVolume,renderCctvHud,reach:()=>field.reach(),
-    paused:()=>field.viewing||!$('journal-modal').classList.contains('hidden')||!$('van-modal').classList.contains('hidden'),
+    paused:()=>services.cargo?.active||field.viewing||!$('journal-modal').classList.contains('hidden')||!$('van-modal').classList.contains('hidden'),
     rooms:()=>ROOMS,realFeed:()=>haunt.realFeed(),
     toggleDrawer(d){
       const state=field.pack(),i=field.devices.indexOf(d);
@@ -16575,6 +16589,8 @@
   const hud=installMansionHUD(services);
   const field=services.field=createFieldOffice(services);
   const haunt=services.haunt=createHaunting(services);
+  const cargo=services.cargo=createCargo(services,{equip:equipToolFromVan,refill:refillSaltSupplies,cctv:openCctvConsole,
+    release(){for(const k in keys)keys[k]=false;joyVec.x=joyVec.y=0;}});
   if(services.rehearsal){
     window.__SHOT_API={scene,camera,renderer,local,match,worldState,impala,expedition,field,ultraPipeline,hostStartMatch,rebuildMapWorld,
       setShot(x,y,z,yaw,pitch,flashOn=true){

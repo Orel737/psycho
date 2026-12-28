@@ -25,19 +25,21 @@ await page.waitForFunction(()=>window.__NET&&document.querySelector('#menu-time'
 await page.evaluate(()=>Promise.all(Array.from(__MOD.cache.values())))
 
 page.on('console',m=>{if(!m.text().includes('Failed to load')&&(m.type()==='error'||m.type()==='log'||m.text().includes('THREE.PropertyBinding')))console.log(m.type(),m.text().slice(0,220))})
-await page.evaluate(()=>{
+const ride=process.argv.includes('--bike')?'bike':'car'
+await page.evaluate(ride=>{
  document.getElementById('graphics-select').value='fast';document.getElementById('graphics-select').onchange({target:{value:'fast'}})
  document.querySelector('[data-avatar="woman"]').click()
- document.querySelector('[data-ride="bike"]').click()
+ document.querySelector('[data-ride="'+ride+'"]').click()
  document.getElementById('btn-solo').click()
  debug.field.offer.story=0
  document.getElementById('case-accept').click()
-})
+},ride)
 await page.evaluate(async()=>{await Promise.all([...__MOD.cache.values()]);await debug.ScareDirector.prepare()})
 await page.waitForFunction(()=>!!debug.haunt.getActor()&&!!debug.haunt.getStage().props&&debug.rig.glbHandsLoaded)
+if(ride==='car')await page.waitForFunction(()=>debug.services.impala.ready)
 await page.waitForTimeout(360)
 
-const checks=await page.evaluate(async()=>{
+const checks=await page.evaluate(async ride=>{
 const {match:m,local:l,worldState:w,camera:c,scene,net,field:f,haunt:h,renderer:r,mainLoop,ScareDirector:d,services:a}=debug
 const imgs={},v=(...args)=>new THREE.Vector3(...args),assert=(val,msg)=>{if(!val)throw Error(msg)}
 const step=(n=1)=>{for(let i=0;i<n;i++)h.tick(.05,performance.now(),0)}
@@ -124,23 +126,53 @@ ok(!h.locked()&&!document.body.classList.contains('night-sleep')&&!actor.root.vi
 m.huntActive=false;reset()
 h.hurt(true);ok(st.wounded,'injury');go(2.17,0,10);h.tick(.04,0,0)
 ok(st.wounded,'heal requires interaction')
-go(1.68,0,10.04,-Math.PI/2,-.35)
-debug.checkLookInteract()
-ok(a.target()?.action==='heal','medkit button')
-a.triggerInteract()
+const car=ride==='car',bootZ=car?13.53:12.02
+const btn=id=>document.getElementById('cargo-'+id)
+const advanceLid=()=>{
+ for(let i=0;i<20;i++){a.impala.update(.1,{},{x:0,y:0});a.cargo.update(.1)}
+}
+function openBoot(){
+ go(5.65,0,bootZ,0,-.46)
+ debug.checkLookInteract()
+ ok(a.target()?.interactType==='cargo','aim at '+ride+' equipment')
+ a.triggerInteract();advanceLid()
+ ok(a.cargo.active&&scene.getObjectByName('Equipment tray')?.visible,'open equipment tray')
+ if(car)ok(a.impala.value('Trunk')>.99,'raised boot lid')
+}
+a.cargo.open()
+ok(!a.cargo.active,'no remote inventory')
+openBoot()
+const first=btn('name').textContent
+btn('next').click()
+ok(btn('name').textContent!==first,'next tool')
+btn('prev').click()
+ok(btn('name').textContent===first,'previous tool')
+btn('heal').click()
 ok(!st.wounded,'medkit')
+if(car){
+ btn('secret').click();advanceLid()
+ ok(a.impala.value('FalseFloor')>.99&&!scene.getObjectByName('Equipment tray').visible,'hidden compartment')
+}
+btn('close').click();advanceLid()
+ok(!a.cargo.active&&(!car||!a.impala.value('Trunk')&&!a.impala.value('FalseFloor')),'close equipment storage')
 reset();go(0,0,-1);h.spawn('stand',v(0,0,-2),5);m.ghostVisible=true;h.tick(.05,0,0)
 ok(!h.getEvent()&&!actor.root.visible,'one ghost')
 ok(!h.spawn('clone',v(),5)&&!h.spawn('extra',v(),5),'no doppelgangers')
-ok(debug.canStandAt(0,7.7,0)&&!debug.canStandAt(-5.32,10.4,0)&&debug.canStandAt(1.3,12.7,0),'camp walkable')
+ok(!w.refreshCamp&&!w.colliders.some(o=>o.kind==='van'&&o.active),'no tent or van colliders')
+ok(debug.canStandAt(0,7.7,0)&&debug.canStandAt(-5.32,10.4,0)&&debug.canStandAt(5.65,bootZ,0),'yard and boot walkable')
 reset();m.ghostVisible=false
 
 h.stop()
 for(const [i,bed] of h.bedspots.entries()){
   h.stop();h.setTime(260);st.inside=40;st.story='bed';st.bedDone=false;st.encounter=false
   const {x,z,dx,dz}=bed
-  go(x+dx*1.68,3.25,z+dz*1.68,Math.atan2(dx,dz),-.57)
-  h.director(.05,false,debug.getRoomAt(l.x,l.z,l.floorY))
+  // The master closet door crosses the bed's axis. Approach from the
+  // aisle at the same 1.68 m distance and keep the camera aimed at the bed.
+  const [ax,az]=bed.room==='master_bed'?[.6,-.8]:[dx,dz]
+  go(x+ax*1.68,3.25,z+az*1.68,Math.atan2(ax,az),-.57)
+  const currentRoom=debug.getRoomAt(l.x,l.z,l.floorY)
+  ok(currentRoom.id===bed.room&&debug.canStandAt(l.x,l.z,l.floorY),'clear bed approach '+bed.room)
+  h.director(.05,false,currentRoom)
   ok(h.getEvent()?.mode==='bed','first bedroom '+bed.room)
   for(let j=0;j<66;j++)h.play(.05,false)
   const hand=st.props.hand.getObjectByName('Fingers')
@@ -172,7 +204,13 @@ ok(meter.position.distanceTo(initial)<.0001&&meter.quaternion.angleTo(rotation)<
 l.thermoScanTimer=0
 for(const id of ['cctv','book']){
  switchTo(id)
- const point=()=>rig.toolObjects[id].worldToLocal(rig.bones.wristL.getWorldPosition(v()))
+ const point=()=>{
+   // These simulated turns run without a render. Three r143's worldToLocal
+   // reads the last matrixWorld, whereas getWorldPosition updates its branch.
+   const tool=rig.toolObjects[id]
+   tool.updateWorldMatrix(true,false)
+   return tool.worldToLocal(rig.bones.wristL.getWorldPosition(v()))
+ }
  const start=point()
  let drift=0
  for(let j=0;j<96;j++){
@@ -197,18 +235,20 @@ tripod.folded.geometry.computeBoundingBox()
 ok(tripod.folded.visible&&!tripod.original.visible&&tripod.folded.geometry.boundingBox.max.y-tripod.folded.geometry.boundingBox.min.y>.86,'full length carry')
 const grass=scene.getObjectByName('Bent meadow grass'),loc=new THREE.Matrix4()
 ok(grass?.count>3000,'yard foliage')
+// The path ends in the yard. Grass beyond its far edge now covers the old campsite.
+const walk=new THREE.Box3().setFromObject(scene.getObjectByName('Yard_Walkway_Concrete'))
 for(let i=0;i<grass.count;i++){
   grass.getMatrixAt(i,loc)
   const x=loc.elements[12],z=loc.elements[14]
-  assert(!(Math.abs(x)<1.5&&z>2.6),'walkway blocked')
+  assert(!(x>walk.min.x&&x<walk.max.x&&z>walk.min.z&&z<walk.max.z),'walkway blocked at '+x+','+z)
   for(const [cx,cz] of [[-5.12,-18.35],[-7.76,-18.79],[-5.21,-20.95]])assert(Math.hypot(cx-x,cz-z)>.74,'cache obscured')
 }
 ok(true,'clear yard and locket sites')
 
 const exp=a.expedition
 ok(intro&&!exp.establishingShot(),'arrival and movement skip')
-ok(exp.avatar==='woman'&&exp.ride==='bike'&&a.mirrors.hunter.female,'selection and rig')
-ok(!!scene.getObjectByName('expedition_bike')&&!__MOD.cache.has('ex_car'),'only chosen transport')
+ok(exp.avatar==='woman'&&exp.ride===ride&&a.mirrors.hunter.female,'selection and rig')
+ok(!!scene.getObjectByName('expedition_'+ride)&&!__MOD.cache.has(car?'ex_bike':'ex_car'),'only chosen transport')
 const remote=new a.TeammateAvatar('test','Co-op')
 const snapshot={x:1,z:0,y:0,alive:true,yaw:0,pitch:0,avatar:'woman',toolId:'emf'}
 remote.updateFromState(snapshot,.05,0)
@@ -232,7 +272,14 @@ ok(!paintings[clue].userData.loose&&paintings[clue].rotation.z>.1,'case portrait
 ok(aim(-4,-3.4,-4,1.66,-4.94)==='portrait','portrait ray')
 a.triggerInteract()
 ok(exp.pack().portrait,'portrait clue')
-go(0,0,10);l.belt[0]={toolId:'emf',active:true};debug.equipToolFromVan('detector')
+l.belt[0]={toolId:'emf',active:true};openBoot()
+const stock=w.vanSupply.detector
+for(let i=0;i<Object.keys(a.tools).length&&btn('name').textContent!==a.tools.detector.fullName;i++)btn('next').click()
+btn('slots').firstElementChild.click();btn('equip').click()
+ok(l.belt[0].toolId==='detector'&&w.vanSupply.detector===stock-1,'detector taken from stock')
+btn('return').click()
+ok(!l.belt[0].toolId&&w.vanSupply.detector===stock,'detector returned')
+btn('equip').click();btn('close').click();advanceLid()
 const slot=a.getActiveSlot()
 m.players.get(net.myId).toolId=slot.toolId
 exp.power(slot)
@@ -251,7 +298,24 @@ const [sx,sz]=sites[Number(f.offer.num)%3]
 go(sx,0,sz+1.12);exp.tick(.05)
 ok(debug.canStandAt(sx,sz+1.12,0)&&aim(sx,sz+1.12,sx,.012,sz)==='dig','detector identifies the ground')
 a.triggerInteract()
-ok(exp.pack().dug&&aim(sx,sz+1.12,sx,.042,sz)==='locket','pendant ray')
+ok(!exp.pack().dug,'cannot dig without spade')
+// Keep the powered detector while picking up the shovel in another slot.
+const shovel=w.worldItems.find(item=>item.toolId==='spade')
+l.slotIdx=(l.slotIdx+1)%l.belt.length;debug.rebuildViewmodel()
+const handle=shovel.mesh.localToWorld(v(0,.65,0))
+aim(-4.35,-15.7,handle.x,handle.y,handle.z)
+ok(a.target()?.itemId===shovel.id,'yard spade ray')
+a.triggerInteract()
+ok(l.belt.some(item=>item.toolId==='spade'),'spade collected')
+l.slotIdx=l.belt.indexOf(slot);debug.rebuildViewmodel()
+m.players.get(net.myId).toolId=slot.toolId
+go(sx,0,sz+1.12);exp.tick(.05)
+ok(aim(sx,sz+1.12,sx,.012,sz)==='dig','detector after spade')
+a.triggerInteract()
+ok(exp.pack().dug,'dig exposes grave')
+// The locket now rests on the ribcage, offset from the centre of the grave.
+const pendant=exp.targets().find(o=>o.userData.action==='locket'&&o.isGroup)
+ok(pendant&&aim(sx,sz+1.12,...pendant.position.toArray())==='locket','pendant ray')
 a.triggerInteract()
 ok(f.checks.relic&&f.checks.name&&f.identity()===m.ghostName&&exp.pack().locket,'shared identity and reward')
 ok(!exp.advance('locket',m.players.get(net.myId),f.pack()),'no duplicate reward')
@@ -264,7 +328,7 @@ f.payout(solved)
 ok(paid>=cash+210&&paid===f.profile.cash,'contract payout once')
 
 return result
-})
+},ride)
 if(errors.length||missing.length)throw Error(JSON.stringify({errors,missing}))
 console.log(checks.length+' checks passed',checks)
 }finally {await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1})

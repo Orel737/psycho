@@ -23,7 +23,7 @@ const read=p=>process.argv.includes('--head')&&['index.html','assets_data/invest
    }
    if(pub)return r.continue()
    if(file==='assets_data/investigation/expedition.js')return r.fulfill({contentType:'application/javascript',body:read(file)})
-   if(P.resolve(file).startsWith(process.cwd()+P.sep)&&fs.existsSync(file))return r.fulfill({path:P.resolve(file)})
+   if(P.resolve(file).startsWith(process.cwd()+P.sep)&&fs.existsSync(file))return r.fulfill({path:P.resolve(file),...(file.endsWith('.mjs')?{contentType:'application/javascript'}:{})})
    console.log('missing',file);return r.fulfill({status:404,body:'missing'})
  }
  if(p.includes('/three@0.143.0/'))return r.fulfill({path:T+p.split('three@0.143.0/')[1]})
@@ -56,8 +56,38 @@ const read=p=>process.argv.includes('--head')&&['index.html','assets_data/invest
   await page.waitForFunction(()=>debug.scene.getObjectByName('Driver | hands'),null,{timeout:30000})
   await page.waitForFunction(()=>['Highway','Forest track','Verge'].every(name=>{
     const mat=debug.scene.getObjectByName(name)?.material
-    return [mat?.map,mat?.normalMap,mat?.roughnessMap].every(t=>t?.image?.naturalWidth>=1024)
+    return [mat?.map,mat?.normalMap,mat?.roughnessMap].every(t=>(t?.image?.naturalWidth??t?.image?.width)>=1024)
   }),null,{timeout:30000})
+  await page.waitForFunction(()=>debug.scene.getObjectByName('RoadFork_SpeedLimit40')?.material[1]?.map?.image?.width===512)
+  assert.equal(loads.get('glass-beads.png'),200,'windshield bake')
+  const facing=await page.evaluate(()=>{
+    const sign=debug.scene.getObjectByName('RoadFork_SpeedLimit40')
+    const up=new THREE.Vector3(1,0,0).applyQuaternion(sign.quaternion)
+    return {normal:new THREE.Vector3(0,1,0).applyQuaternion(sign.quaternion).z,up:up.y}
+  })
+  assert(facing.normal>.9,'sign should face approaching drivers')
+  assert(facing.up>.99,'speed limit upright')
+  const fit=await page.evaluate(()=>['L','R'].map(side=>{
+    const hand=debug.scene.getObjectByName('Driver | hands').getObjectByName('FPHandMesh'+side)
+    const {skinWeight:w,skinIndex:b,position:p,padCoord:n}=hand.geometry.attributes
+    let maxError=0,thumbLeak=0,nails=0
+    for(let i=0;i<p.count;i++){
+      let sum=0
+      const index=p.getY(i)>.644&&p.getY(i)<.671&&Math.abs(p.getX(i))<.04&&p.getZ(i)>-.01
+      for(let k=i*4;k<i*4+4;k++){
+        sum+=w.array[k]
+        if(index&&hand.skeleton.bones[b.array[k]].name.startsWith('thumb'))thumbLeak+=w.array[k]
+      }
+      maxError=Math.max(maxError,Math.abs(1-sum))
+      if(n.getZ(i)>.85)nails++
+    }
+    return {maxError,thumbLeak,nails}
+  }))
+  for(const hand of fit){
+    assert(hand.maxError<.0001,'normalized hand skin weights')
+    assert(hand.thumbLeak<.001,'index finger should not follow the thumb')
+    assert(hand.nails>0,'hand nail anchors')
+  }
   await page.keyboard.down('KeyW')
   await page.keyboard.press('KeyB');await page.keyboard.press('KeyB')
   await frame(99)

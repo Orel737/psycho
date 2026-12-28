@@ -564,8 +564,8 @@ function createAssets2212(api) {
       addSeg(minX, z, Math.PI / 2);
       addSeg(maxX, z, Math.PI / 2);
     }
-    // Front (south) edge with wide entrance opening around Van/Impala/road (-4.2 .. +8.4)
-    for (let x = minX + segLen / 2; x < -4.2; x += segLen) addSeg(x, maxZ, 0);
+    // Continue the frontage to the left side of the wheel tracks.
+    for (let x = minX + segLen / 2; x < 1.75; x += segLen) addSeg(x, maxZ, 0);
     for (let x = 8.4 + segLen / 2; x <= maxX; x += segLen) addSeg(x, maxZ, 0);
   }
 
@@ -620,7 +620,7 @@ function createAssets2212(api) {
   // ---------------------------------------------------------------------------
   function spawnRavens() {
     const perches = [
-      new THREE.Vector3(-1.4, 2.86, 10.6),   // Field tent roof
+      new THREE.Vector3(-4.1, 2.65, 2.35),  // Outer porch beam
       new THREE.Vector3(2.45, 2.58, 2.35),   // Mansion front porch roof/column
       new THREE.Vector3(5.65, 1.38, 9.75),   // Impala 1967 roof
       new THREE.Vector3(-6.05, 1.05, -18.35), // Backyard gravestone / fence

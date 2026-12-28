@@ -182,7 +182,7 @@ function createExpedition(api){
     const car=id==='car',x=5.65,z=9.75;
     vehicle=object(id,x,.006,z,-pi/2,'leave');
     solid(x,z,car?2.08:.91,car?5.46:2.31);
-    // Spill from the camp entrance catches the roof and engine, even once the headlights go dark.
+    // Diffuse light from the open yard catches the roof and engine, even once the headlights go dark.
     lamp(scene,4.37,2.85,9.32,0xbfd6eb,2.5,5.6);
     const flare=api.makeCanvasTex(128,128,c=>{
       const glow=c.createRadialGradient(64,64,0,64,64,64);
@@ -296,7 +296,7 @@ function createExpedition(api){
     const file=cfg.caseFile||api.field.offer;
     caseId=file.uid;const variation=Number(file.num)%3;
     transport(cfg.ride==='bike'?'bike':cfg.ride==='car'?'car':pick.ride);
-    object('medicine',2.789,1.037,10.04,-pi/2,'heal');
+    api.cargo.mount(vehicle.name==='expedition_car'?'car':'bike');
     const portrait=w.glbProps.find(o=>o.userData.asset==='ex_portrait');
     if(portrait)register(portrait,'portrait');
     object('box',5.82,.028,-13.055,-.08,'box');
@@ -327,7 +327,7 @@ function createExpedition(api){
       quest.box?'На обрывке фотографии — ангел и сухое дерево за домом.':'В мастерской под окном остался ржавый ящик.',
       quest.locket?'Инициалы медальона со скелета совпали с подписью на фотографии. Личность установлена.':
       quest.dug?'В разрытой земле показался скелет. На костях блестит медальон.':quest.powered?'Проверьте землю у сухого дерева за ангелом. Частые щелчки означают, что цель близко.':
-      quest.cell?'Включите металлоискатель со стеллажа штаба, чтобы вставить ячейку.':'Металлоискатель в штабе разряжен. Поищите ячейку в мастерской.'];
+      quest.cell?'Включите металлоискатель из багажника, чтобы вставить ячейку.':'Металлоискатель в багажнике разряжен. Поищите ячейку в мастерской.'];
     return '<h3>Медальон · задний двор</h3>'+notes.map(n=>'<p class="ink">'+n+'</p>').join('');
   }
   const label=k=>({portrait:'Прочесть надпись',box:!quest.box?'Открыть ящик':quest.cell?'Осмотреть фотографию':'Взять энергоячейку',cell:'Взять энергоячейку',

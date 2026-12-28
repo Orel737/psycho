@@ -5,7 +5,7 @@ const FieldHands=(()=>{
   const upright=-Math.PI/2;
   // pose, right edge, finger centre, rear face, thumb face, pitch, roll, finger bends
   const grips={
-    emf:['emf',63,-61,-25,33,upright,0,[.38,.405,.36,.33]],
+    emf:['emf',73,-59,-24,34,upright,0,[.35,.418,.474,.71]],
     spiritBox:['radio',53,-49,10,54,upright,0,[.49,.58,.8,1.24]],
     thermometer:['thermo',36,-51,16,50,0,0,[.69,.85,1.4,2.6]],
     uv:['uv',35,-39,-32,32,upright,1.09,[.52,.57,.57,.62]],
@@ -39,7 +39,7 @@ const FieldHands=(()=>{
       spec.rRot=angles(wrist,'XZY');spec.rPos=position(wrist);
       m.pos=position(offset);m.rot=angles(offset,'XYZ');
       const [t1,opposition,spread,t2]=({
-        emf:[-.5,-.95,.55,-.16],
+        emf:[-.51,-.96,.56,-.245],
         spiritBox:[-.46,-.82,.53,-.06],
         thermometer:[-.42,-.76,.38,-.13],
         book:[-.44,-.44,.38,-.28],

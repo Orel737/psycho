@@ -42,6 +42,8 @@ function createHaunting(api){
     active=false;api.kit.stopVoice();sceneId++;echo='';grabbing=null;
     interrupt();stage.props?.root.removeFromParent();stage.props=null;document.body.classList.remove('field-injury','night-sleep');
     if(stage.rainSound){try{stage.rainSound.stop();}catch{}stage.rainSound=null;}
+    stage.rain?.release();stage.rain=null;
+    stage.clouds?.release();stage.clouds=null;
     if(stage.dust)cam.remove(stage.dust);
     if(actor)actor.root.removeFromParent();
     for(const e of effects){e.obj.removeFromParent();if(e.dispose)e.dispose();}
@@ -225,7 +227,7 @@ function createHaunting(api){
     if(injury&&!stage.wounded){
       stage.wounded=stage.hit=true;
       document.body.classList.add('field-injury');
-      api.showToast('Ранение. Вернитесь к аптечке в палатке',true);
+      api.showToast('Ранение. Аптечка в багажнике',true);
     }
   }
   function contact(p){
@@ -871,15 +873,10 @@ function createHaunting(api){
     const moon=scene.children.find(o=>o.isDirectionalLight);
     stage.moon=moon;stage.base=moon?.intensity||0;stage.sky=1;
     stage.hemi=new THREE.HemisphereLight(0x95b9df,0x454e60,.08);scene.add(stage.hemi);
-    const rain=[],n=l.touchMode?650:1400;
-    for(let i=0;i<n;i++){
-      const x=range(-13,13),y=range(.15,10),z=range(-17,10);
-      if(Math.abs(x)<9.28&&z> -13.8&&z<.3||Math.abs(x)<3.4&&z>7.25)continue;
-      rain.push(x,y,z,x+.013,y-.22,z);
+    if(typeof StormWeather!=='undefined'){
+      stage.clouds=StormWeather.sky(THREE,scene,true);
+      stage.rain=StormWeather.rain(THREE,scene,true);
     }
-    stage.rain=new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(rain,3)),
-      new THREE.LineBasicMaterial({color:0x95b8cb,transparent:true,opacity:.22,depthWrite:false}));
-    scene.add(stage.rain);
     if(audio.ctx&&audio.noiseBuf){
       const src=audio.ctx.createBufferSource(),hp=audio.ctx.createBiquadFilter(),g=audio.ctx.createGain();
       hp.type='bandpass';hp.frequency.value=1350;hp.Q.value=.48;
@@ -892,6 +889,14 @@ function createHaunting(api){
     }
     stage.dust=new THREE.Points(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(dust,3)),
       new THREE.PointsMaterial({color:0xc6d1ce,transparent:true,opacity:.28,size:.005,depthWrite:false}));
+    // Car travel can start before the first on-foot weather update.
+    stage.dust.material.onBeforeCompile=s=>{
+      s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        diffuseColor.a*=1.-smoothstep(.06,.5,length(gl_PointCoord-vec2(.5)));
+      `);
+    };
+    stage.dust.visible=false;
     cam.add(stage.dust);
     const branches=api.makeCanvasTex(256,256,c=>{
       c.strokeStyle='#050b11';c.lineCap='round';
@@ -942,13 +947,9 @@ function createHaunting(api){
     stage.fog=[];
   }
   function weather(dt,room){
-    const a=stage.rain.geometry.attributes.position;
-    for(let i=0;i<a.count;i+=2){
-      const y=(a.getY(i)-dt*8.5+10)%10;a.setY(i,y);a.setY(i+1,y-.22);
-    }
-    a.needsUpdate=true;
+    stage.rain?.(dt);
     if(stage.rainSound)stage.rainGain.gain.value=room.id==='yard'?.036:.004;
-    stage.dust.visible=l.flashOn&&l.alive&&!l.cctvOpen;stage.dust.rotation.z=time*.08;
+    stage.dust.visible=l.flashOn&&l.alive&&!l.cctvOpen&&!api.impala?.seated;stage.dust.rotation.z=time*.08;
     stage.dust.position.y=Math.sin(time*.37)*.063;
     if(time>stage.storm){
       stage.storm=time+range(37,85);stage.flash=.38;
@@ -956,6 +957,7 @@ function createHaunting(api){
     }
     stage.flash=Math.max(0,stage.flash-dt);
     const light=stage.flash*1.9*intensity();
+    stage.clouds?.(dt,light);
     const outdoors=room.id==='yard';
     stage.sky+=((room.inside?.09:outdoors?2.5:1)-stage.sky)*unit(dt*2.8);
     if(stage.moon)stage.moon.intensity=stage.base*stage.sky+light;

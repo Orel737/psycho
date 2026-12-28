@@ -15,7 +15,7 @@ function createFieldOffice(api) {
   ];
   const tasks = {
     identify:['Определить тип призрака',150], photo:['Снять проявление ручной камерой',100],
-    name:['Установить настоящее имя',80], cctv:['Поймать призрака на камере штаба',75],
+    name:['Установить настоящее имя',80], cctv:['Поймать призрака на камере наблюдения',75],
     relic:['Найти личную вещь',60], hunt:['Пережить охоту в доме',100],
     banish:['Изгнать призрака',300], team:['Вернуть всю команду живой',150]
   };
@@ -24,8 +24,8 @@ function createFieldOffice(api) {
     thermometer:['Быстрый датчик','Время замера −0,35 с за уровень.',145],
     uv:['Усиленная оптика','Дальность УФ-луча +1,5 м за уровень.',155],
     cctv:['Комплект штативов','Дополнительная камера в комплекте за уровень.',190],
-    camera:['Полевая камера','Собственная камера в штабе. Второй уровень увеличивает дальность снимка.',160],
-    smudge:['Запас благовоний','Дополнительная упаковка в штабе за уровень.',110]
+    camera:['Полевая камера','Своя камера в багажнике. Второй уровень увеличивает дальность снимка.',160],
+    smudge:['Запас благовоний','Дополнительная упаковка в багажнике за уровень.',110]
   };
   const medals = [
     ['Первые показания','Установить личность', p=>p.names>0],
@@ -89,13 +89,13 @@ function createFieldOffice(api) {
     if(brief){
       const o=offer;
       content.innerHTML='<div class="case-columns"><div>'+shot(o.story)+briefing(o)+'</div><div><h3>Условия контракта</h3>'+objectives(o)+
-        '<p>Начните с ключа на столике в прихожей и удостоверения в гостиной. Сопоставьте документы в кабинете или возьмите металлоискатель в штабе и найдите ячейку в мастерской. Для выплаты вернитесь живыми с верной версией или изгоните призрака.</p>'+
+        '<p>Начните с ключа на столике в прихожей и удостоверения в гостиной. Сопоставьте документы в кабинете или возьмите металлоискатель в багажнике и найдите ячейку в мастерской. Для выплаты вернитесь живыми с верной версией или изгоните призрака.</p>'+
         '<button id="case-accept" class="action-solid">'+(o.multi?'К команде':'Взять дело')+'</button></div></div>';
       if(!o.multi&&!api.rehearsal&&api.expedition.ride==='car'&&api.mansion()){
         const drive=document.createElement('button');
         drive.id='case-drive';drive.className='action-solid';drive.textContent='За рулём Impala';
         $('case-accept').before(drive);
-        $('case-accept').textContent='Сразу на базе';
+        $('case-accept').textContent='Сразу у дома';
         $('case-accept').classList.remove('action-solid');
         drive.onclick=()=>{panel.classList.add('hidden');api.impala.chooseDrive(true);startSolo();};
       }
@@ -194,7 +194,7 @@ function createFieldOffice(api) {
     add('mansion_key','Ключ с биркой','Прихожая · столик у входа','Кабинет. На кольце выбито «'+serial+'».',existing('mansion_key'));
     add('living_id','Удостоверение','Гостиная · журнальный столик','№ '+serial+' · '+initial+' Остальная часть имени затёрта.',existing('living_id'));
     add('study_diary','Личный дневник','Кабинет · дневник под замком','Запись № '+serial+'. «'+story[3]+'»',at('closedLeatherJournal'));
-    add('van_id','Карточка вызова','Штаб · стол оператора',story[2],existing('van_id'));
+    add('van_id','Карточка вызова','Багажник · документы',story[2],api.cargo.card);
     add('study_pistol','Личная вещь','Кабинет · наследство семьи','На рукояти инициалы владельца.',existing('study_pistol'));
     add('record','Плёнка из столовой','Столовая · старый приёмник',story[5],at('weatheredSovietRadio'));
     for(const radio of w.glbProps.filter(g=>g.userData.asset==='weatheredSovietRadio')){
@@ -343,16 +343,16 @@ function createFieldOffice(api) {
     if(ev.t==='playerKilled'){
       const state=match.players.get(ev.playerId);if(state)state.alive=false;
       match.deaths=(match.deaths||0)+1;
-      if(net.myId===ev.playerId){closeInspect();$('phrase-drawer').classList.add('hidden');$('journal-modal').classList.add('hidden');$('van-modal').classList.add('hidden');wasHunted=false;}
+      if(net.myId===ev.playerId){api.cargo.close();closeInspect();$('phrase-drawer').classList.add('hidden');$('journal-modal').classList.add('hidden');$('van-modal').classList.add('hidden');wasHunted=false;}
     }
     if(ev.t==='revived'){
-      const state=match.players.get(ev.id);if(state)Object.assign(state,{x:0,y:0,z:11,alive:true,sanity:45});
+      const state=match.players.get(ev.id);if(state)Object.assign(state,{x:5.65,y:0,z:13.63,alive:true,sanity:45});
       match.returned=true;
       if(ev.id===net.myId){
-        local.alive=true;local.sanity=45;local.x=0;local.z=11;local.floorY=0;local.y=1.65;local.crouch=false;
+        local.alive=true;local.sanity=45;local.x=5.65;local.z=13.63;local.floorY=0;local.y=1.65;local.crouch=false;
         local.deathCamTimer=0;api.scares.reset();api.rebuildViewmodel();
       }
-      showToast('Свеча погасла. Охотник вернулся в штаб.');
+      showToast('Свеча погасла. Охотник вернулся к машине.');
     }
     if(ev.t==='soulWhisper'){
       const prop=w.props[ev.index];if(prop){prop.hoverTimer=.8;prop.pendingVel=new THREE.Vector3(.15,.05,.15);}

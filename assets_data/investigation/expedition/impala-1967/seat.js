@@ -55,7 +55,7 @@ function createImpala(api) {
     '<button data-drive="Shifter">G · Режим</button><button data-drive="Headlights">F · Фары</button>'+
     '<button data-drive="Radio">R · FM</button><button data-drive="Camera" aria-pressed="false">B · Камера</button></div>'+
     '<div class="drive-hint">W · Газ　 S · Тормоз　 A D · Руль　 C · Задний ход</div>'+
-    '<button class="drive-skip" data-drive="skip">К палатке　↵</button>'+
+    '<button class="drive-skip" data-drive="skip">К дому　↵</button>'+
     '<div class="drive-touch"><button data-drive="Left">◀</button><button data-drive="Right">▶</button>'+
     '<button data-drive="Brake">Тормоз</button><button data-drive="Throttle">Газ</button></div>';
   document.body.appendChild(dash);
@@ -114,7 +114,7 @@ function createImpala(api) {
     Object.assign(l,{x:car.position.x-.409,y:1.097,z:car.position.z+.076});
     camera.position.set(l.x,l.y,l.z);camera.rotation.set(l.pitch,l.yaw,0,'YXZ');
     document.body.classList.add('impala-seated');row.hidden=false;
-    toast('Штаб у особняка · X — выйти из машины');
+    toast('X — выйти · Снаряжение в багажнике');
   }
   function driveFrame(dt,keys,joy){
     if(!ready||!makeTrip)return false;
@@ -132,7 +132,7 @@ function createImpala(api) {
     const beam=dash.querySelector('[data-drive=Headlights]');
     const on=String(rig.get('Headlights')>.5);
     if(beam.getAttribute('aria-pressed')!==on)beam.setAttribute('aria-pressed',on);
-    finishMaterials?.update?.(dt,Math.abs(trip.state.speed));
+    finishMaterials?.update?.(dt,Math.abs(trip.state.speed),trip.lamp);
     grip?.update(dt,trip.showHands??(trip.cut<0),rig.get('Steering'));
     mirrors.update(dt,trip.inCabin??(trip.cut<0));
     audio.updateSpatialFrame(dt,performance.now());
@@ -178,13 +178,13 @@ function createImpala(api) {
       dash.querySelector('[data-drive=Camera]').textContent='B · Камера';
       dash.querySelector('.route-cue').textContent='Загрузка дороги…';
       dash.querySelector('.distance').textContent='';
-      import('./drive.js?v=night8').then(m=>{if(token===pending)makeTrip=m.drive;})
-        .catch(e=>{console.warn('Impala route',e);if(token===pending){closeRoad();toast('Дорога не загрузилась · старт на базе');}});
+      import('./drive.js?v=night13').then(m=>{if(token===pending)makeTrip=m.drive;})
+        .catch(e=>{console.warn('Impala route',e);if(token===pending){closeRoad();toast('Дорога не загрузилась · старт у дома');}});
     }
     try{
       const [file,logic,sound,glass,look]=await Promise.all([
         new THREE.GLTFLoader().loadAsync(url+'Cinematic.glb?v=67j'),
-        import('./rig.js?v=night5'),import('./audio/controller.js?v=67h'),import('./mirrors.js?v=67h'),import('./finish.js?v=night8')
+        import('./rig.js?v=night13'),import('./audio/controller.js?v=67h'),import('./mirrors.js?v=67h'),import('./finish.js?v=night13')
       ]);
       if(token!==pending)return;
       const model=group=file.scene;model.name='bodywork';model.rotation.y=-Math.PI/2;
@@ -229,7 +229,7 @@ function createImpala(api) {
       }
       rig=logic.createImpalaRig(THREE,model,{audio:bus});
       mirrors=glass.createMirrors(THREE,api,model,rig);
-      import('./grip.js?v=grove1').then(m=>m.createGrip(THREE,model)).then(g=>{
+      import('./grip.js?v=night11').then(m=>m.createGrip(THREE,model)).then(g=>{
         if(token!==pending){g.dispose();return;}
         grip=g;grip.update(0,!!seat||!!trip,0);
       }).catch(e=>console.warn('Driver grip',e));
@@ -255,6 +255,7 @@ function createImpala(api) {
     Sit:'Сесть за руль',Depart:'Завершить выезд',Steering:'Повернуть руль'};
   function label(name){
     if(!name)return '';
+    if(name==='Trunk')return 'Багажник · снаряжение';
     if(name==='Sit'||name==='Exit'||name==='Depart'||name==='Steering')return labels[name];
     if(name==='Volume')return 'Громкость · '+Math.round(gain*100)+'%';
     if(name==='Tuning')return 'Настройка · '+freq.toFixed(1)+' МГц';
@@ -317,6 +318,7 @@ function createImpala(api) {
   function act(key){
     if(!ready||!key||motion||!l.alive||match.ended||api.paused())return;
     audio.init();
+    if(key==='Trunk'){api.cargo.open();return;}
     if(key==='Sit'){enter();return;}
     if(key==='Exit'){exit();return;}
     if(key==='Depart'){api.depart();return;}
@@ -421,5 +423,6 @@ function createImpala(api) {
   return {mount,update,aim,label,act,keydown,reset,finish,driveFrame,
     chooseDrive(on){wantsDrive=on;},get travelling(){return travelling;},
     get journey(){return trip;},get seated(){return !!seat||travelling;},get ready(){return ready;},
+    cargoLid(open,floor=false){if(!rig||travelling||seat)return;rig.set('Trunk',+open);if(open)rig.set('FalseFloor',+floor);},
     value:key=>rig?.get(key),isVehicle:o=>ready&&o===car};
 }
