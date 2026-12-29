@@ -1,5 +1,5 @@
 /* Non-intrusive HTTP cache preloader (zero changes to game logic, VRAM, LOD, or spawning).
- * Downloads 165 runtime assets (~151.5 MB) silently into the browser HTTP cache
+ * Downloads runtime assets silently into the browser HTTP cache
  * at low concurrency so subsequent ModularArchLoader / GLTFLoader / TextureLoader calls hit cache instantly.
  */
 (() => {
@@ -7,7 +7,7 @@
   if (typeof window === 'undefined' || /[?&]rehearsal=1/.test(location.search)) return;
   const ASSETS = [
   "./assets_data/characters/hunter_black_tpose.glb?v=3",
-  "./assets_data/characters/ghost_girl_animated.glb?v=4",
+  Wraith.url,
   "./assets_data/mansion_v2_shell.glb?v=chipped3",
   "./assets_data/decor/vintage_portrait_frame.glb?v=1",
   "./assets_data/decor/fluffy_teddy_textured.glb?v=1",
@@ -151,7 +151,6 @@
   "./assets_data/equipment/vintage_toggle_switch.glb",
   "./assets_data/furniture/antique_wooden_chest.glb",
   "./assets_data/furniture/industrial_leather_sofa.glb",
-  "./assets_data/wraith_ghoul_animated.glb",
   "./assets_data/decor/weathered_sentinel_game.glb",
   "./assets_data/equipment/vintage_lantern.glb",
   "./assets_data/decor/old_medieval_books.glb",
@@ -163,13 +162,11 @@
   "./assets_data/decor/blue_eye_macro.glb",
   "./assets_data/decor/vintage_wall_clock.glb",
   "./assets_data/equipment/realistic_arm_ref.glb",
-  "./assets_data/wraith_void_animated.glb",
   "./assets_data/nature/lone_tree_game.glb",
   "./assets_data/equipment/rustworn_double_barrel.glb?v=2",
   "./assets_data/lighting/vintage_floor_lamp.glb",
   "./assets_data/decor/rustic_wooden_sign.glb",
   "./assets_data/furniture/vintage_bicycle_game.glb",
-  "./assets_data/wraith_bride_animated.glb?v=2",
   "./assets_data/furniture/weathered_wardrobe.glb",
   "./assets_data/appliances_sanitary/rusty_breaker_box.glb?v=2",
   "./assets_data/equipment/tactical_thermal_scanner.glb",
@@ -178,15 +175,11 @@
   "./assets_data/furniture/workshop_stool.glb",
   "./assets_data/furniture/forgotten_rest.glb",
   "./assets_data/decor/faded_frontier_painting.glb",
-  "./assets_data/characters/the_ashen_wraith_animated.glb",
   "./assets_data/investigation/weathered-window.glb?v=2",
   "./assets_data/equipment/weathered_chef_knife.glb",
   "./assets_data/decor/forgotten_signals_tv.glb",
-  "./assets_data/characters/scary_ghost_animated.glb",
-  "./assets_data/characters/asylum_patient_animated.glb",
   "./assets_data/equipment/forged_iron_cross.glb",
   "./assets_data/lighting/dusty_chandelier.glb",
-  "./assets_data/characters/the_wailing_shade_animated.glb",
   "./assets_data/decor/frayed_persian_rug.glb",
   "./assets_data/characters/harvest_moon_horror.glb",
   "./assets_data/nature/solitary_evergreen.glb",

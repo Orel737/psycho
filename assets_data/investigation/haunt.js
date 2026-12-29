@@ -69,28 +69,27 @@ function createHaunting(api){
     Object.assign(stage,{inside:0,rooms:new Set(),encounter:false,oddity:false,lastPeak:'',bedDone:false,story:'bed',usedBedroom:null,peakAt:range(120,180),
       stagger:0,breath:0,wounded:false,hit:false,nextGasp:0,teamTime:0,teamRooms:new Set(),nextDoor:0,props:null,doorPass:new Map(),nextSoft:range(10,19),softCount:0});
     PresenceMotion.bedside().then(g=>{if(token===sceneId){stage.props=g;scene.add(g.root);}}).catch(err=>console.warn('Bedside',err));
-    const url=api.ghostRig.getDesiredVariantUrl();
-    api.ghostRig.preloadMeshyGLB(url).then(async buf=>{
-      if(!buf||token!==sceneId)return;
-      const gltf=await new THREE.GLTFLoader().parseAsync(buf.slice(0),'./');await PresenceMotion.bind(gltf);
+    Wraith.create().then(async gltf=>{
+      if(token!==sceneId)return;
+      await PresenceMotion.bind(gltf);
       if(token!==sceneId)return;
       const root=new THREE.Group(),body=gltf.scene,skin=body.getObjectByProperty('isSkinnedMesh',true);
       if(!skin)return;
-      const bones={};for(const b of skin.skeleton.bones)bones[b.name.replace(/^mixamorig/,'')]=b;
-      body.traverse(o=>{if(!o.isMesh)return;o.visible=o.isSkinnedMesh;o.frustumCulled=false;
-        o.material.transparent=true;o.material.roughness=.82;o.material.emissive.setHex(0x09090b);o.material.emissiveIntensity=.08;});
+      const bones={};for(const b of skin.skeleton.bones)bones[b.name.replace(/^mixamorig:?/,'')]=b;
       root.visible=false;root.add(body);scene.add(root);
-      skin.material.emissiveMap=skin.material.map;
+      for(const mat of gltf.materials){
+        mat.transparent=true;
+        mat.emissiveMap=mat.map;
       // Keep original photorealistic dark wet textures — only subtle neutral silhouette rim in pitch darkness.
-      skin.material.onBeforeCompile=shader=>{
+      mat.onBeforeCompile=shader=>{
         shader.fragmentShader=shader.fragmentShader.replace('#include <output_fragment>',`
           float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 4.0);
           outgoingLight += vec3(0.012, 0.013, 0.016) * rim * (0.18 + sqrt(diffuseColor.rgb));
           #include <output_fragment>
         `);
       };
-      skin.material.needsUpdate=true;
-      actor={root,body,bones,skin,hood:url.includes('void'),pose:PresenceMotion.sampler(gltf)};
+      }
+      actor={root,body,bones,skin,materials:gltf.materials,face:gltf.face,pose:PresenceMotion.sampler(gltf)};
     }).catch(e=>console.warn('Watcher unavailable',e));
   }
   function rest(){
@@ -129,14 +128,16 @@ function createHaunting(api){
     if(!actor)return;
     const root=actor.root;
     if(window.__GHOST_ARBITER&&window.__GHOST_ARBITER!=='haunt'){root.visible=false;return;}
-    const {body,skin,pose}=actor,t=e?.t||0;
+    const {body,pose}=actor,t=e?.t||0;
     root.visible=opacity>.001;root.position.copy(p);root.rotation.set(0,yaw,0,'YXZ');
     body.position.set(0,0,0);
     const attack=['face','rush','burst'].includes(mode);
-    skin.material.opacity=unit(opacity);
-    skin.material.color.setHex(0xffffff);
-    skin.material.emissive.setHex(attack?0x1a1616:0x0a0a0c);
-    skin.material.emissiveIntensity=mode==='window'?.10:attack?.14:.08;
+    for(const mat of actor.materials){
+      mat.opacity=unit(opacity);
+      mat.emissive.setHex(attack?0x1a1616:0x0a0a0c);
+      mat.emissiveIntensity=mode==='window'?.10:attack?.14:.08;
+    }
+    actor.face.set(mode==='rush'?.68:mode==='burst'?ease((t-e.strike-.85)/.27):0);
     if(mode==='seated'){
       pose('SeatTurn',e.react==null?.08*Math.sin(t*2)**2:t-e.react);
       body.position.set(0,e.seatHeight-.58,.09);
@@ -264,13 +265,14 @@ function createHaunting(api){
     // Register the moving head with the optical axis, including when crouched.
     const q=toward(.6);
     place(q,l.yaw,mode,1,e);
+    actor.face.set(ease(u*1.8));
     const head=actor.bones.Head,forward=direction();
     // Follow the eye line rather than the root: a crouching camera is nearly a metre lower.
     const twist=new THREE.Quaternion().setFromEuler(new THREE.Euler(cam.rotation.x-.05,l.yaw,.14*(1-u),'YXZ'));
     head.quaternion.copy(head.parent.getWorldQuaternion(new THREE.Quaternion()).invert()).multiply(twist);
     const focus=head.getWorldPosition(vec()).add(vec(0,.057,0).applyQuaternion(twist));
     const left=mode==='burst'?-.285*(1-ease(u)):0;
-    const goal=cam.position.clone().addScaledVector(forward,(actor.hood?.51:.406)+.265*Math.max(0,1-cam.aspect)+.39*(1-ease(u)));
+    const goal=cam.position.clone().addScaledVector(forward,.406+.265*Math.max(0,1-cam.aspect)+.39*(1-ease(u)));
     goal.addScaledVector(vec(Math.cos(l.yaw),0,-Math.sin(l.yaw)),left);
     actor.root.position.add(goal.sub(focus));
     if(api.hands())api.hands().visible=false;
@@ -369,7 +371,7 @@ function createHaunting(api){
       const progress=.32*ease((age-.04)/.37)+.31*ease((age-.49)/.42);
       const q=p.clone().addScaledVector(dir,-.86+progress);
       place(q,e.yaw,'burst',ease(age/.12),e);
-      actor.skin.material.emissiveIntensity=.21+.24*progress;
+      for(const mat of actor.materials)mat.emissiveIntensity=.21+.24*progress;
       if(age>.47&&!e.drag){noise('woodStep',q,.22,.64,.29);e.drag=true;}
     }else face(e,(age-1.04)/.292,'burst');
   }

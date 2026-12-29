@@ -3,16 +3,26 @@
 const assert = require('node:assert/strict')
 const vm = require('node:vm')
 const {readFileSync} = require('node:fs')
-const source = readFileSync(require.resolve('../assets_data/investigation/horror_director.js'), 'utf8')
+const source = ['motion','horror_director'].map(name=>
+  readFileSync(require.resolve('../assets_data/investigation/'+name+'.js'), 'utf8')).join('\n')
 const THREE = {...require('three'), GLTFLoader: class {
-  load(_, done) {
-    done({scene:new THREE.Group(), animations:['FoyerLeftPeek','KnockBurstIn'].map(n=>new THREE.AnimationClip(n,5,[]))})
+  load(url, done) {
+    assert.equal(url,'./assets_data/characters/wraith_ashen.glb?v=1')
+    const scene=new THREE.Group()
+    for(const name of ['jaw','teeth']) {
+      const mesh = new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshStandardMaterial())
+      mesh.name=name
+      mesh.morphTargetDictionary={Scream:0}
+      mesh.morphTargetInfluences=[0]
+      scene.add(mesh)
+    }
+    done({scene, animations:['FoyerLeftPeek','KnockBurstIn'].map(n=>new THREE.AnimationClip(n,5,[]))})
   }
 }}
 
 function fixture(fps, foyer=false) {
   const window = {}
-  vm.runInNewContext(source,{window,document:{getElementById:()=>null}})
+  vm.runInNewContext(source,{THREE,window,document:{getElementById:()=>null}})
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(72,16/9)
   const local = {alive:true, floorY:0, pitch:0, sanity:100, x:foyer?-1.2:0, z:foyer?-2.35:-8}
   const door = {open:true, angle:1.32, collider:{active:false}, axis:foyer?'x':'z',
@@ -118,7 +128,19 @@ for (const fps of [20,60,144]) {
   assert.equal(f.look(Math.PI/2,.8),null,'railing obscures the doorway')
   f.local.x=-1.35
   assert.equal(f.look(Math.PI/2,.8),'foyerLeftPeek')
-  f.look(Math.PI/2,5.5)
+  const mouth=['jaw','teeth'].map(n=>f.scene.getObjectByName(n).morphTargetInfluences)
+  for(const shape of mouth) assert.equal(shape[0],0)
+  // Start the measurement at the sound cue. The look above already
+  // advances part of the clip, by a different amount at each frame rate.
+  for(let i=0;i<4*fps&&!f.sounds.includes('ghostScream');i++) f.look(Math.PI/2,1/fps)
+  assert.ok(f.sounds.includes('ghostScream'))
+  f.look(Math.PI/2,.1)
+  for(const shape of mouth) assert.equal(shape[0],1)
+  f.look(Math.PI/2,.75)
+  assert.ok(mouth[0][0]>0 && mouth[0][0]<1)
+  assert.equal(mouth[0][0],mouth[1][0])
+  f.look(Math.PI/2,1.5)
+  for(const shape of mouth) assert.equal(shape[0],0)
   f.clear()
   assert.deepEqual(f.sounds.slice(0,4),['nailScrape','deathBreath','ghostScream','scareHit'])
   console.log(fps+' Hz: foyer, second look, cancellation, sound, cooldown and cleanup passed')

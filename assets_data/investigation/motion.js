@@ -1,4 +1,74 @@
 'use strict';
+// The ghost type controls behaviour and evidence. Every manifestation uses
+// the same sculpt. Decode it once, sharing geometry but never joints or poses.
+const Wraith=(()=>{
+  const url='./assets_data/characters/wraith_ashen.glb?v=1';
+  let source, pending=[];
+  function instance(gltf){
+    const scene=gltf.scene.clone(true), copies=new Map(), skeletons=new Map(), materials=new Map(), mouth=[];
+    function pair(original,clone){
+      copies.set(original,clone);
+      original.children.forEach((child,i)=>pair(child,clone.children[i]));
+    }
+    pair(gltf.scene,scene);
+    function surface(mat){
+      if(!materials.has(mat)){
+        const m=mat.clone();
+        m.envMapIntensity=.20;
+        materials.set(mat,m);
+      }
+      return materials.get(mat);
+    }
+    for(const [original,mesh] of copies){
+      if(!mesh.isMesh)continue;
+      mesh.frustumCulled=false;
+      mesh.material=Array.isArray(original.material)?original.material.map(surface):surface(original.material);
+      if(original.isSkinnedMesh){
+        const skeleton=original.skeleton;
+        if(!skeletons.has(skeleton)){
+          const copy=skeleton.clone();
+          copy.bones=skeleton.bones.map(b=>copies.get(b));
+          skeletons.set(skeleton,copy);
+        }
+        mesh.bind(skeletons.get(skeleton),original.bindMatrix);
+      }
+      const index=original.morphTargetDictionary?.Scream;
+      if(index!==undefined){
+        mesh.morphTargetInfluences=original.morphTargetInfluences.slice();
+        mesh.morphTargetDictionary={...original.morphTargetDictionary};
+        mouth.push([mesh.morphTargetInfluences,index]);
+      }
+    }
+    const face={
+      scream:0,
+      set(value){
+        this.scream=Math.max(0,Math.min(1,value));
+        for(const [influences,i] of mouth)influences[i]=this.scream;
+      }
+    };
+    face.set(0);
+    return {scene,face,materials:[...materials.values()],animations:gltf.animations.slice()};
+  }
+  function load(ready,fail=err=>console.warn('Wraith unavailable',err)){
+    function deliver(){
+      try{ready(instance(source));}catch(err){fail(err);}
+    }
+    if(source){deliver();return;}
+    pending.push({deliver,fail});
+    if(pending.length>1)return;
+    const loader=new THREE.GLTFLoader();
+    if(typeof MeshoptDecoder!=='undefined')loader.setMeshoptDecoder(MeshoptDecoder);
+    loader.load(url,gltf=>{
+      source=gltf;
+      for(const request of pending.splice(0))request.deliver();
+    },undefined,err=>{
+      for(const request of pending.splice(0))request.fail(err);
+    });
+  }
+  function create(){return new Promise((resolve,reject)=>load(resolve,reject));}
+  return {url,load,create};
+})();
+
 // Every observer uses the same authored clips as the visible ghost. Cache the library,
 // not a mixer or a scene node, so each client can scrub its own private performance.
 const PresenceMotion=(()=>{

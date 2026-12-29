@@ -36,7 +36,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     el.style.opacity = String(opacity*(api.scareMotion?.()??1));
   }
 
-  // Preload ONE single rigged ghost scene + all 5 Blender skeletal screamer clips + head bone!
+  let scareFace = null, retryAt = 0;
   let scareGhostScene = null, scareGhostMix = null, scareGhostMats = [], scareHeadBone = null;
   const scareClips = {};
   const scareActions = {};
@@ -45,21 +45,20 @@ window.createHorrorDirector = function createHorrorDirector(api) {
   let warming = false, warmed = false;
 
   function ensureGhostProto() {
-    if (scareGhostScene || loadingGhost || !THREE.GLTFLoader) return;
+    if (scareGhostScene || loadingGhost || !THREE.GLTFLoader || (retryAt && performance.now() < retryAt)) return;
     loadingGhost = true;
-    new THREE.GLTFLoader().load('./assets_data/wraith_bride_animated.glb?v=2', g => {
+    Wraith.load(g => {
       const m = g.scene;
-      scareGhostMats = [];
+      scareFace = g.face;
+      scareGhostMats = g.materials.map(mat=>({mat, baseCol:mat.color.clone()}));
       scareHeadBone = null;
       m.traverse(c => {
         if (c.isBone && (c.name === 'mixamorig:Head' || c.name === 'mixamorigHead' || c.name === 'Head')) {
           scareHeadBone = c;
         }
         if (c.isMesh && c.material) {
-          c.material = c.material.clone();
           c.castShadow = false;
           c.frustumCulled = false;
-          scareGhostMats.push({ mat: c.material, baseCol: c.material.color.clone() });
         }
       });
       if (g.animations && g.animations.length) {
@@ -74,7 +73,11 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       }
       scareGhostScene = m;
       loadingGhost = false;
-    }, undefined, () => { loadingGhost = false; });
+    }, err => {
+      loadingGhost = false;
+      retryAt = performance.now() + 15000;
+      console.warn('Scare actor unavailable',err);
+    });
   }
 
   // Draw the rig once during the normal opening frame, using the real scene's
@@ -112,6 +115,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     chosen.play();
     scareGhostMix.update(0);
     activeAction = chosen;
+    scareFace.set(0);
     return chosen;
   }
 
@@ -124,7 +128,6 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       grp.position.y += (desiredWorldY - wp.y);
       grp.updateMatrixWorld(true);
     } else {
-      // Exact measured fallback: wraith_bride head center = 1.61m (1.82m tall!)
       grp.position.y = desiredWorldY - 1.61;
     }
   }
@@ -152,7 +155,6 @@ window.createHorrorDirector = function createHorrorDirector(api) {
         mat.color.copy(baseCol);
         mat.emissive.setRGB(0.015, 0.015, 0.018);
         mat.emissiveIntensity = pale ? 0.06 : 0.04;
-        mat.roughness = pale ? 0.56 : 0.68;
       }
       scareGhostScene.visible = true;
       scareGhostScene.position.set(0, 0, 0);
@@ -203,6 +205,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
   function clearActive() {
     finishWarmup();
     if (!active) return;
+    scareFace?.set(0);
     if (active.cleanup) {
       try { active.cleanup(); } catch (_) {}
     }
@@ -398,7 +401,6 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     }
     else if (kind === 'foyerLeftPeek') {
       // 0. Signature first-entry cutscene at open LEFT foyer door (living_door: x=-2.6, z=-3.13..-1.87)!
-      // Uses wraith_bride_animated.glb's OWN left arm & hand reaching around the jamb -> peek -> scream -> retreat!
       foyerPeekDone = true;
       window.__GHOST_ARBITER = 'foyerPeek';
       const door = (worldState.doors || []).find(d => d && d.pos && Math.abs(d.pos.x + 2.6) < 0.35 && Math.abs(d.pos.z + 2.5) < 0.35 && (d.pos.y || 0) < 1.5);
@@ -738,6 +740,22 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     return true;
   }
 
+  function animateMouth() {
+    if (!active.actor || !activeAction || !scareFace) return;
+    const t = activeAction.time, ramp = THREE.MathUtils.smoothstep;
+    let jaw = 0;
+    switch (activeAction.getClip().name) {
+      case 'FoyerLeftPeek': jaw = ramp(t,2.62,2.76) * (1-ramp(t,3.35,4.05)); break;
+      case 'KnockBurstIn': jaw = active.kind==='doorKnockSlam' ? ramp(active.t,.26,.42) : .12; break;
+      case 'WindowSlam': jaw = ramp(t,.23,.38); break;
+      case 'DoorPeekGrab': jaw = ramp(t,2.42,2.57); break;
+      case 'HeadSlowTurnLunge': jaw = ramp(t,2.06,2.23); break;
+      case 'CorridorSprintGrab': jaw = ramp(active.t,.29,.58); break;
+      case 'ScreamAttack': jaw = ramp(t,0,.12); break;
+    }
+    scareFace.set(jaw);
+  }
+
   function tick(dt) {
     ensureGhostProto();
     if (warming) finishWarmup();
@@ -748,6 +766,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       if (active.spare?.intensity > 0) restoreSpare(active);
       active.t += dt;
       if (active.tick) active.tick(dt);
+      animateMouth();
       if (active.t >= active.dur) clearActive();
       return;
     }

@@ -800,7 +800,7 @@
 <link rel="stylesheet" href="assets_data/investigation/expedition/impala-1967/seat.css?v=drive3">
 <script src="assets_data/investigation/expedition/impala-1967/seat.js?v=night15"></script>
 <script src="assets_data/investigation/expedition.js?v=storm1"></script>
-<script src="assets_data/investigation/assets_2212.js?v=storm1"></script>
+<script src="assets_data/investigation/assets_2212.js?v=ashen1"></script>
 <script src="assets_data/investigation/field.js?v=storm1"></script>
 <script src="assets_data/investigation/hud.js"></script>
 <script src="assets_data/investigation/anatomy.js?v=night11"></script>
@@ -816,12 +816,12 @@
 <script src="assets_data/investigation/wardrobes.js?v=estate1"></script>
 <script src="assets_data/investigation/mansion-surfaces.js?v=night7"></script>
 <script src="assets_data/investigation/room.js?v=night14"></script>
-<script src="assets_data/investigation/motion.js"></script>
+<script src="assets_data/investigation/motion.js?v=ashen1"></script>
 <script src="assets_data/investigation/rehearsal.js"></script>
 <script src="assets_data/investigation/attention.js?v=1"></script>
-<script src="assets_data/investigation/haunt.js?v=night15"></script>
-<script src="assets_data/investigation/horror_director.js?v=10"></script>
-<script src="assets_data/investigation/preloader.js?v=4"></script>
+<script src="assets_data/investigation/haunt.js?v=ashen1"></script>
+<script src="assets_data/investigation/horror_director.js?v=ashen1"></script>
+<script src="assets_data/investigation/preloader.js?v=ashen1"></script>
 <script>
 (() => {
   'use strict';
@@ -3038,13 +3038,10 @@
         this.vignette = vignette;
         this.stage.add(this.shade, vignette, this.key, this.rim, new THREE.AmbientLight(0x66778a, 0.09));
       }
-      const url = GhostRigSystem.getDesiredVariantUrl();
-      const key=currentMapId+'|'+url;
+      const key=currentMapId;
       if (this.actors.has(key)) return this.actors.get(key);
       const useMansionMotion=currentMapId==='mansion';
-      const loading = GhostRigSystem.preloadMeshyGLB(url).then(async data => {
-        if (!data) return null;
-        const gltf = await new THREE.GLTFLoader().parseAsync(data.slice(0), './');
+      const loading = Wraith.create().then(async gltf => {
         if(useMansionMotion)await PresenceMotion.bind(gltf);
         const model = gltf.scene;
         const skin = model.getObjectByProperty('isSkinnedMesh', true);
@@ -3054,15 +3051,8 @@
         const clip = gltf.animations.find(c => c.name === 'ScreamAttack') || gltf.animations[0];
         const attack = mixer.clipAction(clip).setLoop(THREE.LoopOnce, 1);
         attack.clampWhenFinished = true;
-        model.traverse(m => {
-          if (!m.isMesh) return;
-          m.visible = m.isSkinnedMesh;
-          m.frustumCulled = false;
-          m.material.transparent = true;
-          m.material.roughness = 0.94;
-          m.material.metalness = 0;
-        });
-        return { model, skin, head, mixer, attack, deepHood: url === GhostRigSystem.GHOST_VARIANT_URLS.void };
+        for(const mat of gltf.materials)mat.transparent=true;
+        return { model, skin, head, mixer, attack, face:gltf.face, materials:gltf.materials };
       }).catch(err => {
         console.warn('Ghost close-up unavailable', err);
         this.actors.delete(key);
@@ -3126,15 +3116,16 @@
       if (!reveal || !actor || (field.active&&mode==="mirror"&&t<0)) return;
       const rush = smoothstepJS(0, p.approach, t);
       actor.mixer.setTime(Math.max(0, field.active ? Math.min(t,p.approach+.09) : t) * 1.25);
+      actor.face.set(mode === 'peek' ? .22*rush : smoothstepJS(.12,.85,rush));
       actor.model.updateMatrixWorld(true);
       if (actor.head) actor.head.getWorldPosition(this.focus);
       else this.focus.set(0, 1.52, 0);
       const cam = this.cam;
       cam.aspect = camera.aspect;
       cam.updateProjectionMatrix();
-      const distance = p.near + (actor.deepHood ? 0.135 : 0.015) + 0.88 * (1 - rush) + Math.max(0, 0.88 - cam.aspect) * 0.32;
+      const distance = p.near + 0.015 + 0.88 * (1 - rush) + Math.max(0, 0.88 - cam.aspect) * 0.32;
       const drift = side * ((mode === 'peek' ? 0.52 : 0.14) * (1 - rush) + 0.017 * Math.sin(t * 16));
-      cam.position.set(this.focus.x + drift, this.focus.y + (actor.deepHood ? 0.028 : 0.067), this.focus.z + distance);
+      cam.position.set(this.focus.x + drift, this.focus.y + .067, this.focus.z + distance);
       cam.rotation.z = side * (p.roll + 0.08 * (1 - rush) + 0.018 * Math.sin(37 * t))*(field.active?Number($('scare-motion').value):1);
       this.shade.material.uniforms.density.value = reveal * fade * (mode === 'peek' ? 0.56 : 0.97);
       this.vignette.material.uniforms.density.value = reveal * fade * 0.85;
@@ -3142,7 +3133,7 @@
       this.key.position.x = side * (1.48 - 0.46 * rush);
       this.key.intensity = 0.18 + 1.52 * rush;
       this.rim.intensity = 1.48 - rush * 0.60;
-      actor.skin.material.opacity = reveal * fade;
+      for(const mat of actor.materials)mat.opacity = reveal * fade;
       if (!this.ash && field.active) {
         const maps=getFbmSmokeTextures();
         this.ash=Array.from({length:15},(_,i)=>{
@@ -7063,771 +7054,51 @@
     }
   }
 
-  // --- PROCEDURAL GHOST INVERSE KINEMATICS (EXORCIST NECK + 2-BONE REACHING ARMS) ---
-  const _gV1 = new THREE.Vector3(), _gV2 = new THREE.Vector3(), _gV3 = new THREE.Vector3();
-  const _gQ1 = new THREE.Quaternion(), _gQ2 = new THREE.Quaternion(), _gQ3 = new THREE.Quaternion();
-  const _gMat = new THREE.Matrix4(), _gIdQ = new THREE.Quaternion();
-
-  const GhostIKSolver = {
-    solveNeckLookIK(rig, targetWorldPos, dt, now, crawlMode) {
-      if (!rig || !rig.bones || !rig.bones.head || !rig.bones.spineUpper) return;
-      rig.root.updateMatrixWorld(true);
-      const bSpine = rig.bones.spineUpper, bN1 = rig.bones.neck1, bN2 = rig.bones.neck2, bHead = rig.bones.head;
-      const headW = bHead.getWorldPosition(_gV1);
-      const toCam = _gV2.subVectors(targetWorldPos, headW);
-      if (toCam.lengthSq() < 1e-4) return;
-      toCam.normalize();
-
-      // Exorcist crooked head tilt glitch (jerky snap every ~0.4-1.4s during hunts or close contact)
-      const twitchSeed = Math.floor(now * 0.0022);
-      const glitchPhase = Math.sin(twitchSeed * 17.3) * 0.52;
-      const microSpasm = Math.sin(now * 0.032) * (match.huntActive ? 0.14 : 0.04);
-      const rollTilt = glitchPhase + microSpasm;
-
-      // Build world aim basis where +Z = toCam (face front) and +Y ~ world UP (even when inverted on ceiling!)
-      const upRef = Math.abs(toCam.y) > 0.92 ? _gV3.set(0, 0, 1) : _gV3.set(0, 1, 0);
-      _gMat.lookAt(targetWorldPos, headW, upRef);
-      const desiredHeadW = _gQ1.setFromRotationMatrix(_gMat);
-      // Mix eerie crooked sideways head-cock around viewing ray
-      _gQ2.setFromAxisAngle(_gV2, rollTilt * (crawlMode !== 'ground' ? 1.25 : 0.75));
-      desiredHeadW.premultiply(_gQ2);
-
-      const chestW = bSpine.getWorldQuaternion(_gQ2);
-      const relTarget = _gQ3.copy(chestW).invert().multiply(desiredHeadW).normalize();
-      if (relTarget.w < 0) relTarget.set(-relTarget.x, -relTarget.y, -relTarget.z, -relTarget.w);
-
-      // Clamp unnatural cervical snap limit (~162 deg) so neck twists horrifically without clipping straight through chest
-      const halfAng = Math.acos(Math.min(1, relTarget.w));
-      const maxHalf = 1.42;
-      if (halfAng > maxHalf) {
-        const s = Math.sin(maxHalf) / Math.max(1e-5, Math.sin(halfAng));
-        relTarget.set(relTarget.x * s, relTarget.y * s, relTarget.z * s, Math.cos(maxHalf));
-      }
-
-      // Distribute Q^(1/3) cleanly across neck1 -> neck2 -> head so Q_n1 * Q_n2 * Q_head == relTarget!
-      const qStep = new THREE.Quaternion().copy(_gIdQ).slerp(relTarget, 0.3333);
-      const blendRate = Math.min(1, dt * (match.huntActive ? 16 : 9));
-      bN1.quaternion.slerp(qStep, blendRate);
-      bN2.quaternion.slerp(qStep, blendRate);
-      bHead.quaternion.slerp(qStep, blendRate);
-    },
-
-    solveArmReachIK(rig, targetWorldPos, distToPlayer, dt, now, crawlMode) {
-      if (!rig || !rig.bones || !rig.bones.spineUpper) return;
-      const bSpine = rig.bones.spineUpper;
-      bSpine.updateMatrixWorld(true);
-      const tSec = now * 0.001;
-      const armCfg = rig.armBind || { shOffsetY: 0.14, shOffsetZ: 0, L1: 0.36, L2: 0.38 };
-
-      [-1, 1].forEach(side => {
-        const sfx = side < 0 ? 'L' : 'R';
-        const bUpper = rig.bones['upperArm' + sfx];
-        const bFore = rig.bones['forearm' + sfx];
-        const bHand = rig.bones['hand' + sfx];
-        if (!bUpper || !bFore || !bHand) return;
-
-        // Keep sculpted Meshy arm posture breathing organically when lurking at range on ground
-        const stridePhase = tSec * (match.huntActive ? 9.5 : 4.2) + (side < 0 ? 0 : Math.PI);
-        const reachClose = distToPlayer < 6.2 || match.huntActive;
-        const blend = Math.min(1, dt * 12);
-
-        if (rig.skeletonMode === 'meshy' && rig.restArmPose && !reachClose && crawlMode === 'ground') {
-          const rest = rig.restArmPose[sfx];
-          const idleTwitch = _gQ2.setFromEuler(new THREE.Euler(
-            Math.sin(tSec * 2.4 + side) * 0.08,
-            Math.cos(tSec * 1.9 + side) * 0.04,
-            side * Math.sin(tSec * 3.1) * 0.05
-          ));
-          const idleU = _gQ3.copy(rest.upper).multiply(idleTwitch);
-          bUpper.quaternion.slerp(idleU, blend);
-          bFore.quaternion.slerp(rest.lower, blend);
-          bHand.quaternion.setFromEuler(new THREE.Euler(Math.sin(tSec * 3.2 + side) * 0.12, 0, side * -0.06));
-          return;
-        }
-
-        // World space target: reach claws toward player's camera OR surface-crawl gait cycle
-        const tW = _gV1;
-        if (crawlMode === 'ceiling' && !match.huntActive && distToPlayer > 4.2) {
-          // Crawl stride anchoring clawed hands into the ceiling plaster around her body
-          const sBase = new THREE.Vector3(side * 0.34, 3.74, 0.35 + Math.sin(stridePhase) * 0.32);
-          sBase.applyAxisAngle(_gV3.set(0, 1, 0), match.ghostYaw);
-          tW.copy(rig.root.position).add(sBase);
-          tW.y = 3.76 - Math.max(0, Math.cos(stridePhase)) * 0.14;
-        } else if (reachClose) {
-          // Reach gaunt outstretched skeletal claws directly toward the player's eyes!
-          const toCam = _gV2.subVectors(targetWorldPos, rig.root.position);
-          if (toCam.lengthSq() > 1e-4) toCam.normalize();
-          const pRight = new THREE.Vector3(-toCam.z, 0, toCam.x).normalize();
-          const reachDist = Math.min(0.92, Math.max(0.45, distToPlayer * 0.45));
-          const pWPos = bSpine.getWorldPosition(_gV3);
-          tW.copy(pWPos)
-            .addScaledVector(toCam, reachDist)
-            .addScaledVector(pRight, side * (0.24 + Math.sin(stridePhase * 0.7) * 0.06));
-          tW.y += (crawlMode === 'ceiling' ? -0.35 : -0.06) + Math.sin(stridePhase) * 0.08;
-        } else {
-          // Idle dislocated slouch hanging slightly forward with twitching claw spasms
-          const idleW = new THREE.Vector3(side * 0.24, 0.92 + Math.sin(tSec * 2.5 + side) * 0.06, 0.28);
-          idleW.applyAxisAngle(_gV3.set(0, 1, 0), match.ghostYaw);
-          tW.set(match.ghostPos.x, 0, match.ghostPos.z).add(idleW);
-        }
-
-        // Convert world hand target & spider elbow pole into spineUpper space!
-        const targetLocal = tW.clone();
-        bSpine.worldToLocal(targetLocal);
-        const shoulderLocal = new THREE.Vector3(side * (armCfg.shX || 0.20), armCfg.shOffsetY, armCfg.shOffsetZ || 0);
-        const poleLocal = new THREE.Vector3(
-          side * (crawlMode !== 'ground' ? 0.55 : 0.38),
-          crawlMode !== 'ground' ? 0.48 : 0.22,
-          -0.46
-        );
-        const ik = solveTwoBoneChain(shoulderLocal, targetLocal, poleLocal, armCfg.L1, armCfg.L2);
-
-        // Add subtle dislocated joint twitch pop on elbows during hunts
-        const glitchSnap = (match.huntActive && Math.sin(now * 0.025 + side * 4) > 0.88) ? side * 0.28 : 0;
-        if (glitchSnap !== 0) ik.lowerQuat.multiply(_gQ2.setFromAxisAngle(_gV3.set(0, 0, 1), glitchSnap));
-
-        bUpper.quaternion.slerp(ik.upperQuat, blend);
-        bFore.quaternion.slerp(ik.lowerQuat, blend);
-
-        // Splay hand claws open toward camera / ceiling
-        const handTargetW = _gV2.subVectors(targetWorldPos, tW);
-        if (handTargetW.lengthSq() > 1e-4) handTargetW.normalize();
-        bHand.quaternion.setFromEuler(new THREE.Euler(
-          0.35 + Math.sin(stridePhase) * 0.22,
-          side * 0.18,
-          side * -0.15
-        ));
-      });
-    }
-  };
-
-  // --- ORGANIC SKELETAL GHOST RIG (SKINNED CORPSE + MORPH TARGETS + VERLET SHROUD/HAIR + CRAWL) ---
+  // All maps share the sculpt. The AI still selects movement and evidence.
+  const _gV1 = new THREE.Vector3(), _gV2 = new THREE.Vector3();
+  const _gQ1 = new THREE.Quaternion(), _gQ2 = new THREE.Quaternion();
   const GhostRigSystem = {
-    tex: null,
-    mats: null,
-
-    buildNecroticTextures() {
-      if (this.tex) return this.tex;
-      const S = 512;
-      const cA = document.createElement('canvas'); cA.width = S; cA.height = S;
-      const cN = document.createElement('canvas'); cN.width = S; cN.height = S;
-      const cR = document.createElement('canvas'); cR.width = S; cR.height = S;
-      const a = cA.getContext('2d'), n = cN.getContext('2d'), r = cR.getContext('2d');
-
-      a.fillStyle = '#6f7c78'; a.fillRect(0, 0, S, S);
-      n.fillStyle = 'rgb(128,128,255)'; n.fillRect(0, 0, S, S);
-      r.fillStyle = '#4e4e4e'; r.fillRect(0, 0, S, S);
-
-      // Post-mortem lividity blotches & bruised cyanotic hypoxia
-      for (let i = 0; i < 65; i++) {
-        const px = Math.random() * S, py = Math.random() * S, pr = 16 + Math.random() * 55;
-        const gr = a.createRadialGradient(px, py, 2, px, py, pr);
-        gr.addColorStop(0, i % 3 === 0 ? 'rgba(34,42,48,0.42)' : 'rgba(54,32,36,0.34)');
-        gr.addColorStop(1, 'rgba(111,124,120,0)');
-        a.fillStyle = gr; a.beginPath(); a.arc(px, py, pr, 0, Math.PI * 2); a.fill();
-      }
-      // Creeping black necrotic veins & scratched lacerations
-      for (let v = 0; v < 28; v++) {
-        let vx = Math.random() * S, vy = Math.random() * S;
-        a.strokeStyle = v % 3 === 0 ? 'rgba(42,8,10,0.58)' : 'rgba(14,18,24,0.55)';
-        a.lineWidth = 1.2 + Math.random() * 2.2;
-        n.strokeStyle = 'rgba(145,145,255,0.5)'; n.lineWidth = 2.4;
-        a.beginPath(); n.beginPath(); a.moveTo(vx, vy); n.moveTo(vx, vy);
-        for (let st = 0; st < 7; st++) {
-          vx += (Math.random() - 0.5) * 44; vy += (Math.random() - 0.5) * 44;
-          a.lineTo(vx, vy); n.lineTo(vx, vy);
-        }
-        a.stroke(); n.stroke();
-      }
-      // Wet clammy skin patches
-      for (let w = 0; w < 22; w++) {
-        const px = Math.random() * S, py = Math.random() * S;
-        r.fillStyle = 'rgba(22,22,22,0.55)';
-        r.beginPath(); r.ellipse(px, py, 24, 14, Math.random(), 0, Math.PI * 2); r.fill();
-      }
-
-      // Shroud Tattered Lace/Cloth Alpha Pattern (alpha cutout jagged ragged hem!)
-      const cC = document.createElement('canvas'); cC.width = S; cC.height = S;
-      const cAlpha = document.createElement('canvas'); cAlpha.width = S; cAlpha.height = S;
-      const cc = cC.getContext('2d'), ca = cAlpha.getContext('2d');
-      cc.fillStyle = '#0d1014'; cc.fillRect(0, 0, S, S);
-      ca.fillStyle = '#ffffff'; ca.fillRect(0, 0, S, S);
-      for (let x = 0; x < S; x += 4) {
-        cc.fillStyle = 'rgba(4,5,7,0.45)'; cc.fillRect(x, 0, 2, S);
-        if (x % 8 === 0) {
-          const tear = 330 + Math.sin(x * 0.08) * 65 + Math.random() * 90;
-          ca.fillStyle = '#000000'; ca.fillRect(x, tear, 8, S - tear);
-        }
-      }
-      for (let h = 0; h < 65; h++) {
-        ca.fillStyle = '#000000';
-        ca.beginPath(); ca.ellipse(Math.random() * S, 180 + Math.random() * 290, 4 + Math.random() * 14, 10 + Math.random() * 38, Math.random() * 0.4, 0, Math.PI * 2); ca.fill();
-      }
-
-      const wrap = t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
-      this.tex = {
-        fleshA: wrap(new THREE.CanvasTexture(cA)),
-        fleshN: wrap(new THREE.CanvasTexture(cN)),
-        fleshR: wrap(new THREE.CanvasTexture(cR)),
-        clothA: wrap(new THREE.CanvasTexture(cC)),
-        clothAlpha: new THREE.CanvasTexture(cAlpha)
-      };
-      this.mats = {
-        flesh: new THREE.MeshStandardMaterial({
-          map: this.tex.fleshA, normalMap: this.tex.fleshN, normalScale: new THREE.Vector2(0.95, 0.95),
-          roughnessMap: this.tex.fleshR, roughness: 0.42, metalness: 0.08
-        }),
-        shroud: new THREE.MeshStandardMaterial({
-          map: this.tex.clothA, alphaMap: this.tex.clothAlpha, alphaTest: 0.35,
-          roughness: 0.92, side: THREE.DoubleSide
-        }),
-        hair: new THREE.MeshStandardMaterial({ color: 0x050609, roughness: 0.65, metalness: 0.1, side: THREE.DoubleSide })
-      };
-      return this.tex;
-    },
-
-    buildSkeletonRig() {
-      const allBones = [];
-      const bMap = {};
-      const mkB = (nm, parent, x, y, z) => {
-        const b = new THREE.Bone();
-        b.name = nm; b.position.set(x, y, z);
-        if (parent) parent.add(b);
-        b._i = allBones.length;
-        allBones.push(b); bMap[nm] = b;
-        return b;
-      };
-
-      const rootBone = mkB('ghostRoot', null, 0, 0, 0);
-      const pelvis = mkB('pelvis', rootBone, 0, 0.94, 0);
-      const spineLower = mkB('spineLower', pelvis, 0, 0.16, 0);
-      const spineUpper = mkB('spineUpper', spineLower, 0, 0.24, 0);
-      const neck1 = mkB('neck1', spineUpper, 0, 0.18, 0.01);
-      const neck2 = mkB('neck2', neck1, 0, 0.075, 0.01);
-      const head = mkB('head', neck2, 0, 0.075, 0.015);
-      const jaw = mkB('jaw', head, 0, -0.045, 0.025);
-
-      [-1, 1].forEach(side => {
-        const sfx = side < 0 ? 'L' : 'R';
-        const sh = mkB('shoulder' + sfx, spineUpper, side * 0.20, 0.14, 0);
-        const u = mkB('upperArm' + sfx, sh, 0, 0, 0);
-        const f = mkB('forearm' + sfx, u, 0, 0.36, 0);
-        mkB('hand' + sfx, f, 0, 0.38, 0);
-      });
-
-      // Shroud Cloth Chains (4 torn skirt strips hanging from pelvis)
-      const shroudChains = [
-        { nm: 'shroudFront', x: 0, z: 0.12 },
-        { nm: 'shroudBack', x: 0, z: -0.13 },
-        { nm: 'shroudL', x: -0.14, z: 0 },
-        { nm: 'shroudR', x: 0.14, z: 0 }
-      ].map(sc => {
-        const b1 = mkB(sc.nm + '1', pelvis, sc.x, -0.04, sc.z);
-        const b2 = mkB(sc.nm + '2', b1, sc.x * 0.35, -0.42, sc.z * 0.35);
-        const tip = mkB(sc.nm + 'Tip', b2, sc.x * 0.25, -0.44, sc.z * 0.25);
-        return { b1, b2, tip, restDir: new THREE.Vector3(sc.x * 0.12, -1, sc.z * 0.12).normalize(), len: 0.43, stiffness: 0.08, pW: new THREE.Vector3(), pPrev: new THREE.Vector3(), p2W: new THREE.Vector3(), p2Prev: new THREE.Vector3() };
-      });
-
-      // Wet Hair Lock Chains (6 damp tangled locks draped from crown/temples of head)
-      const hairChains = [];
-      for (let h = 0; h < 6; h++) {
-        const ang = (h / 6) * Math.PI * 1.4 - Math.PI * 0.7 + Math.PI;
-        const hx = Math.sin(ang) * 0.115, hz = Math.cos(ang) * 0.115;
-        const h1 = mkB('hair' + h + '_1', head, hx, 0.08, hz);
-        const h2 = mkB('hair' + h + '_2', h1, hx * 0.25, -0.24, hz * 0.25);
-        const tip = mkB('hair' + h + '_tip', h2, hx * 0.12, -0.25, hz * 0.12);
-        hairChains.push({ b1: h1, b2: h2, tip, restDir: new THREE.Vector3(hx * 0.2, -1, hz * 0.2).normalize(), len: 0.25, stiffness: 0.05, pW: new THREE.Vector3(), pPrev: new THREE.Vector3(), p2W: new THREE.Vector3(), p2Prev: new THREE.Vector3() });
-      }
-
-      // Helper: append tube segment with local translation `(ox, oy, oz)` cleanly in rest skeleton space!
-      const appendTranslatedTube = (buf, ox, oy, oz, rings, segs, closeTop) => {
-        const tRings = rings.map(rg => ({ ...rg, cx: rg.cx + ox, cz: rg.cz + oz, y: rg.y + oy }));
-        FirstPersonRigSystem.appendTube(buf, tRings, segs, closeTop);
-      };
-
-      // --- 1. CONTINUOUS CORPSE SKIN + SCULPTED SKULL + 3 REAL MORPH TARGETS ---
-      const bodyBuf = { positions: [], uvs: [], skinIndices: [], skinWeights: [], indices: [] };
-      const pv = pelvis._i, s1 = spineLower._i, s2 = spineUpper._i, n1 = neck1._i, n2 = neck2._i, hd = head._i, jw = jaw._i;
-
-      // Gaunt Emaciated Torso & Veined Neck (y = 0.88 .. 1.61)
-      FirstPersonRigSystem.appendTube(bodyBuf, [
-        { cx: 0, cz: 0, y: 0.88, rx: 0.135, rz: 0.095, v: 0.05, idx: [pv], wgt: [1] },
-        { cx: 0, cz: -0.01, y: 1.04, rx: 0.105, rz: 0.075, v: 0.25, idx: [pv, s1], wgt: [0.4, 0.6] },
-        { cx: 0, cz: -0.02, y: 1.24, rx: 0.155, rz: 0.105, v: 0.50, idx: [s1, s2], wgt: [0.3, 0.7] },
-        { cx: 0, cz: 0.0, y: 1.44, rx: 0.195, rz: 0.092, v: 0.72, idx: [s2], wgt: [1] },
-        { cx: 0, cz: 0.01, y: 1.51, rx: 0.062, rz: 0.054, v: 0.84, idx: [s2, n1], wgt: [0.35, 0.65] },
-        { cx: 0, cz: 0.02, y: 1.60, rx: 0.046, rz: 0.048, v: 0.96, idx: [n1, n2], wgt: [0.4, 0.6] }
-      ], 16, false);
-
-      // Elongated Skeletal Arms & 5-Claw Hands along +Y translated cleanly to left/right shoulders!
-      [-1, 1].forEach(side => {
-        const sfx = side < 0 ? 'L' : 'R';
-        const uI = bMap['upperArm' + sfx]._i, fI = bMap['forearm' + sfx]._i, hI = bMap['hand' + sfx]._i;
-        const sx = side * 0.20, sy = 1.48, sz = 0;
-        appendTranslatedTube(bodyBuf, sx, sy, sz, [
-          { cx: 0, cz: 0, y: -0.02, rx: 0.042, rz: 0.040, v: 0.05, idx: [s2, uI], wgt: [0.4, 0.6] },
-          { cx: 0, cz: 0, y: 0.18, rx: 0.030, rz: 0.028, v: 0.28, idx: [uI], wgt: [1] },
-          { cx: 0, cz: 0, y: 0.36, rx: 0.028, rz: 0.026, v: 0.48, idx: [uI, fI], wgt: [0.45, 0.55] },
-          { cx: 0, cz: 0, y: 0.56, rx: 0.022, rz: 0.020, v: 0.68, idx: [fI], wgt: [1] },
-          { cx: 0, cz: 0, y: 0.74, rx: 0.026, rz: 0.016, v: 0.85, idx: [fI, hI], wgt: [0.3, 0.7] },
-          { cx: 0, cz: 0, y: 0.83, rx: 0.038, rz: 0.014, v: 0.96, idx: [hI], wgt: [1] }
-        ], 10, true);
-        // 5 Elongated Skeletal Razor Claws
-        [-0.032, -0.016, 0, 0.016, 0.032].forEach((fx, fi) => {
-          const clawLen = 0.16 - Math.abs(fi - 2) * 0.022;
-          appendTranslatedTube(bodyBuf, sx, sy, sz, [
-            { cx: fx, cz: 0.002, y: 0.82, rx: 0.0085, rz: 0.008, v: 0.82, idx: [hI], wgt: [1] },
-            { cx: fx * 1.15, cz: 0.014, y: 0.82 + clawLen * 0.65, rx: 0.0055, rz: 0.005, v: 0.92, idx: [hI], wgt: [1] },
-            { cx: fx * 1.25, cz: 0.026, y: 0.82 + clawLen, rx: 0.0018, rz: 0.0018, v: 1.0, capH: 0.006, idx: [hI], wgt: [1] }
-          ], 6, true);
-        });
-      });
-
-      const bodyVertsBeforeHead = bodyBuf.positions.length / 3;
-
-      // Sculpted Disfigured Female Face & Skull + Morph Delta Computation (Morphs: jawScream, cheekSnarl, socketHollow)
-      const headCx = 0, headCy = 1.67, headCz = 0.035;
-      const headRings = 18, headSegs = 24;
-      const headBaseVert = bodyBuf.positions.length / 3;
-      const mJaw = [], mSnarl = [], mHollow = []; // face-only delta entries mapped by vertex index relative to headBaseVert
-
-      for (let ri = 0; ri <= headRings; ri++) {
-        const phi = (ri / headRings) * Math.PI; // 0 = crown top, PI = chin bottom
-        const sinP = Math.sin(phi), cosP = Math.cos(phi);
-        for (let si = 0; si <= headSegs; si++) {
-          const s = si / headSegs;
-          const th = (s - 0.5) * Math.PI * 2; // 0 => +Z face front!
-          const sinT = Math.sin(th), cosT = Math.cos(th);
-
-          let lx = sinP * sinT * 0.118;
-          let ly = cosP * 0.148;
-          let lz = sinP * cosT * 0.128;
-
-          // Anatomical skull sculpting: gaunt jawline taper, brow ridge, nose ridge, deep orbital hollows & mouth slit!
-          if (ly < -0.02) lx *= 0.84 + 0.16 * (ly + 0.15) / 0.13;
-          const isFront = lz > 0.015;
-          let jDx = 0, jDy = 0, jDz = 0;
-          let sDx = 0, sDy = 0, sDz = 0;
-          let hDx = 0, hDy = 0, hDz = 0;
-
-          if (isFront) {
-            // Eye hollows & orbital rims
-            const eyeD = Math.hypot(Math.abs(lx) - 0.044, ly - 0.024);
-            if (eyeD < 0.034) {
-              const eFac = 1 - eyeD / 0.034;
-              lz -= eFac * 0.036;
-              hDz -= eFac * 0.028; hDy += eFac * 0.008;
-            }
-            // Prominent narrow nasal bridge
-            if (Math.abs(lx) < 0.018 && ly > -0.025 && ly < 0.032) {
-              const nFac = (1 - Math.abs(lx) / 0.018);
-              lz += nFac * 0.024;
-            }
-            // Sunken gaunt cheeks (buccal hollow)
-            const cheekD = Math.hypot(Math.abs(lx) - 0.056, ly + 0.028);
-            if (cheekD < 0.042) {
-              const cFac = 1 - cheekD / 0.042;
-              lx -= Math.sign(lx) * cFac * 0.016;
-              hDx -= Math.sign(lx) * cFac * 0.014;
-              sDx += Math.sign(lx) * cFac * 0.020; sDy += cFac * 0.016;
-            }
-            // Mouth cavity recess & unhinged screaming jaw morphTarget!
-            if (ly < -0.022 && Math.abs(lx) < 0.055) {
-              const lipFactor = clamp((-0.022 - ly) / 0.095, 0, 1);
-              const mouthSlit = Math.exp(-Math.pow((ly + 0.048) * 65, 2));
-              lz -= mouthSlit * 0.026;
-              // Morph 0 (jawScream): unhinge mandible drastically downward (-0.115m) & tilt back
-              if (ly < -0.046) {
-                jDy = -0.105 * lipFactor - mouthSlit * 0.035;
-                jDz = -0.028 * lipFactor;
-                jDx = -lx * 0.08 * lipFactor;
-              } else {
-                // Upper lip curls up when screaming/snarling!
-                jDy = +0.022 * mouthSlit;
-                sDy += 0.026 * mouthSlit; sDz += 0.012 * mouthSlit;
-              }
-            }
-          }
-
-          bodyBuf.positions.push(headCx + lx, headCy + ly, headCz + lz);
-          bodyBuf.uvs.push(s, ri / headRings);
-          // Smooth neck-to-head skin weight blend + jaw bone weight for mandible region
-          if (ly < -0.065 && isFront) {
-            bodyBuf.skinIndices.push(hd, jw, 0, 0); bodyBuf.skinWeights.push(0.45, 0.55, 0, 0);
-          } else if (ly < -0.09) {
-            bodyBuf.skinIndices.push(n2, hd, 0, 0); bodyBuf.skinWeights.push(0.4, 0.6, 0, 0);
-          } else {
-            bodyBuf.skinIndices.push(hd, 0, 0, 0); bodyBuf.skinWeights.push(1, 0, 0, 0);
-          }
-          mJaw.push(jDx, jDy, jDz);
-          mSnarl.push(sDx, sDy, sDz);
-          mHollow.push(hDx, hDy, hDz);
-        }
-      }
-      const headStride = headSegs + 1;
-      for (let ri = 0; ri < headRings; ri++) {
-        const r0 = headBaseVert + ri * headStride, r1 = headBaseVert + (ri + 1) * headStride;
-        for (let si = 0; si < headSegs; si++) {
-          const a = r0 + si, b = r0 + si + 1, c = r1 + si, d = r1 + si + 1;
-          bodyBuf.indices.push(a, c, b, b, c, d);
-        }
-      }
-
-      const bodyGeo = new THREE.BufferGeometry();
-      bodyGeo.setAttribute('position', new THREE.Float32BufferAttribute(bodyBuf.positions, 3));
-      bodyGeo.setAttribute('uv', new THREE.Float32BufferAttribute(bodyBuf.uvs, 2));
-      bodyGeo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(bodyBuf.skinIndices, 4));
-      bodyGeo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(bodyBuf.skinWeights, 4));
-      bodyGeo.setIndex(bodyBuf.indices);
-      bodyGeo.computeVertexNormals();
-
-      // Populate full-mesh relative MorphTarget buffers (0 delta for torso/arms, sculpted face deltas on head!)
-      const totalV = bodyBuf.positions.length / 3;
-      const makeMorphAttr = (name, headDeltas) => {
-        const arr = new Float32Array(totalV * 3);
-        arr.set(headDeltas, headBaseVert * 3);
-        const attr = new THREE.Float32BufferAttribute(arr, 3);
-        attr.name = name;
-        return attr;
-      };
-      bodyGeo.morphTargetsRelative = true;
-      bodyGeo.morphAttributes.position = [
-        makeMorphAttr('jawScream', mJaw),
-        makeMorphAttr('cheekSnarl', mSnarl),
-        makeMorphAttr('socketHollow', mHollow)
-      ];
-      bodyGeo.morphTargetDictionary = { jawScream: 0, cheekSnarl: 1, socketHollow: 2 };
-
-      const bodyMesh = new THREE.SkinnedMesh(bodyGeo, this.mats.flesh);
-      bodyMesh.frustumCulled = false;
-      bodyMesh.castShadow = true; bodyMesh.receiveShadow = true;
-      bodyMesh.add(rootBone);
-      bodyMesh.updateMatrixWorld(true);
-      const skeleton = new THREE.Skeleton(allBones);
-      bodyMesh.bind(skeleton);
-      bodyMesh.normalizeSkinWeights();
-
-      // Recessed Eye Sockets & Glowing Pinprick Pupils mounted directly to `head` Bone!
-      const socketMat = new THREE.MeshBasicMaterial({ color: 0x010000 });
-      const pupilMat = new THREE.MeshBasicMaterial({ color: 0xaefbff });
-      [-0.044, 0.044].forEach(ex => {
-        const sock = new THREE.Mesh(new THREE.SphereGeometry(0.027, 10, 10), socketMat);
-        sock.position.set(ex, 0.022, 0.095);
-        const pup = new THREE.Mesh(new THREE.SphereGeometry(0.0095, 8, 8), pupilMat);
-        pup.position.set(ex, 0.022, 0.118);
-        head.add(sock, pup);
-      });
-
-      // --- 2. VERLET-DRIVEN TATTERED BURIAL SHROUD SKINNED MESH ---
-      const shBuf = { positions: [], uvs: [], skinIndices: [], skinWeights: [], indices: [] };
-      // Build continuous flared multi-chain skirt around all 4 chain directions smoothly weighted by quadrant!
-      const sRings = [
-        { y: 1.40, rx: 0.195, rz: 0.120, v: 0.02 },
-        { y: 1.02, rx: 0.165, rz: 0.125, v: 0.24 },
-        { y: 0.72, rx: 0.255, rz: 0.225, v: 0.46 },
-        { y: 0.38, rx: 0.355, rz: 0.315, v: 0.74 },
-        { y: 0.05, rx: 0.440, rz: 0.400, v: 0.99 }
-      ];
-      const shSegs = 24;
-      sRings.forEach((rg, ri) => {
-        for (let si = 0; si <= shSegs; si++) {
-          const s = si / shSegs, th = (s - 0.5) * Math.PI * 2;
-          const sinT = Math.sin(th), cosT = Math.cos(th);
-          const fold = Math.sin(th * 6 + ri * 0.8) * 0.032 * (ri / 4);
-          shBuf.positions.push(sinT * (rg.rx + fold), rg.y, cosT * (rg.rz + fold));
-          shBuf.uvs.push(s, rg.v);
-          if (ri === 0) {
-            shBuf.skinIndices.push(s2, pv, 0, 0); shBuf.skinWeights.push(0.75, 0.25, 0, 0);
-          } else {
-            // Directional blend across Front/Back/L/R shroud chains!
-            const wf = Math.max(0, cosT), wb = Math.max(0, -cosT);
-            const wr = Math.max(0, sinT), wl = Math.max(0, -sinT);
-            const iFB = wf >= wb ? shroudChains[0] : shroudChains[1];
-            const iLR = wl >= wr ? shroudChains[2] : shroudChains[3];
-            const bA = ri === 1 ? pv : (ri === 2 ? iFB.b1._i : iFB.b2._i);
-            const bB = ri === 1 ? pv : (ri === 2 ? iLR.b1._i : iLR.b2._i);
-            const wA = Math.abs(cosT) / (Math.abs(cosT) + Math.abs(sinT) + 1e-4);
-            shBuf.skinIndices.push(bA, bB, 0, 0); shBuf.skinWeights.push(wA, 1 - wA, 0, 0);
-          }
-        }
-      });
-      const shRow = shSegs + 1;
-      for (let ri = 0; ri < sRings.length - 1; ri++) {
-        for (let si = 0; si < shSegs; si++) {
-          const a = ri * shRow + si, b = a + 1, c = (ri + 1) * shRow + si, d = c + 1;
-          shBuf.indices.push(a, b, c, b, d, c);
-        }
-      }
-      const shGeo = new THREE.BufferGeometry();
-      shGeo.setAttribute('position', new THREE.Float32BufferAttribute(shBuf.positions, 3));
-      shGeo.setAttribute('uv', new THREE.Float32BufferAttribute(shBuf.uvs, 2));
-      shGeo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(shBuf.skinIndices, 4));
-      shGeo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(shBuf.skinWeights, 4));
-      shGeo.setIndex(shBuf.indices);
-      shGeo.computeVertexNormals();
-      const shroudMesh = new THREE.SkinnedMesh(shGeo, this.mats.shroud);
-      shroudMesh.frustumCulled = false;
-      shroudMesh.castShadow = true; shroudMesh.receiveShadow = true;
-      shroudMesh.bind(skeleton, new THREE.Matrix4());
-      shroudMesh.normalizeSkinWeights();
-
-      // --- 3. WET MATTED HAIR LOCKS SKINNED MESH ---
-      const hrBuf = { positions: [], uvs: [], skinIndices: [], skinWeights: [], indices: [] };
-      hairChains.forEach((hc, hi) => {
-        const p0 = new THREE.Vector3();
-        hc.b1.getWorldPosition(p0); // head is at identity world here!
-        const i1 = hc.b1._i, i2 = hc.b2._i, it = hc.tip._i;
-        FirstPersonRigSystem.appendTube(hrBuf, [
-          { cx: p0.x, cz: p0.z, y: p0.y, rx: 0.036, rz: 0.014, v: 0.0, idx: [hd, i1], wgt: [0.6, 0.4] },
-          { cx: p0.x * 1.15, cz: p0.z * 1.15, y: p0.y - 0.14, rx: 0.028, rz: 0.011, v: 0.4, idx: [i1, i2], wgt: [0.55, 0.45] },
-          { cx: p0.x * 1.25, cz: p0.z * 1.25, y: p0.y - 0.34, rx: 0.018, rz: 0.008, v: 0.78, idx: [i2, it], wgt: [0.6, 0.4] },
-          { cx: p0.x * 1.32, cz: p0.z * 1.32, y: p0.y - 0.52, rx: 0.005, rz: 0.004, v: 1.0, capH: -0.01, idx: [it], wgt: [1] }
-        ], 6, true);
-      });
-      const hrGeo = new THREE.BufferGeometry();
-      hrGeo.setAttribute('position', new THREE.Float32BufferAttribute(hrBuf.positions, 3));
-      hrGeo.setAttribute('uv', new THREE.Float32BufferAttribute(hrBuf.uvs, 2));
-      hrGeo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(hrBuf.skinIndices, 4));
-      hrGeo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(hrBuf.skinWeights, 4));
-      hrGeo.setIndex(hrBuf.indices);
-      hrGeo.computeVertexNormals();
-      const hairMesh = new THREE.SkinnedMesh(hrGeo, this.mats.hair);
-      hairMesh.frustumCulled = false;
-      hairMesh.castShadow = true;
-      hairMesh.bind(skeleton, new THREE.Matrix4());
-      hairMesh.normalizeSkinWeights();
-
-      return { bodyMesh, shroudMesh, hairMesh, bones: bMap, pupilMat, shroudChains, hairChains };
-    },
-
     build() {
-      this.buildNecroticTextures();
-      const root = new THREE.Group();
-      const bodyPivot = new THREE.Group();
-      root.add(bodyPivot);
-
-      const proceduralGroup = new THREE.Group();
-      bodyPivot.add(proceduralGroup);
-
-      const skel = this.buildSkeletonRig();
-      proceduralGroup.add(skel.bodyMesh, skel.shroudMesh, skel.hairMesh);
-
-      const aura = new THREE.PointLight(0x2899bb, 0.0, 1.6);
-      aura.position.set(0, 1.35, 0.35);
-      root.add(aura);
-
-      const rigState = {
-        root,
-        bodyPivot,
-        proceduralGroup,
-        skeletonMode: 'procedural',
-        bodyMesh: skel.bodyMesh,
-        head: skel.bones.head,
-        jaw: skel.bones.jaw,
-        bones: skel.bones,
-        shroudChains: skel.shroudChains,
-        hairChains: skel.hairChains,
-        pupilMat: skel.pupilMat,
-        meshyMat: null,
-        mixer: null,
-        actions: {},
-        activeClip: null,
-        headLookQ: new THREE.Quaternion(),
-        prevX: 0,
-        prevZ: 0,
-        armBind: { shX: 0.20, shOffsetY: 0.14, shOffsetZ: 0, L1: 0.36, L2: 0.38 },
-        restArmPose: null,
-        aura,
-        verletInit: false,
-        screamTimer: 0,
-        crawlY: 0,
-        crawlFlip: 0,
-        glbRoot: null,
-        variantUrl: null
+      const root = new THREE.Group(), bodyPivot = new THREE.Group();
+      const aura = new THREE.PointLight(0x2899bb, 0, 1.6);
+      root.add(bodyPivot, aura);
+      const rig = {
+        root, bodyPivot, aura, actions: {}, activeClip: null, glbRoot: null,
+        headLookQ: new THREE.Quaternion(), screamTimer: 0, crawlY: 0, crawlFlip: 0
       };
-      this.refreshVariant(rigState);
-      return rigState;
+      this.refreshVariant(rig);
+      return rig;
     },
 
-    MESHY_GLB_URL: './Meshy_Wraith_Animated.glb',
-    GHOST_VARIANT_URLS: {
-      ashen:   './Meshy_Wraith_Animated.glb',
-      bride:   './assets_data/wraith_bride_animated.glb?v=2',
-      void:    './assets_data/wraith_void_animated.glb',
-      ghoul:   './assets_data/wraith_ghoul_animated.glb',
-      patient: './assets_data/characters/asylum_patient_animated.glb',
-      girl:    './assets_data/characters/ghost_girl_animated.glb?v=4',
-      scary:   './assets_data/characters/scary_ghost_animated.glb',
-      ashen2:  './assets_data/characters/the_ashen_wraith_animated.glb',
-      wailing: './assets_data/characters/the_wailing_shade_animated.glb'
-    },
-    meshyGlbBufMap: new Map(),
-
-    getDesiredVariantUrl() {
-      // ONE unified ghost inside the mansion house (wraith_bride_animated.glb: clean A/T-pose, own free clawed hands, 11 Blender clips!)
-      if (typeof currentMapId !== 'undefined' && currentMapId === 'mansion') {
-        return this.GHOST_VARIANT_URLS.bride;
+    async refreshVariant(rig = worldState.ghostEntity) {
+      if (!rig || rig.loading || rig.glbRoot) return;
+      rig.loading = true;
+      try {
+        const gltf=await Wraith.create();
+        if (currentMapId==='mansion') await PresenceMotion.bind(gltf);
+        if (worldState.ghostEntity!==rig) return;
+        const model=gltf.scene, skin=model.getObjectByProperty('isSkinnedMesh',true);
+        if (!skin) throw new Error('Missing wraith armature');
+        model.traverse(node=>{
+          if(!node.isMesh)return;
+          node.castShadow=true;
+          node.receiveShadow=true;
+        });
+        const mixer = new THREE.AnimationMixer(model);
+        for(const clip of gltf.animations)rig.actions[clip.name]=mixer.clipAction(clip);
+        const idle=rig.actions.Idle || Object.values(rig.actions)[0];
+        if(idle)idle.reset().play();
+        const head=skin.skeleton.bones.find(b=>b.name.includes('Head'));
+        Object.assign(rig,{
+          glbRoot:model, bodyMesh:skin, bones:{head}, head, face:gltf.face, mixer,
+          activeClip:idle, attachedUrl:Wraith.url, prevX:match.ghostPos.x, prevZ:match.ghostPos.z
+        });
+        rig.bodyPivot.add(model);
+      } catch (err) {
+        console.warn('Wraith rig unavailable',err);
+      } finally {
+        rig.loading=false;
       }
-      const gid = (typeof match !== 'undefined' && match.ghostType && match.ghostType.id) ? match.ghostType.id : 'spirit';
-      const map = {
-        demon:       this.GHOST_VARIANT_URLS.scary,
-        banshee:     this.GHOST_VARIANT_URLS.wailing,
-        poltergeist: this.GHOST_VARIANT_URLS.ghoul,
-        shade:       this.GHOST_VARIANT_URLS.ashen2,
-        phantom:     this.GHOST_VARIANT_URLS.patient,
-        oni:         this.GHOST_VARIANT_URLS.void,
-        mimic:       this.GHOST_VARIANT_URLS.ashen,
-        puppeteer:   this.GHOST_VARIANT_URLS.girl,
-        mourner:     this.GHOST_VARIANT_URLS.bride
-      };
-      return map[gid] || this.GHOST_VARIANT_URLS.girl;
-    },
-
-    refreshVariant(rig = worldState.ghostEntity) {
-      if (!rig || !rig.bodyPivot) return;
-      const targetUrl = this.getDesiredVariantUrl();
-      if (rig.variantUrl === targetUrl && rig.skeletonMode === 'meshy_glb') return;
-      rig.variantUrl = targetUrl;
-      this.preloadMeshyGLB(targetUrl).then(buf => {
-        if (buf && rig.root && rig.bodyPivot && rig.variantUrl === targetUrl) {
-          this.attachMeshyGLB(rig, buf, targetUrl);
-        }
-      });
-    },
-
-    preloadMeshyGLB(url = this.getDesiredVariantUrl()) {
-      if (this.meshyGlbBufMap.has(url)) return this.meshyGlbBufMap.get(url);
-      const p = fetch(url)
-        .then(res => {
-          if (!res.ok) throw new Error('HTTP ' + res.status);
-          return res.arrayBuffer();
-        })
-        .catch(err => {
-          console.warn('[GhostRigSystem] GLB fetch error:', url, err);
-          if (location.protocol === 'file:' && typeof showToast === 'function') {
-            showToast('Откройте игру через http://127.0.0.1:4123 для анимированной модели призрака', true);
-          }
-          return null;
-        });
-      this.meshyGlbBufMap.set(url, p);
-      return p;
-    },
-
-    attachMeshyGLB(rig, buf, url = this.getDesiredVariantUrl()) {
-      if (!rig || !rig.bodyPivot || !buf || typeof THREE.GLTFLoader !== 'function') return;
-      if (rig.skeletonMode === 'meshy_glb' && rig.attachedUrl === url) return;
-      const loader = new THREE.GLTFLoader();
-      if (ModularArchLoader.dracoLoader) loader.setDRACOLoader(ModularArchLoader.dracoLoader);
-      loader.parse(buf.slice(0), './', async gltf => {
-        if(currentMapId==='mansion')await PresenceMotion.bind(gltf);
-        if (!rig.bodyPivot || rig.variantUrl !== url) return;
-        if (rig.glbRoot) {
-          if (rig.mixer) { try { rig.mixer.stopAllAction(); } catch (e) {} rig.mixer = null; }
-          rig.bodyPivot.remove(rig.glbRoot);
-          rig.glbRoot = null;
-          rig.actions = {};
-          rig.activeClip = null;
-        }
-        const glbRoot = gltf.scene;
-        let skinned = null;
-        glbRoot.traverse(ch => {
-          if (ch.isSkinnedMesh) {
-            if (!skinned) skinned = ch;
-          } else if (ch.isMesh) {
-            // Hide Meshy/Mixamo unmaterialled helper meshes (e.g., 2m white Icosphere!)
-            ch.visible = false;
-            ch.castShadow = false;
-            ch.receiveShadow = false;
-          }
-        });
-        if (!skinned) return;
-        rig.glbRoot = glbRoot;
-        rig.attachedUrl = url;
-
-        skinned.frustumCulled = false;
-        skinned.castShadow = true;
-        skinned.receiveShadow = true;
-        if (skinned.morphTargetInfluences) skinned.morphTargetInfluences.fill(0);
-
-        const mats = Array.isArray(skinned.material) ? skinned.material : [skinned.material];
-        const mat = mats[0] || null;
-        mats.forEach(m => {
-          if (!m) return;
-          m.color.setHex(currentMapId==="mansion"?0xb49b89:0x646e78);
-          m.roughness = 0.90;
-          m.metalness = 0.0;
-          m.envMapIntensity = 0.04;
-          m.emissive.setHex(0x000000);
-          m.emissiveMap = null;
-          m.emissiveIntensity = 0.0;
-          m.side = THREE.DoubleSide;
-          m.needsUpdate = true;
-        });
-
-        const skelBones = skinned.skeleton ? skinned.skeleton.bones : [];
-        const findBone = part => skelBones.find(b => b.name.includes(part)) || null;
-        const headBone = findBone('Head');
-        const neckBone = findBone('Neck');
-        const spineUpper = findBone('Spine2') || findBone('Spine1') || findBone('Spine');
-        const hipsBone = findBone('Hips');
-
-        const emberMat = new THREE.MeshBasicMaterial({ color: 0x72ebff });
-        const eyeHaloMat = new THREE.SpriteMaterial({
-          map: typeof getCandleGlowTex === 'function' ? getCandleGlowTex() : null,
-          color: 0x72ebff,
-          transparent: true,
-          opacity: 0.85,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false
-        });
-        const eyeSockets = url.includes('void')
-          ? [[-0.0285, 0.046, 0.213], [0.0385, 0.085, 0.216]]
-          : (url.includes('bride')
-            ? [[-0.0195, 0.072, 0.128], [0.034, 0.105, 0.119]]
-            : [[-0.0335, 0.103, 0.123], [0.024, 0.107, 0.123]]);
-        if (headBone) {
-          eyeSockets.forEach(([ex, ey, ez]) => {
-            const em = new THREE.Mesh(new THREE.SphereGeometry(0.0075, 8, 8), emberMat);
-            em.position.set(ex, ey, ez);
-            headBone.add(em);
-            const sp = new THREE.Sprite(eyeHaloMat);
-            sp.position.set(ex, ey, ez + 0.004);
-            sp.scale.set(0.052, 0.042, 0.052);
-            headBone.add(sp);
-          });
-        }
-        rig.eyeHaloMat = eyeHaloMat;
-
-        const mixer = new THREE.AnimationMixer(glbRoot);
-        const actions = {};
-        (gltf.animations || []).forEach(clip => {
-          const act = mixer.clipAction(clip);
-          act.setLoop(THREE.LoopRepeat);
-          actions[clip.name] = act;
-        });
-        const idleAct = actions.Idle || Object.values(actions)[0] || null;
-        if (idleAct) idleAct.reset().play();
-
-        rig.proceduralGroup.visible = false;
-        rig.bodyPivot.add(glbRoot);
-        rig.skeletonMode = 'meshy_glb';
-        rig.glbRoot = glbRoot;
-        rig.bodyMesh = skinned;
-        rig.bones = { head: headBone, neck: neckBone, spineUpper, pelvis: hipsBone };
-        rig.head = headBone;
-        rig.jaw = null;
-        rig.shroudChains = [];
-        rig.hairChains = [];
-        rig.pupilMat = emberMat;
-        rig.meshyMat = mat || null;
-        rig.mixer = mixer;
-        rig.actions = actions;
-        rig.activeClip = idleAct;
-        rig.prevX = match.ghostPos.x;
-        rig.prevZ = match.ghostPos.z;
-      }, err => {
-        console.error('[GhostRigSystem] GLB parse failed:', err);
-      });
     },
 
     playGLBClip(rig, name, fade = 0.22, timeScale = 1.0) {
@@ -7841,54 +7112,6 @@
       next.reset().setEffectiveTimeScale(timeScale).setEffectiveWeight(1).play();
       if (rig.activeClip) rig.activeClip.crossFadeTo(next, fade, currentMapId!=='mansion');
       rig.activeClip = next;
-    },
-
-    // Verlet / Spring-Bone simulation (procedural fallback only)
-    stepChainVerlet(chains, dt, now, isCeiling) {
-      if (!chains || !chains.length) return;
-      const gravY = -9.8;
-      const windX = Math.sin(now * 0.004) * 1.4;
-      const windZ = Math.cos(now * 0.0033) * 1.4;
-      const subStep = (bone, tipPos, prevPos, restLen, stiff, drag = 0.85) => {
-        const anchorW = _gV1;
-        bone.getWorldPosition(anchorW);
-        if (tipPos.lengthSq() === 0) {
-          tipPos.copy(anchorW).add(new THREE.Vector3(0, -restLen, 0));
-          prevPos.copy(tipPos);
-        }
-        const vx = (tipPos.x - prevPos.x) * drag;
-        const vy = (tipPos.y - prevPos.y) * drag;
-        const vz = (tipPos.z - prevPos.z) * drag;
-        prevPos.copy(tipPos);
-
-        tipPos.x += vx + windX * dt * dt;
-        tipPos.y += vy + gravY * dt * dt;
-        tipPos.z += vz + windZ * dt * dt;
-
-        const downW = _gV2.copy(anchorW);
-        downW.y -= restLen;
-        tipPos.lerp(downW, isCeiling ? 0.03 : stiff);
-
-        _gV3.subVectors(tipPos, anchorW);
-        const curLen = Math.max(1e-4, _gV3.length());
-        tipPos.copy(anchorW).addScaledVector(_gV3, restLen / curLen);
-
-        if (bone.parent) {
-          const tipLocal = _gV3.copy(tipPos);
-          bone.parent.worldToLocal(tipLocal);
-          tipLocal.sub(bone.position);
-          if (tipLocal.lengthSq() > 1e-5) {
-            tipLocal.normalize();
-            bone.quaternion.setFromUnitVectors(_gV2.set(0, -1, 0), tipLocal);
-          }
-        }
-      };
-
-      chains.forEach(c => {
-        subStep(c.b1, c.pW, c.pPrev, c.len, c.stiffness);
-        c.b1.updateMatrixWorld(true);
-        subStep(c.b2, c.p2W, c.p2Prev, c.len, c.stiffness * 0.7);
-      });
     },
 
     update(gh, dt, now, lookTargetPos = camera.position) {
@@ -7924,7 +7147,7 @@
       const proximityScream = clamp(1 - distCam / 5.2, 0, 1) * 0.65;
       const jawWeight = clamp(Math.max(huntJaw, screamEnv, proximityScream), 0, 1);
 
-      if (gh.skeletonMode === 'meshy_glb' && gh.mixer) {
+      if (gh.mixer) {
         const dx = match.ghostPos.x - gh.prevX, dz = match.ghostPos.z - gh.prevZ;
         gh.prevX = match.ghostPos.x; gh.prevZ = match.ghostPos.z;
         const rawSpeed = dt > 1e-4 && (!field.active||Math.hypot(dx,dz)<1) ? Math.hypot(dx, dz) / dt : 0;
@@ -7956,41 +7179,10 @@
           gh.bones.head.quaternion.multiply(gh.headLookQ);
         }
 
-        const inf = gh.bodyMesh && gh.bodyMesh.morphTargetInfluences;
-        if (inf && inf.length >= 3) {
-          inf[0] += (jawWeight - inf[0]) * Math.min(1, dt * 14);
-          inf[1] += ((match.huntActive ? 0.85 : jawWeight * 0.6) - inf[1]) * Math.min(1, dt * 12);
-          inf[2] += ((match.huntActive || distCam < 6 ? 0.9 : 0.45) - inf[2]) * Math.min(1, dt * 10);
-        }
-      } else {
-        gh.bones.pelvis.rotation.x = crawlMode === 'ground' ? Math.sin(now * 0.004) * 0.10 : -0.45 + Math.sin(now * 0.012) * 0.14;
-        gh.bones.spineLower.rotation.x = Math.sin(now * 0.007) * 0.09 + (match.huntActive ? 0.22 : 0.08);
-        gh.bones.spineUpper.rotation.z = Math.cos(now * 0.009) * 0.08;
-        const inf = gh.bodyMesh.morphTargetInfluences;
-        if (inf && inf.length >= 3) {
-          inf[0] += (jawWeight - inf[0]) * Math.min(1, dt * 14);
-          inf[1] += ((match.huntActive ? 0.85 : jawWeight * 0.6) - inf[1]) * Math.min(1, dt * 12);
-          inf[2] += ((match.huntActive || distCam < 6 ? 0.9 : 0.45) - inf[2]) * Math.min(1, dt * 10);
-        }
-        if (gh.bones.jaw) gh.bones.jaw.rotation.x = jawWeight * 0.56;
-        GhostIKSolver.solveNeckLookIK(gh, aimPos, dt, now, crawlMode);
-        GhostIKSolver.solveArmReachIK(gh, aimPos, distCam, dt, now, crawlMode);
-        gh.root.updateMatrixWorld(true);
-        this.stepChainVerlet(gh.shroudChains, dt, now, isCeiling);
-        this.stepChainVerlet(gh.hairChains, dt, now, isCeiling);
+        gh.face.set(gh.face.scream + (jawWeight-gh.face.scream) * Math.min(1, dt * 14));
       }
 
       const isScareGlow = gh.screamTimer > 0.25 && distCam < 2.1;
-      const eyeHex = (match.huntActive || gh.screamTimer > 0.1) ? 0xff1e2d : 0x72ebff;
-      if (gh.pupilMat) gh.pupilMat.color.setHex(eyeHex);
-      if (gh.eyeHaloMat) {
-        gh.eyeHaloMat.color.setHex(eyeHex);
-        gh.eyeHaloMat.opacity = (match.huntActive || gh.screamTimer > 0.1) ? 0.95 : 0.78;
-      }
-      if (gh.meshyMat) {
-        gh.meshyMat.emissive.setHex(0x000000);
-        gh.meshyMat.emissiveIntensity = 0.0;
-      }
       gh.aura.color.setHex(match.huntActive ? 0x7a121b : 0x1e6688);
       gh.aura.intensity = isScareGlow ? 0.26 : 0.0;
       gh.aura.distance = 1.4;
@@ -8944,19 +8136,14 @@
         phase: 'idle', timer: 0, cooldown: 0, savedYaw: 0, savedPitch: 0, savedFov: camera.fov,
         get active() { return this.phase !== 'idle'; }
       };
-      new THREE.GLTFLoader().load('./assets_data/wraith_bride_animated.glb?v=2', g => {
+      Wraith.load(g => {
         const gm = g.scene;
         gm.scale.setScalar(0.92);
-        gm.traverse(c => {
-          if (c.isMesh && c.material) {
-            c.material = c.material.clone();
-            c.material.transparent = true;
-            c.material.opacity = 0.96;
-            c.material.emissive = new THREE.Color(0x060608);
-            c.material.emissiveIntensity = 0.08;
-            c.castShadow = false;
-          }
-        });
+        pState.face = g.face;
+        for (const mat of g.materials) {
+          mat.transparent = true;
+          mat.opacity = .96;
+        }
         scareGhostGrp.add(gm);
         pState.ghostMix = new THREE.AnimationMixer(gm);
         const scClip = g.animations.find(a => a.name === 'ScreamAttack') || g.animations[0];
@@ -15745,6 +14932,8 @@
           if (typeof haunt !== 'undefined' && haunt && haunt.suppressActor) haunt.suppressActor(true);
           if (worldState.ghostEntity && worldState.ghostEntity.root) worldState.ghostEntity.root.visible = false;
           sp.phase = 'scare'; sp.timer = 0.88;
+          sp.ghostMix?.setTime(0);
+          sp.face?.set(0);
           sp.ghostGrp.visible = true;
           sp.ghostGrp.position.set(0, -0.58, 0.08);
           if (sp.lockCam || dist2D(local.x, local.z, 2.43, -1.02) < 6.5) {
@@ -15758,6 +14947,7 @@
         const u = Math.min(1, (0.88 - sp.timer) / 0.34);
         sp.ghostGrp.position.z = 0.08 + u * 1.42;
         if (sp.ghostMix) sp.ghostMix.update(dt * 1.6);
+        sp.face?.set(smoothstepJS(.08,.8,u));
         if (sp.timer <= 0) {
           sp.ghostGrp.visible = false;
           sp.phase = 'idle'; sp.cooldown = performance.now() + 10000;

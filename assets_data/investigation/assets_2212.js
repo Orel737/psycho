@@ -501,38 +501,41 @@ function createAssets2212(api) {
     return rec;
   }
 
+  function showPortrait(r,opacity,jaw=0){
+    if(!r.ghost)return;
+    r.faceMesh.visible=opacity>.001;
+    for(const mat of r.ghost.materials)mat.opacity=opacity;
+    r.ghost.face.set(jaw);
+  }
+
   function placeGildedFrame(x, y, z, yaw) {
     const grp = new THREE.Group();
     grp.position.set(x, y, z); grp.rotation.y = yaw;
     scene.add(grp);
-    // Ghost face plane tucked inside hollow gilded frame opening (fades in & lunges out!)
-    const faceTex = api.makeCanvasTex ? api.makeCanvasTex(256, 256, c => {
-      const gr = c.createRadialGradient(128, 122, 16, 128, 128, 124);
-      gr.addColorStop(0, 'rgba(225,235,248,0.95)');
-      gr.addColorStop(0.55, 'rgba(130,145,168,0.68)');
-      gr.addColorStop(1, 'rgba(8,10,14,0)');
-      c.fillStyle = gr; c.fillRect(0, 0, 256, 256);
-      // Hollow eye sockets
-      c.fillStyle = 'rgba(5,7,10,0.98)';
-      c.beginPath(); c.ellipse(90, 106, 21, 25, -0.1, 0, Math.PI * 2); c.fill();
-      c.beginPath(); c.ellipse(166, 106, 21, 25, 0.1, 0, Math.PI * 2); c.fill();
-      // Cold pinpoint pupils
-      c.fillStyle = 'rgba(170,225,255,0.92)';
-      c.beginPath(); c.arc(90, 106, 4.5, 0, Math.PI * 2); c.fill();
-      c.beginPath(); c.arc(166, 106, 4.5, 0, Math.PI * 2); c.fill();
-      // Screaming hollow mouth
-      c.fillStyle = 'rgba(6,5,8,0.98)';
-      c.beginPath(); c.ellipse(128, 178, 24, 38, 0, 0, Math.PI * 2); c.fill();
-    }) : null;
-    const faceMat = new THREE.MeshBasicMaterial({ map: faceTex, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
-    const faceMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.56), faceMat);
-    faceMesh.position.set(0, 0, 0.012);
+    const faceMesh = new THREE.Group();
+    faceMesh.visible=false;
     grp.add(faceMesh);
     const faceLight = new THREE.PointLight(0x9ac8ff, 0, 3.0, 2);
     faceLight.position.set(0, 0.05, 0.35);
     grp.add(faceLight);
 
-    const rec = { id: 'frame_' + state.gildedFrames.length, grp, faceMesh, faceMat, faceLight, used: false };
+    const rec = { id: 'frame_' + state.gildedFrames.length, grp, faceMesh, faceLight, used: false };
+    Wraith.load(g=>{
+      rec.ghost=g;
+      g.scene.position.set(0,-1.665,-.025);
+      faceMesh.add(g.scene);
+      // Fade the shoulders into the frame, even during the camera rush.
+      for(const mat of g.materials){
+        mat.transparent=true;
+        mat.onBeforeCompile=shader=>{
+          shader.uniforms.frameY={value:y};
+          shader.vertexShader='varying float frameHeight;\n'+shader.vertexShader.replace(
+            '#include <project_vertex>', '#include <project_vertex>\nframeHeight=(modelMatrix*vec4(transformed,1.)).y;');
+          shader.fragmentShader='uniform float frameY; varying float frameHeight;\n'+shader.fragmentShader.replace(
+            '#include <output_fragment>', 'diffuseColor.a *= smoothstep(-.29,-.125,frameHeight-frameY); if(diffuseColor.a < .005)discard;\n#include <output_fragment>');
+        };
+      }
+    });
     grp.userData = { interactType: 'gildedFrame', propId: rec.id };
     ModularArchLoader.attach(grp, 'weatheredGildedFrame', {
       scale: 1.0, castShadow: false, receiveShadow: true,
@@ -885,7 +888,7 @@ function createAssets2212(api) {
         const e = k * k * (3 - 2 * k);
         camera.position.lerpVectors(fs.startPos, fs.targetPos, e);
         camera.lookAt(r.grp.position);
-        r.faceMat.opacity = 0;
+        showPortrait(r,0);
         r.faceMesh.position.set(0, 0, 0.01);
         r.faceMesh.scale.setScalar(0.85);
         r.faceLight.intensity = e * 0.4;
@@ -894,7 +897,7 @@ function createAssets2212(api) {
         const k = (fs.t - 1.25) / 1.2;
         camera.position.copy(fs.targetPos);
         camera.lookAt(r.grp.position);
-        r.faceMat.opacity = k * 0.92;
+        showPortrait(r,k*.92);
         r.faceMesh.position.set(0, 0, 0.01 + k * 0.14);
         r.faceMesh.scale.setScalar(0.85 + k * 0.35);
         r.faceLight.intensity = 0.4 + k * 1.1;
@@ -907,14 +910,14 @@ function createAssets2212(api) {
           local.flashStutterTimer = Math.max(local.flashStutterTimer, 1.5);
         }
         const k = (fs.t - 2.45) / 0.5;
-        r.faceMat.opacity = 1.0 - Math.max(0, (k - 0.55) / 0.45);
-        r.faceMesh.position.set(0, 0, 0.15 + k * 0.85);
-        r.faceMesh.scale.setScalar(1.2 + k * 1.65);
+        showPortrait(r,1-Math.max(0,(k-.55)/.45),THREE.MathUtils.smoothstep(k,0,.26));
+        r.faceMesh.position.set(0, 0, 0.15 + k * 0.45);
+        r.faceMesh.scale.setScalar(1.2 + k * 1.15);
         camera.position.copy(fs.targetPos).add(new THREE.Vector3((Math.random() - 0.5) * 0.06, (Math.random() - 0.5) * 0.06, 0));
         camera.lookAt(r.grp.position);
       } else {
         // Cleanly return control back to the player
-        r.faceMat.opacity = 0; r.faceMesh.position.set(0, 0, 0.012); r.faceMesh.scale.setScalar(1); r.faceLight.intensity = 0;
+        showPortrait(r,0); r.faceMesh.position.set(0, 0, 0.012); r.faceMesh.scale.setScalar(1); r.faceLight.intensity = 0;
         local.yaw = fs.startYaw; local.pitch = fs.startPitch;
         state.frameScare = null;
         showToast('Рама снова пуста... пульс зашкаливает!', true);
