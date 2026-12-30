@@ -53,6 +53,44 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       const skin=m.getObjectByProperty('isSkinnedMesh',true);
       scareInertia=skin ? Wraith.inertia(skin.skeleton) : null;
       scareGhostMats = g.materials.map(mat=>({mat, baseCol:mat.color.clone()}));
+      // Cool reflected light from the opening. Keep the eye sockets dark
+      // and let the vertex colours modulate the edge of each moving lock.
+      for(const {mat} of scareGhostMats){
+        const fabric=mat.name==='Ivory rag', cornea=mat.name==='Clouded eyes';
+        mat.customProgramCacheKey=()=>fabric?'ashen-linen':cornea?'ashen-iris':'ashen-rim';
+        mat.onBeforeCompile=shader=>{
+          if(fabric||cornea){
+            // Rest coordinates follow the skinning without sliding over the
+            // moving surface. Fade the fine pattern before it aliases.
+            const varying='varying vec3 vAshenRest;\n';
+            shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',
+              '#include <begin_vertex>\nvAshenRest = position;');
+            shader.fragmentShader=varying+shader.fragmentShader.replace('#include <color_fragment>',`
+              #include <color_fragment>
+              vec3 qAsh = vAshenRest * ${fabric?'146.0':'810.0'};
+              vec3 warpAsh = sin(qAsh.yzx + 1.35 * sin(qAsh.zxy * 0.56));
+              float grainAsh = dot(sin(qAsh + warpAsh),vec3(0.45,0.29,0.26));
+              float fadeAsh = 1.0-smoothstep(0.45,3.1,length(fwidth(qAsh)));
+              ${fabric?`
+                float fleckAsh = sin(qAsh.x*3.1 + warpAsh.y)*sin(qAsh.y*3.6 + warpAsh.x);
+                float threads = 1.0-smoothstep(.28,.94,length(fwidth(qAsh)));
+                diffuseColor.rgb *= 0.8 + 0.33*grainAsh*fadeAsh + 0.16*fleckAsh*threads;
+              `:`
+                diffuseColor.rgb *= vec3(0.93,0.88,0.91) + 0.34*grainAsh*fadeAsh;
+              `}
+            `);
+          }
+          shader.fragmentShader=shader.fragmentShader.replace('#include <output_fragment>',`
+            vec3 toEye = normalize(vViewPosition);
+            vec3 side = normalize(vec3(-0.66,0.32,0.61));
+            float grazing = pow(1.0-clamp(dot(normal,toEye),0.0,1.0), 3.0);
+            float bounce = max(0.0, dot(normal,side) * 0.68 + 0.32);
+            outgoingLight += (diffuseColor.rgb * vec3(0.11,0.135,0.146)
+              + vec3(0.006,0.010,0.012) * grazing) * bounce;
+            #include <output_fragment>
+          `);
+        };
+      }
       scareHeadBone = null;
       m.traverse(c => {
         if (c.isBone && (c.name === 'mixamorig:Head' || c.name === 'mixamorigHead' || c.name === 'Head')) {
@@ -416,8 +454,8 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       actor.grp.rotation.y=Math.PI/2;
       const peek=playClip('FoyerLeftPeek',0,0,false);
       s.actor=actor;
-      const rimL=new THREE.PointLight(0xc1dfdf,0,1.74,2);
-      rimL.position.set(-2.11,1.88,-2.39);
+      const rimL=new THREE.PointLight(0xd9e7df,0,1.86,2);
+      rimL.position.set(-2.04,1.74,-2.38);
       cueLight(s,rimL);
       s.dur=5.45;
       s.tick=()=>{
@@ -449,9 +487,9 @@ window.createHorrorDirector = function createHorrorDirector(api) {
           s.c4=true;
           playSfx('doorCreak',{vol:.45,pitch:.78,sliceDur:.8,pos:{x:-2.6,y:1.2,z:-2.5}});
         }
-        rimL.position.x=-2.11+reach*hit;
-        rimL.position.z=-2.39-.3*hit;
-        rimL.intensity=(2.95-.4*hit)*ease(t,0,.38)*(1-ease(t,4.34,5.12));
+        rimL.position.x=-2.04+reach*hit;
+        rimL.position.z=-2.38-.3*hit;
+        rimL.intensity=(3.38-.61*hit)*ease(t,0,.38)*(1-ease(t,4.34,5.12));
       };
     }
 

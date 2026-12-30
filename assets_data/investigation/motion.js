@@ -2,7 +2,7 @@
 // The ghost type controls behaviour and evidence. Every manifestation uses
 // the same sculpt. Decode it once, sharing geometry but never joints or poses.
 const Wraith=(()=>{
-  const url='./assets_data/characters/wraith_ashen.glb?v=3';
+  const url='./assets_data/characters/wraith_ashen.glb?v=4';
   let source, pending=[];
   function instance(gltf){
     const scene=gltf.scene.clone(true), copies=new Map(), skeletons=new Map(), materials=new Map(), mouth=[];
@@ -17,8 +17,12 @@ const Wraith=(()=>{
         m.envMapIntensity=.20;
         // Preserve the edge of the cloudy cornea under the foyer cue light.
         if(m.name==='Clouded eyes'){
-          m.color.setRGB(.54,.59,.58);
-          m.roughness=.178;
+          m.color.setRGB(.65,.605,.59);
+          m.roughness=.234;
+          m.envMapIntensity=.095;
+        }
+        if(m.name==='Sodden hair'){
+          m.roughness=.58;
           m.envMapIntensity=.095;
         }
         if(m.name==='Pallor')m.roughness=.94;
