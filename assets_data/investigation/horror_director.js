@@ -36,7 +36,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     el.style.opacity = String(opacity*(api.scareMotion?.()??1));
   }
 
-  let scareFace = null, retryAt = 0;
+  let scareFace = null, scareInertia = null, retryAt = 0;
   let scareGhostScene = null, scareGhostMix = null, scareGhostMats = [], scareHeadBone = null;
   const scareClips = {};
   const scareActions = {};
@@ -50,6 +50,8 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     Wraith.load(g => {
       const m = g.scene;
       scareFace = g.face;
+      const skin=m.getObjectByProperty('isSkinnedMesh',true);
+      scareInertia=skin ? Wraith.inertia(skin.skeleton) : null;
       scareGhostMats = g.materials.map(mat=>({mat, baseCol:mat.color.clone()}));
       scareHeadBone = null;
       m.traverse(c => {
@@ -206,6 +208,7 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     finishWarmup();
     if (!active) return;
     scareFace?.set(0);
+    scareInertia?.reset();
     if (active.cleanup) {
       try { active.cleanup(); } catch (_) {}
     }
@@ -406,57 +409,49 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       const door = (worldState.doors || []).find(d => d && d.pos && Math.abs(d.pos.x + 2.6) < 0.35 && Math.abs(d.pos.z + 2.5) < 0.35 && (d.pos.y || 0) < 1.5);
       if (door && !door.open) { door.open = true; door.swing = -1; door.targetAngle = 1.32; door.collider.active = false; }
       const actor = spawnGhostActor(false);
-      // rotation.y = +PI/2: local +Z (front) -> +X (into foyer), local -X (hiding jamb) -> +Z (z=-1.87 left side of doorway!)
-      actor.grp.position.set(-3.16, 0.0, -2.50);
-      actor.grp.rotation.y = Math.PI / 2;
+      // The animation origin is the foreground edge of the left jamb.
+      // The fingers and wrist are already posed around it in Blender.
+      const jambX=-2.50, jambZ=-1.90;
+      actor.grp.position.set(jambX,0,jambZ);
+      actor.grp.rotation.y=Math.PI/2;
       const peek=playClip('FoyerLeftPeek',0,0,false);
-      s.actor = actor;
-      // Pivot the forearm into the opening from the shoulder. Return to
-      // the authored pose once the wrist is clear of the wall.
-      const arm=scareGhostScene?.getObjectByName('mixamorigLeftArm');
-      const pose=arm?.quaternion.clone(),axis=new THREE.Vector3(),turn=new THREE.Quaternion();
-      if(arm)s.cleanup=()=>arm.quaternion.copy(pose);
-      const rimL = new THREE.PointLight(0xb4cbd8, 0, 2.18, 2);
-      rimL.position.set(-2.12, 1.98, -2.91);
-      cueLight(s, rimL);
-      // Retiming uses clip seconds so the scrape, breath and lunge
-      // stay aligned at both low and high frame rates.
+      s.actor=actor;
+      const rimL=new THREE.PointLight(0xc1dfdf,0,1.74,2);
+      rimL.position.set(-2.11,1.88,-2.39);
+      cueLight(s,rimL);
       s.dur=5.45;
-      s.tick = () => {
+      s.tick=()=>{
         if(door&&!door.open){s.dur=0;return;}
-        const t=s.t;
-        const frame=t<.32?0:t<1.52?(t-.32)*.7:
-          t<3.35?.84+(t-1.52):t<3.58?2.67+(t-3.35)*2.08:3.1484+(t-3.58)*.89;
-        const ease=THREE.MathUtils.smoothstep;
-        actor.grp.position.x=-3.16+.16*ease(t,.02,.31)+.05*ease(frame,.18,.95)-.21*ease(frame,4.06,4.78);
-        if(arm)arm.quaternion.copy(pose);
-        if(peek){peek.time=Math.min(frame,peek.getClip().duration);actor.mix.update(0);}
-        if(arm){
-          pose.copy(arm.quaternion);
-          if(frame<1.21){
-            const angle=(.53+.16*ease(frame,0,.5))*(1-ease(frame,.55,1.21));
-            arm.parent.getWorldQuaternion(turn).invert();
-            axis.set(0,1,0).applyQuaternion(turn);
-            arm.quaternion.premultiply(turn.setFromAxisAngle(axis,angle));
-          }
+        const t=s.t, ease=THREE.MathUtils.smoothstep;
+        const hit=ease(t,3.8,4.12)*(1-ease(t,4.19,4.73));
+        const retreat=ease(t,4.34,5.2);
+        // Cut before the studio camera changes. Release the grip, lunge
+        // into the free span of the doorway, then sink into the dark.
+        const frame=Math.min(t,4.125)-retreat*1.45;
+        if(peek){peek.time=Math.min(frame+1/24,peek.getClip().duration);actor.mix.update(0);}
+        const reach=Math.min(.65,Math.max(0,local.x-jambX-.48));
+        actor.grp.position.x=jambX+reach*hit-.6*retreat;
+        actor.grp.position.z=jambZ-.34*hit+.47*retreat;
+        actor.grp.visible=t<5.2;
+        if(!s.c1&&t>=.29){s.c1=true;playSfx('nailScrape',{vol:.5,sliceDur:.55,pitch:.89,pos:{x:jambX,y:1.43,z:jambZ}});}
+        if(!s.c2&&t>=1.22){s.c2=true;playSfx('deathBreath',{vol:.43,sliceDur:1.18,pos:{x:-2.75,y:1.56,z:-2.08}});}
+        if(!s.rasp&&t>=2.31){s.rasp=true;playSfx('ghostGrowl',{vol:.32,sliceDur:1.24,pitch:.83,pos:{x:-2.66,y:1.54,z:-2.1}});}
+        if(!s.c3&&t>=3.92){
+          s.c3=true;
+          local.camShake=Math.max(local.camShake||0,.72);
+          local.sanity=Math.max(0,(local.sanity??100)-8);
+          playSfx('ghostScream',{vol:.90,pitch:.94,pos:{x:-2.26,y:1.58,z:-2.37}});
+          playSfx('scareHit',{sliceDur:1.35,vol:.85,pitch:.9});
+          setOverlay('rgba(16,24,26,0.42)',.45,30);
         }
-        if (!s.c1 && t>=.12) {s.c1=true;playSfx('nailScrape',{vol:.5,sliceDur:.62,pos:{x:-2.6,y:1.21,z:-1.82}});}
-        if (!s.c2 && frame>=.86) {s.c2=true;playSfx('deathBreath',{vol:.45,sliceDur:1.13,pos:{x:-2.75,y:1.55,z:-2.45}});}
-        if (!s.c3 && frame>=2.74) {
-          s.c3 = true;
-          local.camShake = Math.max(local.camShake || 0, 0.72);
-          local.sanity = Math.max(0, (local.sanity ?? 100) - 8);
-          playSfx('ghostScream', { vol: 0.90, pitch: 0.94, pos: { x: -2.65, y: 1.58, z: -2.50 } });
-          playSfx('scareHit', { sliceDur: 1.35, vol: 0.85, pitch: 0.90 });
-          setOverlay('rgba(16,24,26,0.42)', 0.45, 30);
+        if(t>=4.17&&!s.released){s.released=true;setOverlay('#000',0,170);}
+        if(!s.c4&&t>=4.56){
+          s.c4=true;
+          playSfx('doorCreak',{vol:.45,pitch:.78,sliceDur:.8,pos:{x:-2.6,y:1.2,z:-2.5}});
         }
-        if(frame>=3.13&&!s.released){s.released=true;setOverlay('#000',0,170);}
-        if (!s.c4 && frame>=4.2) {
-          s.c4 = true;
-          playSfx('doorCreak', { vol: 0.55, pitch: 0.78, sliceDur: 0.8, pos: { x: -2.6, y: 1.2, z: -2.5 } });
-        }
-        const hit=ease(frame,2.67,3.11)*(1-ease(frame,3.3,3.82));
-        rimL.intensity=(1.25+1.36*hit)*ease(t,0,.36)*(1-ease(t,4.45,5.4));
+        rimL.position.x=-2.11+reach*hit;
+        rimL.position.z=-2.39-.3*hit;
+        rimL.intensity=(2.95-.4*hit)*ease(t,0,.38)*(1-ease(t,4.34,5.12));
       };
     }
 
@@ -745,7 +740,12 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     const t = activeAction.time, ramp = THREE.MathUtils.smoothstep;
     let jaw = 0;
     switch (activeAction.getClip().name) {
-      case 'FoyerLeftPeek': jaw = ramp(t,2.62,2.76) * (1-ramp(t,3.35,4.05)); break;
+      case 'FoyerLeftPeek': {
+        const u=active.t;
+        jaw=(.09*ramp(u,1.3,2.02)+.64*ramp(u,2.02,2.58)+.23*ramp(u,2.58,3.17)
+          -.28*ramp(u,3.17,3.52)+.32*ramp(u,3.52,3.88))*(1-ramp(u,4.28,5.11));
+        break;
+      }
       case 'KnockBurstIn': jaw = active.kind==='doorKnockSlam' ? ramp(active.t,.26,.42) : .12; break;
       case 'WindowSlam': jaw = ramp(t,.23,.38); break;
       case 'DoorPeekGrab': jaw = ramp(t,2.42,2.57); break;
@@ -765,7 +765,11 @@ window.createHorrorDirector = function createHorrorDirector(api) {
          (active.doorway && api.suspended?.())){clearActive();return;}
       if (active.spare?.intensity > 0) restoreSpare(active);
       active.t += dt;
+      scareInertia?.restore();
       if (active.tick) active.tick(dt);
+      const group=active.actor?.grp;
+      if(group?.visible)scareInertia?.apply(group,dt,active.t*1000);
+      else scareInertia?.reset();
       animateMouth();
       if (active.t >= active.dur) clearActive();
       return;

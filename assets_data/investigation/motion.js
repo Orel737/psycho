@@ -2,7 +2,7 @@
 // The ghost type controls behaviour and evidence. Every manifestation uses
 // the same sculpt. Decode it once, sharing geometry but never joints or poses.
 const Wraith=(()=>{
-  const url='./assets_data/characters/wraith_ashen.glb?v=1';
+  const url='./assets_data/characters/wraith_ashen.glb?v=3';
   let source, pending=[];
   function instance(gltf){
     const scene=gltf.scene.clone(true), copies=new Map(), skeletons=new Map(), materials=new Map(), mouth=[];
@@ -15,6 +15,13 @@ const Wraith=(()=>{
       if(!materials.has(mat)){
         const m=mat.clone();
         m.envMapIntensity=.20;
+        // Preserve the edge of the cloudy cornea under the foyer cue light.
+        if(m.name==='Clouded eyes'){
+          m.color.setRGB(.54,.59,.58);
+          m.roughness=.178;
+          m.envMapIntensity=.095;
+        }
+        if(m.name==='Pallor')m.roughness=.94;
         materials.set(mat,m);
       }
       return materials.get(mat);
@@ -66,7 +73,90 @@ const Wraith=(()=>{
     });
   }
   function create(){return new Promise((resolve,reject)=>load(resolve,reject));}
-  return {url,load,create};
+
+  // Sample the animated attachment points in world space. A turn of the
+  // head or an individual stride must move the strands/skirt even if the
+  // actor's origin is stationary (e.g. when scrubbing a doorway shot).
+  function inertia(skeleton){
+    const panels=[],offset=new THREE.Quaternion();
+    const velocity=new THREE.Vector3(),force=new THREE.Vector3(),point=new THREE.Vector3();
+    for(const bone of skeleton.bones){
+      const m=bone.name.match(/(Hair|Hem)(Front|Back)(L|R)([12]?)$/);
+      if(!m)continue;
+      const hem=m[1]==='Hem',tip=m[4]==='2';
+      const side=m[3]==='L'?1:-1,front=m[2]==='Front'?1:-1;
+      // The head and thighs carry the anchors. Compute the neutral endpoint
+      // relative to that bone so the solver never reads back its own offset,
+      // or treats the baked flutter in an authored take as another impulse.
+      const anchor=tip?bone.parent.parent:bone.parent;
+      const frame=skeleton.boneInverses[skeleton.bones.indexOf(anchor)].clone()
+        .multiply(skeleton.boneInverses[skeleton.bones.indexOf(bone)].clone().invert());
+      panels.push({bone,base:bone.quaternion.clone(),x:0,z:0,vx:0,vz:0,
+        anchor,frame,side,front,world:new THREE.Matrix4(),lastPoint:new THREE.Vector3(),
+        drift:new THREE.Vector3(),length:hem ? .416 : tip ? .181 : .135,
+        omega:(hem?11:tip?12.5:18)*(1+.048*side+.035*front),
+        limit:hem ? .21 : tip ? .33 : .18,drag:hem ? .48 : .62});
+    }
+    let x=0,y=0,z=0,yaw=0,last=null,applied=false;
+    function restore(){
+      if(!applied)return;
+      for(let i=0;i<panels.length;i++)panels[i].bone.quaternion.copy(panels[i].base);
+      applied=false;
+    }
+    function reset(){
+      if(last===null)return;
+      restore();
+      last=null;
+      for(let i=0;i<panels.length;i++){
+        const p=panels[i];
+        p.x=p.z=p.vx=p.vz=0;
+        p.drift.set(0,0,0);
+      }
+    }
+    function apply(root,dt,now){
+      const pos=root.position,angle=root.rotation.y;
+      const dx=pos.x-x,dy=pos.y-y,dz=pos.z-z;
+      const turn=Math.atan2(Math.sin(angle-yaw),Math.cos(angle-yaw));
+      const cut=last===null||dt<=0||dt>.16||now-last>180||dx*dx+dy*dy+dz*dz>1||Math.abs(turn)>1.48;
+      if(cut)reset();
+      x=pos.x;y=pos.y;z=pos.z;yaw=angle;last=now;
+      root.updateMatrixWorld(true);
+      const steps=Math.max(1,Math.ceil(dt*240)),h=dt/steps;
+      const filter=1-Math.exp(-dt*14);
+      const impulse=cut?0:1.4*filter/(14*dt);
+      for(let i=0;i<panels.length;i++){
+        const p=panels[i],k=p.omega*p.omega,d=1.19*p.omega;
+        const m=p.world.multiplyMatrices(p.anchor.matrixWorld,p.frame).elements;
+        point.set(0,p.length,0).applyMatrix4(p.world);
+        if(cut){p.lastPoint.copy(point);continue;}
+        velocity.subVectors(point,p.lastPoint).multiplyScalar(1/dt);
+        p.lastPoint.copy(point);
+        // Smoothed acceleration resists sudden stops, while air drag also
+        // acts at constant speed. Project gravity onto the two swing axes.
+        force.subVectors(p.drift,velocity).multiplyScalar(impulse)
+          .addScaledVector(velocity,-p.drag);
+        p.drift.lerp(velocity,filter);
+        force.y-=1.22;
+        let pitch=p.limit*Math.tanh(force.x*m[8]+force.y*m[9]+force.z*m[10]);
+        let sway=-p.limit*Math.tanh(force.x*m[0]+force.y*m[1]+force.z*m[2]);
+        // Limit inward travel across the chest and the two legs.
+        if(pitch*p.front>0)pitch*=.28;
+        if(sway*p.side>0)sway*=.48;
+        for(let j=0;j<steps;j++){
+          p.vx+=((pitch-p.x)*k-d*p.vx)*h;
+          p.vz+=((sway-p.z)*k-d*p.vz)*h;
+          p.x+=p.vx*h;p.z+=p.vz*h;
+        }
+        p.base.copy(p.bone.quaternion);
+        // A small local X/Z rotation expressed as a unit quaternion.
+        offset.set(.5*p.x,0,.5*p.z,1).normalize();
+        p.bone.quaternion.multiply(offset);
+      }
+      applied=!cut;
+    }
+    return {restore,apply,reset};
+  }
+  return {url,load,create,inertia};
 })();
 
 // Every observer uses the same authored clips as the visible ghost. Cache the library,
@@ -82,7 +172,20 @@ const PresenceMotion=(()=>{
     const list=await clips(),anim=new Map(gltf.animations.map(c=>[c.name,c]));
     // Validate the full set of targets before replacing any clip.
     const names=new Set();gltf.scene.traverse(o=>names.add(o.name));
-    for(const clip of list)if(clip.tracks.every(t=>names.has(t.name.split('.')[0])))anim.set(clip.name,clip);
+    for(const clip of list){
+      if(!clip.tracks.every(t=>names.has(t.name.split('.')[0])))continue;
+      // Keep the mansion-specific poses (especially the low crawl), but
+      // carry over Ashen's finger curls at the new stride duration. Hair
+      // and skirt follow the actual pose via inertia, not the old stride.
+      const source=anim.get(clip.name);
+      const fingers=source?.tracks.filter(t=>/Hand\w+\d\.quaternion$/.test(t.name)&&
+        !clip.tracks.some(other=>other.name===t.name));
+      if(fingers?.length&&source.duration>0){
+        const ratio=clip.duration/source.duration;
+        const extra=fingers.map(t=>t.clone().scale(ratio));
+        anim.set(clip.name,new THREE.AnimationClip(clip.name,clip.duration,clip.tracks.concat(extra)));
+      }else anim.set(clip.name,clip);
+    }
     gltf.animations=[...anim.values()];
   }
   function sampler(gltf){
@@ -127,7 +230,7 @@ const PresenceMotion=(()=>{
     return pose;
   }
   async function bedside(){
-    const g=await new THREE.GLTFLoader().loadAsync('./assets_data/investigation/bedside.glb');
+    const g=await new THREE.GLTFLoader().loadAsync('./assets_data/investigation/bedside.glb?v=ashen1');
     const root=g.scene,ball=root.getObjectByName('LureSphere'),hand=root.getObjectByName('Reach');
     const mixer=new THREE.AnimationMixer(root),scrub=[];
     for(const clip of g.animations){
@@ -158,8 +261,8 @@ const PresenceMotion=(()=>{
     root.traverse(o=>{
       if(!o.isMesh)return;
       const m=o.material;
-      if(m.name==='Bride skin'){
-        m.color.setHex(0xa59aaf);m.emissiveMap=m.map;m.emissive.setHex(0x354559);
+      if(m.name==='Ashen hand'){
+        m.color.setHex(0xffffff);m.emissive.setHex(0x020305);
       }else{
         m.color.setHex(m.name==='Vermilion rubber'?0xaf301c:0xc6ac77);
         m.map=wear;m.bumpMap=wear;m.bumpScale=.00031;

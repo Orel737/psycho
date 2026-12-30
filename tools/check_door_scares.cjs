@@ -7,8 +7,16 @@ const source = ['motion','horror_director'].map(name=>
   readFileSync(require.resolve('../assets_data/investigation/'+name+'.js'), 'utf8')).join('\n')
 const THREE = {...require('three'), GLTFLoader: class {
   load(url, done) {
-    assert.equal(url,'./assets_data/characters/wraith_ashen.glb?v=1')
+    assert.equal(url,'./assets_data/characters/wraith_ashen.glb?v=3')
     const scene=new THREE.Group()
+    const skin=new THREE.SkinnedMesh(new THREE.BufferGeometry(),new THREE.MeshStandardMaterial())
+    const anchor=new THREE.Bone(), hair=new THREE.Bone(),hem=new THREE.Bone()
+    hair.name='mixamorigHairFrontL1'
+    hem.name='mixamorigHemBackR'
+    anchor.add(hair,hem)
+    skin.add(anchor)
+    skin.bind(new THREE.Skeleton([anchor,hair,hem]))
+    scene.add(skin)
     for(const name of ['jaw','teeth']) {
       const mesh = new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshStandardMaterial())
       mesh.name=name
@@ -128,6 +136,7 @@ for (const fps of [20,60,144]) {
   assert.equal(f.look(Math.PI/2,.8),null,'railing obscures the doorway')
   f.local.x=-1.35
   assert.equal(f.look(Math.PI/2,.8),'foyerLeftPeek')
+  const panels=['mixamorigHairFrontL1','mixamorigHemBackR'].map(n=>f.scene.getObjectByName(n))
   const mouth=['jaw','teeth'].map(n=>f.scene.getObjectByName(n).morphTargetInfluences)
   for(const shape of mouth) assert.equal(shape[0],0)
   // Start the measurement at the sound cue. The look above already
@@ -135,13 +144,15 @@ for (const fps of [20,60,144]) {
   for(let i=0;i<4*fps&&!f.sounds.includes('ghostScream');i++) f.look(Math.PI/2,1/fps)
   assert.ok(f.sounds.includes('ghostScream'))
   f.look(Math.PI/2,.1)
+  for (const p of panels)assert.ok(p.quaternion.angleTo(new THREE.Quaternion())>.01,'inertia on lunge')
   for(const shape of mouth) assert.equal(shape[0],1)
   f.look(Math.PI/2,.75)
   assert.ok(mouth[0][0]>0 && mouth[0][0]<1)
   assert.equal(mouth[0][0],mouth[1][0])
   f.look(Math.PI/2,1.5)
+  for (const p of panels)assert.ok(p.quaternion.equals(new THREE.Quaternion()),'inertia cleared')
   for(const shape of mouth) assert.equal(shape[0],0)
   f.clear()
-  assert.deepEqual(f.sounds.slice(0,4),['nailScrape','deathBreath','ghostScream','scareHit'])
+  assert.deepEqual(f.sounds,['nailScrape','deathBreath','ghostGrowl','ghostScream','scareHit','doorCreak'])
   console.log(fps+' Hz: foyer, second look, cancellation, sound, cooldown and cleanup passed')
 }

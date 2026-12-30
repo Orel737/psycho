@@ -816,11 +816,11 @@
 <script src="assets_data/investigation/wardrobes.js?v=estate1"></script>
 <script src="assets_data/investigation/mansion-surfaces.js?v=night7"></script>
 <script src="assets_data/investigation/room.js?v=night14"></script>
-<script src="assets_data/investigation/motion.js?v=ashen1"></script>
+<script src="assets_data/investigation/motion.js?v=ashen3"></script>
 <script src="assets_data/investigation/rehearsal.js"></script>
 <script src="assets_data/investigation/attention.js?v=1"></script>
-<script src="assets_data/investigation/haunt.js?v=ashen1"></script>
-<script src="assets_data/investigation/horror_director.js?v=ashen1"></script>
+<script src="assets_data/investigation/haunt.js?v=ashen3"></script>
+<script src="assets_data/investigation/horror_director.js?v=ashen3"></script>
 <script src="assets_data/investigation/preloader.js?v=ashen1"></script>
 <script>
 (() => {
@@ -3052,7 +3052,7 @@
         const attack = mixer.clipAction(clip).setLoop(THREE.LoopOnce, 1);
         attack.clampWhenFinished = true;
         for(const mat of gltf.materials)mat.transparent=true;
-        return { model, skin, head, mixer, attack, face:gltf.face, materials:gltf.materials };
+        return { model, skin, head, mixer, attack, inertia:Wraith.inertia(skin.skeleton), face:gltf.face, materials:gltf.materials };
       }).catch(err => {
         console.warn('Ghost close-up unavailable', err);
         this.actors.delete(key);
@@ -3086,6 +3086,7 @@
       this.prepare().then(actor => {
         if (!actor || this.active !== event) return;
         event.actor = actor;
+        actor.inertia.reset();
         actor.attack.reset().play();
         this.stage.add(actor.model);
       });
@@ -3115,7 +3116,10 @@
       const fade = 1 - smoothstepJS(end, end + (field.active ? .48 : .23), t);
       if (!reveal || !actor || (field.active&&mode==="mirror"&&t<0)) return;
       const rush = smoothstepJS(0, p.approach, t);
+      actor.inertia.restore();
       actor.mixer.setTime(Math.max(0, field.active ? Math.min(t,p.approach+.09) : t) * 1.25);
+      actor.inertia.apply(actor.model,(now-(e.lastPose??now))/1000,now);
+      e.lastPose=now;
       actor.face.set(mode === 'peek' ? .22*rush : smoothstepJS(.12,.85,rush));
       actor.model.updateMatrixWorld(true);
       if (actor.head) actor.head.getWorldPosition(this.focus);
@@ -7091,6 +7095,7 @@
         const head=skin.skeleton.bones.find(b=>b.name.includes('Head'));
         Object.assign(rig,{
           glbRoot:model, bodyMesh:skin, bones:{head}, head, face:gltf.face, mixer,
+          inertia:Wraith.inertia(skin.skeleton), gazeEuler:new THREE.Euler(0,0,0,'YXZ'),
           activeClip:idle, attachedUrl:Wraith.url, prevX:match.ghostPos.x, prevZ:match.ghostPos.z
         });
         rig.bodyPivot.add(model);
@@ -7148,6 +7153,8 @@
       const jawWeight = clamp(Math.max(huntJaw, screamEnv, proximityScream), 0, 1);
 
       if (gh.mixer) {
+        // Undo our last offset before the mixer samples or crossfades poses.
+        gh.inertia.restore();
         const dx = match.ghostPos.x - gh.prevX, dz = match.ghostPos.z - gh.prevZ;
         gh.prevX = match.ghostPos.x; gh.prevZ = match.ghostPos.z;
         const rawSpeed = dt > 1e-4 && (!field.active||Math.hypot(dx,dz)<1) ? Math.hypot(dx, dz) / dt : 0;
@@ -7174,11 +7181,12 @@
           const targetYaw = clamp(Math.atan2(dirLocal.x, Math.max(0.05, dirLocal.z)), -0.72, 0.72);
           const targetPitch = clamp(-Math.asin(clamp(dirLocal.y, -0.9, 0.9)), -0.38, 0.32);
           const tilt = Math.sin(now * 0.0028) * 0.14;
-          _gQ2.setFromEuler(new THREE.Euler(targetPitch, targetYaw, tilt, 'YXZ'));
+          _gQ2.setFromEuler(gh.gazeEuler.set(targetPitch, targetYaw, tilt));
           gh.headLookQ.slerp(_gQ2, Math.min(1, dt * 8.0));
           gh.bones.head.quaternion.multiply(gh.headLookQ);
         }
 
+        gh.inertia.apply(gh.root,dt,now);
         gh.face.set(gh.face.scream + (jawWeight-gh.face.scream) * Math.min(1, dt * 14));
       }
 
@@ -13239,6 +13247,7 @@
       if(!match.ghostVisible||match.huntActive||!local.alive||match.banished)ScareDirector.hideManifest=false;
       gh.root.visible = !(field.active && (ScareDirector.active||ScareDirector.hideManifest)) &&
         ((field.active&&!local.alive&&!match.banished)||(match.ghostVisible && !phantomHide && !blinkHide));
+      if (!gh.root.visible) gh.inertia?.reset();
       if (gh.root.visible) {
         const activeLookTarget = (local.cctvOpen && worldState.cctvCam) ? worldState.cctvCam.position : camera.position;
         GhostRigSystem.update(gh, dt, now, activeLookTarget);

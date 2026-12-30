@@ -89,7 +89,8 @@ function createHaunting(api){
         `);
       };
       }
-      actor={root,body,bones,skin,materials:gltf.materials,face:gltf.face,pose:PresenceMotion.sampler(gltf)};
+      actor={root,body,bones,skin,materials:gltf.materials,face:gltf.face,pose:PresenceMotion.sampler(gltf),
+        inertia:Wraith.inertia(skin.skeleton),lastPose:time};
     }).catch(e=>console.warn('Watcher unavailable',e));
   }
   function rest(){
@@ -129,6 +130,7 @@ function createHaunting(api){
     const root=actor.root;
     if(window.__GHOST_ARBITER&&window.__GHOST_ARBITER!=='haunt'){root.visible=false;return;}
     const {body,pose}=actor,t=e?.t||0;
+    actor.inertia.restore();
     root.visible=opacity>.001;root.position.copy(p);root.rotation.set(0,yaw,0,'YXZ');
     body.position.set(0,0,0);
     const attack=['face','rush','burst'].includes(mode);
@@ -165,7 +167,9 @@ function createHaunting(api){
       const retreat=ease((t-(e.react??Infinity))/.4);
       body.position.set(-.24*retreat,-.02-.25*retreat,-.68*retreat);
     }
-    root.updateMatrixWorld(true);
+    if(root.visible)actor.inertia.apply(root,time-actor.lastPose,time*1000);
+    else actor.inertia.reset();
+    actor.lastPose=time;
   }
   function lookAt(p){return Math.atan2(l.x-p.x,l.z-p.z);}
   function spawn(mode,p,duration,extra={}){
@@ -208,7 +212,8 @@ function createHaunting(api){
         }
       }
     }
-    event=null;if(actor)actor.root.visible=false;
+    event=null;
+    if(actor){actor.root.visible=false;actor.inertia.reset();}
     if(eye)eye.visible=false;
     document.body.classList.remove('haunt-blink','night-sleep');
   }
