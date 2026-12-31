@@ -7,7 +7,7 @@ const source = ['motion','horror_director'].map(name=>
   readFileSync(require.resolve('../assets_data/investigation/'+name+'.js'), 'utf8')).join('\n')
 const THREE = {...require('three'), GLTFLoader: class {
   load(url, done) {
-    assert.equal(url,'./assets_data/characters/wraith_ashen.glb?v=5')
+    assert.equal(url,'./assets_data/characters/wraith_ashen.glb?v=6')
     const scene=new THREE.Group()
     const skin=new THREE.SkinnedMesh(new THREE.BufferGeometry(),new THREE.MeshStandardMaterial())
     const anchor=new THREE.Bone(), hair=new THREE.Bone(),hem=new THREE.Bone()

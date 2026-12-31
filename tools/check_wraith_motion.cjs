@@ -23,11 +23,33 @@ const gauge=spec.accessors[locks.attributes.TEXCOORD_0]
 assert.equal(gauge.count,spec.accessors[locks.attributes.POSITION].count)
 const parse=buffer=>new THREE.GLTFLoader().parseAsync(buffer.buffer.slice(buffer.byteOffset,buffer.byteOffset+buffer.byteLength),'')
 async function run(){
- const g=await parse(raw), tested=[]
+ // Exercise the same one-time groom fitting as the web client.
+ const source=await parse(raw), tested=[],loadModel=THREE.GLTFLoader.prototype.load
+ let g
+ try {
+  THREE.GLTFLoader.prototype.load=(_url,ready)=>ready(source)
+  g=await Wraith.create()
+ } finally {THREE.GLTFLoader.prototype.load=loadModel}
  const model=g.scene,skin=model.getObjectByProperty('isSkinnedMesh',true)
  const joints=skin.skeleton.bones.filter(b=>/Hair|Hem/.test(b.name))
  console.log(path,skin.skeleton.bones.length,joints.length)
  assert.equal(joints.length,12)
+ const groom=model.getObjectByName('Wraith_•_Sodden_hair').geometry.attributes.position
+ let kink=0
+ // A ray ending inside an eye socket produces a sharp kink at the brow.
+ // Compare successive segments using the centres of their cross-sections.
+ for(let i=0;i<groom.count;i+=93){
+  let prev,older
+  for(let j=i;j<i+93;j+=3){
+   const p=new THREE.Vector3()
+   for(let k=0;k<3;k++)p.add(new THREE.Vector3().fromBufferAttribute(groom,j+k))
+   p.multiplyScalar(1/3)
+   if(older)kink=Math.max(kink,p.clone().add(older).addScaledVector(prev,-2).length())
+   older=prev
+   prev=p
+  }
+ }
+ assert.ok(kink<.025,'abrupt hair bend '+kink)
  for(const clip of g.animations){
   for(const bone of joints)assert.ok(clip.tracks.some(t=>t.name===bone.name+'.quaternion'),clip.name+' '+bone.name)
  }
@@ -71,10 +93,42 @@ async function run(){
  for(let j=0;j<3;j++)assert.ok(Math.max(...tested.map(v=>v[j]))-Math.min(...tested.map(v=>v[j]))<.003)
  console.log('fps stability, turn, translation, teleport, restore, settling and hidden reset passed')
 
- // Test the actual deformed vertices, with a fixed group transform, both in
- // the directed shot and after the mansion library replaces body tracks.
+ // Isolate a bend and direction reversal of the head. The wet ends
+ // should lag the upper lengths regardless of the display refresh rate.
  root.position.set(0,0,0)
  root.rotation.set(0,0,0)
+ const head=skin.skeleton.bones.find(b=>b.name.endsWith('Head')),straight=head.quaternion.clone()
+ const lock=['HairFrontL1','HairFrontL2'].map(tag=>joints.find(b=>b.name.endsWith(tag)))
+ const rest=lock.map(b=>b.quaternion.clone().invert()),turns=[]
+ const ease=t=>THREE.MathUtils.smoothstep(t,0,1)
+ for(const fps of [20,30,60,144,240]){
+  const layer=Wraith.inertia(skin.skeleton),peaks=[0,0],times=[0,0]
+  let reversal=0
+  for(let i=0;i<3*fps;i++){
+   const t=i/fps,turn=ease((t-.15)/.32)-1.78*ease((t-.62)/.38)+.78*ease((t-1.35)/.35)
+   const bend=ease((t-.21)/.32)-ease((t-1.3)/.38)
+   layer.restore()
+   head.quaternion.copy(straight).multiply(new THREE.Quaternion().setFromEuler(
+     new THREE.Euler(.66*bend,turn,-.25*bend,'YXZ')))
+   layer.apply(root,1/fps,t*1000)
+   lock.forEach((bone,j)=>{
+    const q=rest[j].clone().multiply(bone.quaternion).normalize()
+    if(t<.62&&-2*q.x>peaks[j]){peaks[j]=-2*q.x;times[j]=t}
+    if(j===1&&t>.62&&t<1.35)reversal=Math.max(reversal,-2*q.z)
+    if(t>2.85)assert.ok(Math.hypot(q.x,q.z)<.0001,'hair failed to settle')
+   })
+  }
+  layer.reset()
+  head.quaternion.copy(straight)
+  const lag=times[1]-times[0]
+  assert.ok(lag>.02&&lag<.10&&peaks[1]>peaks[0]&&reversal>.06,'delayed tip after a turn')
+  turns.push([...peaks,reversal])
+ }
+ for(let i=0;i<3;i++)assert.ok(Math.max(...turns.map(v=>v[i]))-Math.min(...turns.map(v=>v[i]))<.006)
+ console.log('head tilt, reversal, delayed ends and groom continuity passed')
+
+ // Test the actual deformed vertices, with a fixed group transform, both in
+ // the directed shot and after the mansion library replaces body tracks.
  const load=THREE.GLTFLoader.prototype.loadAsync
  try{
   THREE.GLTFLoader.prototype.loadAsync=url=>parse(read(url))
@@ -95,6 +149,33 @@ async function run(){
  for(const name of ['FoyerLeftPeek','HuntRun','Stalk']){
   const clip=g.animations.find(c=>c.name===name)
   const action=mixer.clipAction(clip).reset().play()
+  // Inspect the wrists in world space. Testing a local quaternion alone
+  // misses a flip introduced by the forearm on the way back through the door.
+  if(name==='FoyerLeftPeek'){
+   assert.ok(clip.duration>5.18,'hold a moving pose until she is out of sight')
+   const wrists=['RightHand','LeftHand'].map(side=>({
+    bone:skin.skeleton.bones.find(b=>b.name.endsWith(side)),
+    prev:new THREE.Quaternion(),point:new THREE.Vector3(),path:0,peak:0
+   }))
+   const q=new THREE.Quaternion(),p=new THREE.Vector3()
+   for(let f=1;f<=124;f++){
+    mixer.setTime(f/24)
+    root.updateMatrixWorld(true)
+    for(const w of wrists){
+     w.bone.getWorldQuaternion(q).normalize()
+     w.bone.getWorldPosition(p)
+     if(f>1)w.peak=Math.max(w.peak,w.prev.angleTo(q))
+     if(f>100)w.path+=w.point.distanceTo(p)
+     w.prev.copy(q);w.point.copy(p)
+    }
+   }
+   for(const w of wrists){
+    assert.ok(w.peak<Math.PI/8,w.bone.name+' wrist flip')
+    assert.ok(w.path>.2,w.bone.name+' frozen after leaving the jamb')
+    console.log(w.bone.name,'peak degrees per frame',THREE.MathUtils.radToDeg(w.peak).toFixed(1),
+     'travel after frame 100 (cm)',(w.path*100).toFixed(1))
+   }
+  }
   const peaks=[0,0],layer=Wraith.inertia(skin.skeleton)
   for(let i=0;i<Math.ceil(60*clip.duration);i++){
    layer.restore()

@@ -2,8 +2,46 @@
 // The ghost type controls behaviour and evidence. Every manifestation uses
 // the same sculpt. Decode it once, sharing geometry but never joints or poses.
 const Wraith=(()=>{
-  const url='./assets_data/characters/wraith_ashen.glb?v=5';
+  const url='./assets_data/characters/wraith_ashen.glb?v=6';
   let source, pending=[];
+  // The exported groom consists of triangular sections from root to tip.
+  // A ray fitted to an eye socket can kink a whole lock at the hairline.
+  // Smooth the centreline once on import, retaining the root, gauge and UVs.
+  function combTemple(mesh){
+    const {position:p,uv}=mesh.geometry.attributes;
+    const count=31,stride=3*count;
+    if(!uv||p.count%stride)return;
+    for(let i=0;i<p.count;i+=3){
+      if(Math.abs(uv.getY(i)-(1-i%stride/(stride-3)))>.001)return;
+    }
+    const rest=Array.from({length:count},()=>new THREE.Vector3());
+    const path=rest.map(v=>v.clone()),delta=new THREE.Vector3();
+    for(let i=0;i<p.count;i+=stride){
+      for(let k=0;k<count;k++){
+        const j=i+3*k;
+        rest[k].fromBufferAttribute(p,j).add(delta.fromBufferAttribute(p,j+1))
+          .add(delta.fromBufferAttribute(p,j+2)).multiplyScalar(1/3);
+        path[k].copy(rest[k]);
+      }
+      for(let pass=0;pass<3;pass++){
+        for(let k=5;k<count-1;k++){
+          const v=path[k];
+          const w=k<21 ? .26 : .15;
+          v.multiplyScalar(1-2*w).addScaledVector(path[k-1],w).addScaledVector(path[k+1],w);
+          if(v.z>.088&&v.y>1.58&&v.y<1.76){
+            const edge=.072*THREE.MathUtils.smoothstep(1.76-v.y,0,.09);
+            v.x=Math.sign(v.x)*Math.max(edge,Math.abs(v.x));
+            const r=1-(v.x/.096)**2-((v.y-1.70)/.17)**2;
+            if(r>0)v.z+=Math.max(0,.049+.128*Math.sqrt(r)-v.z)*THREE.MathUtils.smoothstep(1.76-v.y,0,.038);
+          }
+        }
+      }
+      for(let k=5;k<count-1;k++){
+        delta.subVectors(path[k],rest[k]);
+        for(let j=i+3*k;j<i+3*k+3;j++)p.setXYZ(j,p.getX(j)+delta.x,p.getY(j)+delta.y,p.getZ(j)+delta.z);
+      }
+    }
+  }
   // The roots are fitted to the actual scalp. Only the loose lengths can
   // cross the cheek or the collar when Head and Spine2 twist independently.
   // Project in bone space after skinning, using the palette already on GPU.
@@ -29,15 +67,23 @@ const Wraith=(()=>{
         #include <skinning_vertex>
         ashCoverage = 1.;
         #ifdef USE_SKINNING
-          if (position.y < 1.689) {
+          if (position.y < 1.738) {
             mat4 skull = bindMatrixInverse * getBoneMatrix(${head}.0) * bindMatrix;
             mat4 bust = bindMatrixInverse * getBoneMatrix(${chest}.0) * bindMatrix;
-            vec3 scaleHead = vec3(.094, .133, .121);
-            vec3 scalp = ((transformed - skull[3].xyz) * mat3(skull)
-                         - vec3(0., 1.704, .048)) / scaleHead;
+            // Let free lengths hang under the ear when the skull tilts.
+            // Thicker wet locks keep more of the bend at the shoulder.
+            float drop = max(0.,1.635-position.y);
+            vec3 down = -normalize(vec3(modelMatrix[0].y,modelMatrix[1].y,modelMatrix[2].y));
+            float drape = (.39-.32*uv.x)*smoothstep(.0,.23,drop);
+            transformed += (down + skull[1].xyz)*drop*drape;
+            // A longer lower half guards the temple and cheek. Correct
+            // strands through the brow before the free lengths can swing.
+            vec3 headLocal = (transformed - skull[3].xyz) * mat3(skull);
+            vec3 scaleHead = vec3(.096,mix(.176,.133,smoothstep(1.60,1.695,headLocal.y)),.126);
+            vec3 scalp = (headLocal-vec3(0.,1.704,.049))/scaleHead;
             float radius = max(length(scalp), .0001);
             transformed += mat3(skull) * (scalp * scaleHead) * max(0., 1./radius-1.)
-                         * (1.-smoothstep(1.63,1.689,position.y));
+                         * (1.-smoothstep(1.695,1.738,position.y));
             vec3 local = (transformed - bust[3].xyz) * mat3(bust);
             float neck = 1.-smoothstep(1.491,1.602,local.y);
             float shoulder = 1.-smoothstep(1.39,1.52,local.y);
@@ -45,7 +91,7 @@ const Wraith=(()=>{
                         * (1.-smoothstep(.158,.228,abs(local.x)));
             // Stable front/back assignment from the bind pose. A soft
             // transition keeps tight curls attached during a fast turn.
-            float side = 2.*smoothstep(-.03,.067,position.z)-1.;
+            float side = 2.*smoothstep(.010,.061,position.z)-1.;
             transformed += bust[2].xyz * side * max(0.,depth-side*local.z)
                          * neck * (1.-smoothstep(1.57,1.66,position.y));
           }
@@ -59,6 +105,37 @@ const Wraith=(()=>{
       `);
       shader.fragmentShader=coverage+shader.fragmentShader.replace('#include <color_fragment>',
         '#include <color_fragment>\ndiffuseColor.a *= ashCoverage;');
+    };
+  }
+  // Four independently skinned pieces meet at the hem. Keep the cloth
+  // outside the moving thighs even when one knee overtakes the other.
+  function guardHem(mesh){
+    const {material:mat,skeleton}=mesh;
+    const thigh=side=>skeleton.bones.findIndex(b=>b.name.endsWith(side+'UpLeg'));
+    const left=thigh('Left'),right=thigh('Right');
+    if(left<0||right<0)return;
+    mat.customProgramCacheKey=()=>'ashen-hem-'+left+'-'+right;
+    mat.onBeforeCompile=shader=>{
+      shader.vertexShader=`
+        vec3 ashDrape(vec3 p, mat4 leg, float side) {
+          vec3 knee = (leg*vec4(.110*side,.508,-.002,1.)).xyz;
+          vec3 axis = mat3(leg)*vec3(-.081*side,.996,.029);
+          float u = clamp(dot(p-knee,axis),-.032,.31);
+          vec3 radial = p-knee-u*axis;
+          float r = length(radial);
+          float gap = max(0.,.078+.028*smoothstep(.025,.31,u)-r);
+          return p + radial*(gap*gap/((gap+.007)*max(.001,r)));
+        }
+      `+shader.vertexShader.replace('#include <skinning_vertex>',`
+        #include <skinning_vertex>
+        #ifdef USE_SKINNING
+          if(position.y < .84) {
+            vec3 hem = ashDrape(transformed,bindMatrixInverse*getBoneMatrix(${left}.0)*bindMatrix,1.);
+            hem = ashDrape(hem,bindMatrixInverse*getBoneMatrix(${right}.0)*bindMatrix,-1.);
+            transformed = mix(hem,transformed,smoothstep(.765,.84,position.y));
+          }
+        #endif
+      `);
     };
   }
   function instance(gltf){
@@ -130,6 +207,7 @@ const Wraith=(()=>{
         }
         mesh.bind(skeletons.get(skeleton),original.bindMatrix);
         if(mesh.material.name==='Sodden hair'&&mesh.geometry.attributes.uv)guardLocks(mesh);
+        if(mesh.material.name==='Ivory rag')guardHem(mesh);
       }
       const index=original.morphTargetDictionary?.Scream;
       if(index!==undefined){
@@ -163,6 +241,7 @@ const Wraith=(()=>{
     const loader=new THREE.GLTFLoader();
     if(typeof MeshoptDecoder!=='undefined')loader.setMeshoptDecoder(MeshoptDecoder);
     loader.load(url,gltf=>{
+      gltf.scene.traverse(o=>{if(o.isSkinnedMesh&&o.material.name==='Sodden hair')combTemple(o);});
       source=gltf;
       for(const request of pending.splice(0))request.deliver();
     },undefined,err=>{
@@ -188,12 +267,16 @@ const Wraith=(()=>{
       const anchor=tip?bone.parent.parent:bone.parent;
       const frame=skeleton.boneInverses[skeleton.bones.indexOf(anchor)].clone()
         .multiply(skeleton.boneInverses[skeleton.bones.indexOf(bone)].clone().invert());
-      panels.push({bone,base:bone.quaternion.clone(),x:0,z:0,vx:0,vz:0,
+      // Swing and its velocity stay in world space. A sudden head turn
+      // must not carry the old momentum around with the new local axes.
+      panels.push({bone,base:bone.quaternion.clone(),
+        swing:new THREE.Vector3(),speed:new THREE.Vector3(),goal:new THREE.Vector3(),
         anchor,frame,side,front,world:new THREE.Matrix4(),lastPoint:new THREE.Vector3(),
         drift:new THREE.Vector3(),length:hem ? .416 : tip ? .181 : .135,
-        omega:(hem?11:tip?12.5:18)*(1+.048*side+.035*front),
-        limit:hem ? .21 : tip ? .33 : .18,drag:hem ? .48 : .62});
+        omega:(hem?11.4:tip?12:19)*(1+.048*side+.035*front),
+        limit:hem ? .205 : tip ? .315 : .175,drag:hem ? .48 : .62});
     }
+    for(const p of panels)p.link=panels.find(q=>q.bone===p.bone.parent);
     let x=0,y=0,z=0,yaw=0,last=null,applied=false;
     function restore(){
       if(!applied)return;
@@ -206,7 +289,7 @@ const Wraith=(()=>{
       last=null;
       for(let i=0;i<panels.length;i++){
         const p=panels[i];
-        p.x=p.z=p.vx=p.vz=0;
+        p.swing.set(0,0,0);p.speed.set(0,0,0);
         p.drift.set(0,0,0);
       }
     }
@@ -214,7 +297,7 @@ const Wraith=(()=>{
       const pos=root.position,angle=root.rotation.y;
       const dx=pos.x-x,dy=pos.y-y,dz=pos.z-z;
       const turn=Math.atan2(Math.sin(angle-yaw),Math.cos(angle-yaw));
-      const cut=last===null||dt<=0||dt>.16||now-last>180||dx*dx+dy*dy+dz*dz>1||Math.abs(turn)>1.48;
+      const cut=last===null||dt<=0||dt>.16||now<last||now-last>180||dx*dx+dy*dy+dz*dz>1||Math.abs(turn)>1.48;
       if(cut)reset();
       x=pos.x;y=pos.y;z=pos.z;yaw=angle;last=now;
       root.updateMatrixWorld(true);
@@ -222,8 +305,12 @@ const Wraith=(()=>{
       const filter=1-Math.exp(-dt*14);
       const impulse=cut?0:1.4*filter/(14*dt);
       for(let i=0;i<panels.length;i++){
-        const p=panels[i],k=p.omega*p.omega,d=1.19*p.omega;
-        const m=p.world.multiplyMatrices(p.anchor.matrixWorld,p.frame).elements;
+        const p=panels[i];
+        const m=p.world.elements;
+        // The sampled velocity spans the entire tick. Estimate its local
+        // axes at the midpoint, especially on a low-FPS direction reversal.
+        const x0=m[0],x1=m[1],x2=m[2],z0=m[8],z1=m[9],z2=m[10];
+        p.world.multiplyMatrices(p.anchor.matrixWorld,p.frame);
         point.set(0,p.length,0).applyMatrix4(p.world);
         if(cut){p.lastPoint.copy(point);continue;}
         velocity.subVectors(point,p.lastPoint).multiplyScalar(1/dt);
@@ -234,22 +321,36 @@ const Wraith=(()=>{
           .addScaledVector(velocity,-p.drag);
         p.drift.lerp(velocity,filter);
         force.y-=1.22;
-        let pitch=p.limit*Math.tanh(force.x*m[8]+force.y*m[9]+force.z*m[10]);
-        let sway=-p.limit*Math.tanh(force.x*m[0]+force.y*m[1]+force.z*m[2]);
-        // Limit inward travel across the chest and the two legs.
+        const xx=.5*(x0+m[0]),xy=.5*(x1+m[1]),xz=.5*(x2+m[2]);
+        const zx=.5*(z0+m[8]),zy=.5*(z1+m[9]),zz=.5*(z2+m[10]);
+        const pitch=p.limit*Math.tanh(force.x*zx+force.y*zy+force.z*zz);
+        const sway=-p.limit*Math.tanh(force.x*xx+force.y*xy+force.z*xz);
+        p.goal.set(zx*pitch-xx*sway,zy*pitch-xy*sway,zz*pitch-xz*sway);
+      }
+      if(cut)return;
+      // The lower lengths follow the bend of their parent as well as the
+      // moving attachment. Integrate both links at the same time step.
+      for(let j=0;j<steps;j++)for(let i=0;i<panels.length;i++){
+        const p=panels[i],k=p.omega*p.omega,d=1.24*p.omega;
+        force.copy(p.goal);
+        if(p.link)force.multiplyScalar(.62).addScaledVector(p.link.swing,.59);
+        force.sub(p.swing).multiplyScalar(k).addScaledVector(p.speed,-d);
+        p.speed.addScaledVector(force,h);
+        p.swing.addScaledVector(p.speed,h);
+      }
+      for(const p of panels){
+        const m=p.world.elements,s=p.swing;
+        let pitch=s.x*m[8]+s.y*m[9]+s.z*m[10];
+        let sway=-(s.x*m[0]+s.y*m[1]+s.z*m[2]);
+        // Bound the final direction, including overshoot, not just the goal.
         if(pitch*p.front>0)pitch*=.28;
         if(sway*p.side>0)sway*=.48;
-        for(let j=0;j<steps;j++){
-          p.vx+=((pitch-p.x)*k-d*p.vx)*h;
-          p.vz+=((sway-p.z)*k-d*p.vz)*h;
-          p.x+=p.vx*h;p.z+=p.vz*h;
-        }
+        const scale=.5*p.limit/Math.max(p.limit,Math.sqrt(pitch*pitch+sway*sway));
         p.base.copy(p.bone.quaternion);
-        // A small local X/Z rotation expressed as a unit quaternion.
-        offset.set(.5*p.x,0,.5*p.z,1).normalize();
+        offset.set(scale*pitch,0,scale*sway,1).normalize();
         p.bone.quaternion.multiply(offset);
       }
-      applied=!cut;
+      applied=true;
     }
     return {restore,apply,reset};
   }

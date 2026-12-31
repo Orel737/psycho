@@ -447,7 +447,8 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       const rimL=new THREE.PointLight(0xc6dfdb,0,2.23,2);
       rimL.position.set(-2.08,1.94,-2.48);
       cueLight(s,rimL);
-      // Contact frames in the source action, counted from Blender frame 1.
+        // The GLB's first key is frame 1, not t=0. Keep all the cues on
+        // this clock so a slow frame doesn't change the order of the taps.
       const catches=[10,12,14,17,76,78,81,84];
       const pitches=[1.04,.94,1.11,.88], levels=[.21,.18,.23,.16];
       const wood=audio?.createSpatialEmitter?.({x:jambX,y:1.31,z:jambZ},
@@ -457,24 +458,19 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       s.tick=()=>{
         if(door&&!door.open){s.dur=0;return;}
         const t=s.t, ease=THREE.MathUtils.smoothstep;
-        // Keep the authored contact and head turn at real speed. Brake
-        // the last three frames as the body overtakes the released hands.
-        // The exported strip starts at 1/24 and ends at frame 100.
-        const brake=Math.min(.25,Math.max(0,t-4));
-        const frame=Math.min(4,t)+brake*(1-2*brake);
-        if(peek){peek.time=Math.min(frame+1/24,peek.getClip().duration);actor.mix.update(0);}
-        // Step across only as the claws clear the wood. Let the vertical
-        // weight transfer and torso turn trail the step by different beats.
-        const cross=ease(t,3.86,4.09);
-        const hit=ease(t,3.91,4.15);
-        const recoil=ease(t,4.13,4.71);
-        const retreat=ease(t,4.32,5.17);
-        const turn=ease(t,4.25,4.96);
+          // The extended take contains the release, follow-through and
+          // recovery. Only travel relative to the player belongs here.
+          if(peek){peek.time=Math.min(t+1/24,peek.getClip().duration);actor.mix.update(0);}
+          const cross=ease(t,3.88,4.19);
+          const hit=THREE.MathUtils.smootherstep(t,3.86,4.19);
+          const recoil=ease(t,4.16,4.74);
+          const retreat=THREE.MathUtils.smootherstep(t,4.32,5.2);
+          const turn=ease(t,4.45,5.14);
         const reach=Math.min(.65,Math.max(0,local.x-jambX-.5));
         actor.grp.position.x=jambX+reach*hit*(1-recoil)-.82*retreat;
-        actor.grp.position.y=.047*ease(t,4.01,4.22)-.07*recoil-.16*retreat;
-        actor.grp.position.z=jambZ-.272*cross+.051*recoil+.68*ease(t,4.53,5.2);
-        actor.grp.rotation.y=Math.PI/2+.12*cross-.16*recoil-.87*turn;
+          actor.grp.position.y=.032*ease(t,4.02,4.25)-.039*recoil-.075*retreat;
+          actor.grp.position.z=jambZ-.23*cross+.071*recoil+.65*ease(t,4.53,5.2);
+          actor.grp.rotation.y=Math.PI/2+.08*cross-.12*recoil-.55*turn;
         actor.grp.visible=t<5.18;
         if(!s.c1&&t>=.36){s.c1=true;playSfx('nailScrape',{vol:.14,sliceDur:.34,pitch:.89,dest:wood});}
         while(nextNail<catches.length && t*24+1.00001>=catches[nextNail]){
@@ -797,9 +793,11 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       case 'FoyerLeftPeek': {
         const u=active.t;
         // Match the staged breath, catch and attack to the Blender take.
-        jaw=(.016*ramp(u,.96,1.36)+.109*ramp(u,1.36,1.94)+.86*ramp(u,1.94,2.575)
-          -.055*ramp(u,2.575,3.07)-.2*ramp(u,3.07,3.45)
-          +.27*ramp(u,3.45,3.90))*(1-ramp(u,4.28,5.03));
+          const inhale=.085*ramp(u,1.19,1.82)+.885*ramp(u,1.82,2.63);
+          const catchBreath=.743*ramp(u,2.94,3.255);
+          const attack=ramp(u,3.30,3.59);
+          jaw=THREE.MathUtils.lerp(inhale-catchBreath,1,attack)
+            *(1-.67*ramp(u,4.24,4.61)-.33*ramp(u,4.61,5.06));
         break;
       }
       case 'KnockBurstIn': jaw = active.kind==='doorKnockSlam' ? ramp(active.t,.26,.42) : .12; break;
