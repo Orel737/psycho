@@ -527,7 +527,10 @@ function createAssets2212(api) {
       // Fade the shoulders into the frame, even during the camera rush.
       for(const mat of g.materials){
         mat.transparent=true;
-        mat.onBeforeCompile=shader=>{
+        const prepare=mat.onBeforeCompile;
+        mat.customProgramCacheKey=()=>'frame-fade-'+mat.name;
+        mat.onBeforeCompile=(shader,renderer)=>{
+          prepare.call(mat,shader,renderer);
           shader.uniforms.frameY={value:y};
           shader.vertexShader='varying float frameHeight;\n'+shader.vertexShader.replace(
             '#include <project_vertex>', '#include <project_vertex>\nframeHeight=(modelMatrix*vec4(transformed,1.)).y;');

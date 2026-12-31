@@ -2,8 +2,65 @@
 // The ghost type controls behaviour and evidence. Every manifestation uses
 // the same sculpt. Decode it once, sharing geometry but never joints or poses.
 const Wraith=(()=>{
-  const url='./assets_data/characters/wraith_ashen.glb?v=4';
+  const url='./assets_data/characters/wraith_ashen.glb?v=5';
   let source, pending=[];
+  // The roots are fitted to the actual scalp. Only the loose lengths can
+  // cross the cheek or the collar when Head and Spine2 twist independently.
+  // Project in bone space after skinning, using the palette already on GPU.
+  function guardLocks(mesh){
+    const {material:mat,skeleton}=mesh;
+    const joint=name=>skeleton.bones.findIndex(b=>b.name.endsWith(name));
+    const head=joint('Head'),chest=joint('Spine2');
+    if(head<0||chest<0)return;
+    const viewport=new THREE.Vector2();
+    const pixelHeight={value:2/900};
+    mesh.onBeforeRender=renderer=>{
+      pixelHeight.value=2/Math.max(1,renderer.getDrawingBufferSize(viewport).y);
+    };
+    mat.transparent=true;
+    mat.customProgramCacheKey=()=>'ashen-groom-'+head+'-'+chest;
+    mat.onBeforeCompile=shader=>{
+      // The X coordinate of the groom UVs stores the physical lock radius
+      // in units of 4 mm. Conserve coverage when a wisp falls below a pixel.
+      shader.uniforms.ashPixelHeight=pixelHeight;
+      const coverage='varying float ashCoverage;\n';
+      shader.vertexShader=coverage+'uniform float ashPixelHeight;\n'+
+        shader.vertexShader.replace('#include <skinning_vertex>',`
+        #include <skinning_vertex>
+        ashCoverage = 1.;
+        #ifdef USE_SKINNING
+          if (position.y < 1.689) {
+            mat4 skull = bindMatrixInverse * getBoneMatrix(${head}.0) * bindMatrix;
+            mat4 bust = bindMatrixInverse * getBoneMatrix(${chest}.0) * bindMatrix;
+            vec3 scaleHead = vec3(.094, .133, .121);
+            vec3 scalp = ((transformed - skull[3].xyz) * mat3(skull)
+                         - vec3(0., 1.704, .048)) / scaleHead;
+            float radius = max(length(scalp), .0001);
+            transformed += mat3(skull) * (scalp * scaleHead) * max(0., 1./radius-1.)
+                         * (1.-smoothstep(1.63,1.689,position.y));
+            vec3 local = (transformed - bust[3].xyz) * mat3(bust);
+            float neck = 1.-smoothstep(1.491,1.602,local.y);
+            float shoulder = 1.-smoothstep(1.39,1.52,local.y);
+            float depth = (.064+.035*neck+.028*shoulder)
+                        * (1.-smoothstep(.158,.228,abs(local.x)));
+            // Stable front/back assignment from the bind pose. A soft
+            // transition keeps tight curls attached during a fast turn.
+            float side = 2.*smoothstep(-.03,.067,position.z)-1.;
+            transformed += bust[2].xyz * side * max(0.,depth-side*local.z)
+                         * neck * (1.-smoothstep(1.57,1.66,position.y));
+          }
+          float distanceAsh = -(modelViewMatrix * vec4(transformed,1.)).z;
+          float pixel = ashPixelHeight * distanceAsh / max(.001,projectionMatrix[1][1]);
+          float strand = max(.00003, uv.x * .004);
+          float expanded = max(strand, min(.0032, .86*pixel));
+          transformed += normalize(objectNormal) * (expanded - strand);
+          ashCoverage = pow(strand / expanded, .78);
+        #endif
+      `);
+      shader.fragmentShader=coverage+shader.fragmentShader.replace('#include <color_fragment>',
+        '#include <color_fragment>\ndiffuseColor.a *= ashCoverage;');
+    };
+  }
   function instance(gltf){
     const scene=gltf.scene.clone(true), copies=new Map(), skeletons=new Map(), materials=new Map(), mouth=[];
     function pair(original,clone){
@@ -17,15 +74,45 @@ const Wraith=(()=>{
         m.envMapIntensity=.20;
         // Preserve the edge of the cloudy cornea under the foyer cue light.
         if(m.name==='Clouded eyes'){
-          m.color.setRGB(.65,.605,.59);
-          m.roughness=.234;
-          m.envMapIntensity=.095;
+          m.color.setRGB(.78,.76,.75);
+          m.roughness=.56;
+          m.envMapIntensity=.035;
+          m.customProgramCacheKey=()=>'ashen-cataract';
+          m.onBeforeCompile=shader=>{
+            shader.fragmentShader=shader.fragmentShader.replace('#include <lights_physical_fragment>',
+              '#include <lights_physical_fragment>\nmaterial.specularColor *= .22;');
+          };
         }
         if(m.name==='Sodden hair'){
-          m.roughness=.58;
-          m.envMapIntensity=.095;
+          m.roughness=.64;
+          m.envMapIntensity=.046;
         }
-        if(m.name==='Pallor')m.roughness=.94;
+        if(m.name==='Maw')m.roughness=.52;
+        if(m.name==='Pallor'){
+          m.roughness=.94;
+          // Sample the same pore normals a second time at cheek scale in
+          // bind space. The mouth can change shape without dragging a screen-
+          // space texture, and the existing mip chain handles distant shots.
+          m.customProgramCacheKey=()=>'ashen-dermis';
+          m.onBeforeCompile=shader=>{
+            const rest='varying vec3 ashSkin;\n';
+            shader.vertexShader=rest+shader.vertexShader.replace('#include <begin_vertex>',
+              '#include <begin_vertex>\nashSkin=position;');
+            shader.fragmentShader=rest+shader.fragmentShader.replace('#include <normal_fragment_maps>',`
+              #include <normal_fragment_maps>
+              #ifdef USE_NORMALMAP
+                float ashFace = smoothstep(1.545,1.624,ashSkin.y)*smoothstep(.075,.126,ashSkin.z);
+                vec2 ashPatch = fract(vec2(.52,.45)+vec2(ashSkin.x+.32*ashSkin.z,ashSkin.y-1.67)*2.7);
+                vec3 ashGrain = texture2D(normalMap,ashPatch).xyz*2.-1.;
+                float ashVeil = ashFace*(1.-smoothstep(.003,.008,length(fwidth(ashSkin))));
+                diffuseColor.rgb *= 1. + .28*ashGrain.y*ashVeil;
+                #if defined(TANGENTSPACE_NORMALMAP) && !defined(USE_TANGENT)
+                  normal = perturbNormal2Arb(-vViewPosition,normal,vec3(ashGrain.xy*.33*ashVeil,1.),faceDirection);
+                #endif
+              #endif
+            `);
+          };
+        }
         materials.set(mat,m);
       }
       return materials.get(mat);
@@ -42,19 +129,25 @@ const Wraith=(()=>{
           skeletons.set(skeleton,copy);
         }
         mesh.bind(skeletons.get(skeleton),original.bindMatrix);
+        if(mesh.material.name==='Sodden hair'&&mesh.geometry.attributes.uv)guardLocks(mesh);
       }
       const index=original.morphTargetDictionary?.Scream;
       if(index!==undefined){
         mesh.morphTargetInfluences=original.morphTargetInfluences.slice();
         mesh.morphTargetDictionary={...original.morphTargetDictionary};
-        mouth.push([mesh.morphTargetInfluences,index]);
+        mouth.push([mesh.morphTargetInfluences,index,original.morphTargetDictionary.JawArc]);
       }
     }
     const face={
       scream:0,
       set(value){
         this.scream=Math.max(0,Math.min(1,value));
-        for(const [influences,i] of mouth)influences[i]=this.scream;
+        // Lower jaw and tongue advance along the same curve. Bone and soft
+        // tissue meet at both endpoints without a linear slide through the neck.
+        for(const [influences,i,arc] of mouth){
+          influences[i]=this.scream;
+          if(arc!==undefined)influences[arc]=4*this.scream*(1-this.scream);
+        }
       }
     };
     face.set(0);

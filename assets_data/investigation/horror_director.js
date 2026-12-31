@@ -53,40 +53,28 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       const skin=m.getObjectByProperty('isSkinnedMesh',true);
       scareInertia=skin ? Wraith.inertia(skin.skeleton) : null;
       scareGhostMats = g.materials.map(mat=>({mat, baseCol:mat.color.clone()}));
-      // Cool reflected light from the opening. Keep the eye sockets dark
-      // and let the vertex colours modulate the edge of each moving lock.
+      // The weave and clouded iris are authored on the model.
+      // Keep Wraith's skinning/material hooks when adding light to this actor.
       for(const {mat} of scareGhostMats){
-        const fabric=mat.name==='Ivory rag', cornea=mat.name==='Clouded eyes';
-        mat.customProgramCacheKey=()=>fabric?'ashen-linen':cornea?'ashen-iris':'ashen-rim';
-        mat.onBeforeCompile=shader=>{
-          if(fabric||cornea){
-            // Rest coordinates follow the skinning without sliding over the
-            // moving surface. Fade the fine pattern before it aliases.
-            const varying='varying vec3 vAshenRest;\n';
-            shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',
-              '#include <begin_vertex>\nvAshenRest = position;');
-            shader.fragmentShader=varying+shader.fragmentShader.replace('#include <color_fragment>',`
-              #include <color_fragment>
-              vec3 qAsh = vAshenRest * ${fabric?'146.0':'810.0'};
-              vec3 warpAsh = sin(qAsh.yzx + 1.35 * sin(qAsh.zxy * 0.56));
-              float grainAsh = dot(sin(qAsh + warpAsh),vec3(0.45,0.29,0.26));
-              float fadeAsh = 1.0-smoothstep(0.45,3.1,length(fwidth(qAsh)));
-              ${fabric?`
-                float fleckAsh = sin(qAsh.x*3.1 + warpAsh.y)*sin(qAsh.y*3.6 + warpAsh.x);
-                float threads = 1.0-smoothstep(.28,.94,length(fwidth(qAsh)));
-                diffuseColor.rgb *= 0.8 + 0.33*grainAsh*fadeAsh + 0.16*fleckAsh*threads;
-              `:`
-                diffuseColor.rgb *= vec3(0.93,0.88,0.91) + 0.34*grainAsh*fadeAsh;
-              `}
-            `);
-          }
+        const strands=mat.name==='Sodden hair';
+        const prepare=mat.onBeforeCompile;
+        mat.customProgramCacheKey=()=>'ashen-rim-'+mat.name;
+        mat.onBeforeCompile=(shader,renderer)=>{
+          prepare.call(mat,shader,renderer);
           shader.fragmentShader=shader.fragmentShader.replace('#include <output_fragment>',`
-            vec3 toEye = normalize(vViewPosition);
-            vec3 side = normalize(vec3(-0.66,0.32,0.61));
-            float grazing = pow(1.0-clamp(dot(normal,toEye),0.0,1.0), 3.0);
-            float bounce = max(0.0, dot(normal,side) * 0.68 + 0.32);
-            outgoingLight += (diffuseColor.rgb * vec3(0.11,0.135,0.146)
-              + vec3(0.006,0.010,0.012) * grazing) * bounce;
+            // A soft upper bounce plus a colder, narrower strip from the
+            // window behind the left shoulder. Both stay fixed in the room.
+            vec3 ashN = normal * mat3(viewMatrix);
+            float ashFill = max(0.0, dot(ashN, vec3(0.43,0.69,0.58)) * 0.74 + 0.26);
+            float ashEdge = 1.0 - saturate(dot(normal,normalize(vViewPosition)));
+            float ashSide = max(0.0, dot(ashN,vec3(-0.42,0.54,0.73)));
+            outgoingLight += diffuseColor.rgb * vec3(0.102,0.144,0.154) * ashFill;
+            ${strands?`
+              float ashSheen = ashSide * (0.18 + 0.82 * ashEdge * ashEdge);
+              outgoingLight += vec3(0.017,0.033,0.040) * ashSheen;
+            `:`
+              outgoingLight += vec3(0.004,0.009,0.011) * ashSide * ashEdge * ashEdge;
+            `}
             #include <output_fragment>
           `);
         };
@@ -454,24 +442,47 @@ window.createHorrorDirector = function createHorrorDirector(api) {
       actor.grp.rotation.y=Math.PI/2;
       const peek=playClip('FoyerLeftPeek',0,0,false);
       s.actor=actor;
-      const rimL=new THREE.PointLight(0xd9e7df,0,1.86,2);
-      rimL.position.set(-2.04,1.74,-2.38);
+      // Keep the key high and off axis. Its spill lights the jamb before
+      // the fingers emerge and falls away as she crosses the doorway.
+      const rimL=new THREE.PointLight(0xc6dfdb,0,2.23,2);
+      rimL.position.set(-2.08,1.94,-2.48);
       cueLight(s,rimL);
+      // Contact frames in the source action, counted from Blender frame 1.
+      const catches=[10,12,14,17,76,78,81,84];
+      const pitches=[1.04,.94,1.11,.88], levels=[.21,.18,.23,.16];
+      const wood=audio?.createSpatialEmitter?.({x:jambX,y:1.31,z:jambZ},
+        {refDist:1,rolloff:1.65,maxDist:12,reverb:.24,cleanupMs:5800});
+      let nextNail=0;
       s.dur=5.45;
       s.tick=()=>{
         if(door&&!door.open){s.dur=0;return;}
         const t=s.t, ease=THREE.MathUtils.smoothstep;
-        const hit=ease(t,3.8,4.12)*(1-ease(t,4.19,4.73));
-        const retreat=ease(t,4.34,5.2);
-        // Cut before the studio camera changes. Release the grip, lunge
-        // into the free span of the doorway, then sink into the dark.
-        const frame=Math.min(t,4.125)-retreat*1.45;
+        // Keep the authored contact and head turn at real speed. Brake
+        // the last three frames as the body overtakes the released hands.
+        // The exported strip starts at 1/24 and ends at frame 100.
+        const brake=Math.min(.25,Math.max(0,t-4));
+        const frame=Math.min(4,t)+brake*(1-2*brake);
         if(peek){peek.time=Math.min(frame+1/24,peek.getClip().duration);actor.mix.update(0);}
-        const reach=Math.min(.65,Math.max(0,local.x-jambX-.48));
-        actor.grp.position.x=jambX+reach*hit-.6*retreat;
-        actor.grp.position.z=jambZ-.34*hit+.47*retreat;
-        actor.grp.visible=t<5.2;
-        if(!s.c1&&t>=.29){s.c1=true;playSfx('nailScrape',{vol:.5,sliceDur:.55,pitch:.89,pos:{x:jambX,y:1.43,z:jambZ}});}
+        // Step across only as the claws clear the wood. Let the vertical
+        // weight transfer and torso turn trail the step by different beats.
+        const cross=ease(t,3.86,4.09);
+        const hit=ease(t,3.91,4.15);
+        const recoil=ease(t,4.13,4.71);
+        const retreat=ease(t,4.32,5.17);
+        const turn=ease(t,4.25,4.96);
+        const reach=Math.min(.65,Math.max(0,local.x-jambX-.5));
+        actor.grp.position.x=jambX+reach*hit*(1-recoil)-.82*retreat;
+        actor.grp.position.y=.047*ease(t,4.01,4.22)-.07*recoil-.16*retreat;
+        actor.grp.position.z=jambZ-.272*cross+.051*recoil+.68*ease(t,4.53,5.2);
+        actor.grp.rotation.y=Math.PI/2+.12*cross-.16*recoil-.87*turn;
+        actor.grp.visible=t<5.18;
+        if(!s.c1&&t>=.36){s.c1=true;playSfx('nailScrape',{vol:.14,sliceDur:.34,pitch:.89,dest:wood});}
+        while(nextNail<catches.length && t*24+1.00001>=catches[nextNail]){
+          const i=nextNail%4;
+          playSfx('talonTick',{vol:levels[i]*(nextNail<4?1:.54),dest:wood,
+            pitch:pitches[i],pitchJitter:.012,useStart:true,fadeIn:.001,fadeOut:.021});
+          nextNail++;
+        }
         if(!s.c2&&t>=1.22){s.c2=true;playSfx('deathBreath',{vol:.43,sliceDur:1.18,pos:{x:-2.75,y:1.56,z:-2.08}});}
         if(!s.rasp&&t>=2.31){s.rasp=true;playSfx('ghostGrowl',{vol:.32,sliceDur:1.24,pitch:.83,pos:{x:-2.66,y:1.54,z:-2.1}});}
         if(!s.c3&&t>=3.92){
@@ -487,9 +498,14 @@ window.createHorrorDirector = function createHorrorDirector(api) {
           s.c4=true;
           playSfx('doorCreak',{vol:.45,pitch:.78,sliceDur:.8,pos:{x:-2.6,y:1.2,z:-2.5}});
         }
-        rimL.position.x=-2.04+reach*hit;
-        rimL.position.z=-2.38-.3*hit;
-        rimL.intensity=(3.38-.61*hit)*ease(t,0,.38)*(1-ease(t,4.34,5.12));
+        const spill=ease(t,3.87,4.16)*(1-ease(t,4.18,4.86));
+        const opening=ease(t,1.42,2.81),dip=ease(t,2.85,3.01)*(1-ease(t,3.015,3.21));
+        const pulse=(.14*dip+.014*Math.sin(t*9.31)+.007*Math.sin(t*16.3))*(api.scareMotion?.()??1);
+        rimL.position.x=-2.34+.29*opening+.81*reach*spill;
+        rimL.position.z=-2.64+.15*opening-.27*spill;
+        rimL.position.y=1.79+.22*opening-.23*spill;
+        rimL.intensity=(1.08+2.63*opening-.48*spill)*(1-pulse)
+          *ease(t,0,.33)*(1-ease(t,4.32,5.1));
       };
     }
 
@@ -780,8 +796,10 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     switch (activeAction.getClip().name) {
       case 'FoyerLeftPeek': {
         const u=active.t;
-        jaw=(.09*ramp(u,1.3,2.02)+.64*ramp(u,2.02,2.58)+.23*ramp(u,2.58,3.17)
-          -.28*ramp(u,3.17,3.52)+.32*ramp(u,3.52,3.88))*(1-ramp(u,4.28,5.11));
+        // Match the staged breath, catch and attack to the Blender take.
+        jaw=(.016*ramp(u,.96,1.36)+.109*ramp(u,1.36,1.94)+.86*ramp(u,1.94,2.575)
+          -.055*ramp(u,2.575,3.07)-.2*ramp(u,3.07,3.45)
+          +.27*ramp(u,3.45,3.90))*(1-ramp(u,4.28,5.03));
         break;
       }
       case 'KnockBurstIn': jaw = active.kind==='doorKnockSlam' ? ramp(active.t,.26,.42) : .12; break;
@@ -862,7 +880,45 @@ window.createHorrorDirector = function createHorrorDirector(api) {
     }
   }
 
+  // Sample the posed rig after the depth pass. Project this and the prior
+  // position through the *same* camera, so camera motion isn't counted twice.
+  const lastFace=new THREE.Vector3(),faceNow=new THREE.Vector3(),prior=new THREE.Vector3();
+  const doorLens={x:0,y:0,vx:0,vy:0,depth:1,amount:0};
+  let lastPeek=null,lastSample=0;
+  function focusAtDoor(){
+    const s=active;
+    if(s?.kind!=='foyerLeftPeek'||!s.actor?.grp.visible||!scareHeadBone){
+      lastPeek=null;
+      return null;
+    }
+    const ease=THREE.MathUtils.smoothstep, t=s.t;
+    faceNow.setFromMatrixPosition(scareHeadBone.matrixWorld);
+    faceNow.y+=.085;
+    const dt=t-lastSample;
+    prior.copy(lastPeek===s&&dt>0&&dt<.12?lastFace:faceNow).project(camera);
+    lastSample=t;
+    lastFace.copy(faceNow);
+    lastPeek=s;
+    const depth=-faceNow.applyMatrix4(camera.matrixWorldInverse).z;
+    if(depth<.3)return null;
+    faceNow.applyMatrix4(camera.projectionMatrix);
+    const visible=1-ease(Math.max(Math.abs(faceNow.x),Math.abs(faceNow.y)),.76,1.03);
+    const amount=visible*ease(t,0,.42)*(1-ease(t,4.26,5.02))*(api.scareMotion?.()??1);
+    if(amount<.001)return null;
+    const view=camera.matrixWorldInverse.elements;
+    const jamb=2.50*view[2]-1.38*view[6]+1.90*view[10]-view[14];
+    doorLens.depth=Math.max(.58,jamb+(depth-jamb)*ease(t,1.35,2.49));
+    doorLens.x=.5+.5*faceNow.x;
+    doorLens.y=.5+.5*faceNow.y;
+    const shutter=.003/Math.max(dt,.01);
+    doorLens.vx=THREE.MathUtils.clamp((faceNow.x-prior.x)*shutter,-.003,.003);
+    doorLens.vy=THREE.MathUtils.clamp((faceNow.y-prior.y)*shutter,-.005,.005);
+    doorLens.amount=amount;
+    return doorLens;
+  }
+
   const inst = {
+    focusAtDoor,
     KINDS,
     CLIPS: Object.keys(scareActions),
     trigger,

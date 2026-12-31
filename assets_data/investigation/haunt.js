@@ -80,8 +80,11 @@ function createHaunting(api){
       for(const mat of gltf.materials){
         mat.transparent=true;
         mat.emissiveMap=mat.map;
-      // Keep original photorealistic dark wet textures — only subtle neutral silhouette rim in pitch darkness.
-      mat.onBeforeCompile=shader=>{
+      // Keep the collar constraint when adding the window rim.
+      const prepare=mat.onBeforeCompile;
+      mat.customProgramCacheKey=()=>'window-rim-'+mat.name;
+      mat.onBeforeCompile=(shader,renderer)=>{
+        prepare.call(mat,shader,renderer);
         shader.fragmentShader=shader.fragmentShader.replace('#include <output_fragment>',`
           float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 4.0);
           outgoingLight += vec3(0.012, 0.013, 0.016) * rim * (0.18 + sqrt(diffuseColor.rgb));

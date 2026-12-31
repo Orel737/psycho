@@ -14,7 +14,13 @@ for(const name of ['Pallor','Talons']){
  const m=spec.materials.find(m=>m.name===name)
  assert.ok(m.normalTexture && m.pbrMetallicRoughness.baseColorTexture && m.pbrMetallicRoughness.metallicRoughnessTexture, name)
 }
-assert.equal(spec.meshes.filter(m=>m.extras?.targetNames?.includes('Scream')).length,2)
+const expressions=spec.meshes.filter(m=>m.extras?.targetNames?.includes('Scream'))
+assert.equal(expressions.length,2)
+for(const m of expressions)assert.ok(m.extras.targetNames.includes('JawArc'),m.name)
+const locks=spec.meshes.flatMap(m=>m.primitives).find(p=>spec.materials[p.material].name==='Sodden hair')
+assert.ok(Number.isInteger(locks.attributes.TEXCOORD_0),'physical radius for subpixel wisps')
+const gauge=spec.accessors[locks.attributes.TEXCOORD_0]
+assert.equal(gauge.count,spec.accessors[locks.attributes.POSITION].count)
 const parse=buffer=>new THREE.GLTFLoader().parseAsync(buffer.buffer.slice(buffer.byteOffset,buffer.byteOffset+buffer.byteLength),'')
 async function run(){
  const g=await parse(raw), tested=[]

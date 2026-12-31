@@ -7,12 +7,13 @@ const source = ['motion','horror_director'].map(name=>
   readFileSync(require.resolve('../assets_data/investigation/'+name+'.js'), 'utf8')).join('\n')
 const THREE = {...require('three'), GLTFLoader: class {
   load(url, done) {
-    assert.equal(url,'./assets_data/characters/wraith_ashen.glb?v=4')
+    assert.equal(url,'./assets_data/characters/wraith_ashen.glb?v=5')
     const scene=new THREE.Group()
     const skin=new THREE.SkinnedMesh(new THREE.BufferGeometry(),new THREE.MeshStandardMaterial())
     const anchor=new THREE.Bone(), hair=new THREE.Bone(),hem=new THREE.Bone()
     hair.name='mixamorigHairFrontL1'
     hem.name='mixamorigHemBackR'
+    anchor.name='mixamorigHead'
     anchor.add(hair,hem)
     skin.add(anchor)
     skin.bind(new THREE.Skeleton([anchor,hair,hem]))
@@ -20,8 +21,8 @@ const THREE = {...require('three'), GLTFLoader: class {
     for(const name of ['jaw','teeth']) {
       const mesh = new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshStandardMaterial())
       mesh.name=name
-      mesh.morphTargetDictionary={Scream:0}
-      mesh.morphTargetInfluences=[0]
+      mesh.morphTargetDictionary={Scream:0,JawArc:1}
+      mesh.morphTargetInfluences=[0,0]
       scene.add(mesh)
     }
     done({scene, animations:['FoyerLeftPeek','KnockBurstIn'].map(n=>new THREE.AnimationClip(n,5,[]))})
@@ -37,16 +38,23 @@ function fixture(fps, foyer=false) {
     pos:foyer?new THREE.Vector3(-2.6,1.2,-2.5):new THREE.Vector3(0,1.2,-10)}
   const banishLight = new THREE.PointLight(0xffffff,0)
   scene.add(banishLight)
-  const match = {started:true}, sounds = [], flags = {}
+  const match = {started:true}, sounds = [], flags = {}, taps = []
+  let elapsed=0
   const dir = window.createHorrorDirector({
     THREE,scene,camera,local,match,worldState:{doors:[door],banishLight},
     getRoomAt:()=>({inside:true}), isSegmentBlocked:()=>flags.wall, canStandAt:()=>!flags.obstacle,
     suspended:()=>flags.pause, scareVolume:()=>flags.mute?0:1,
-    audio:{playSample:name=>sounds.push(name)}
+    audio:{playSample:(name,opts)=>{
+      if(name==='talonTick')taps.push({time:elapsed,opts})
+      sounds.push(name)
+    }}
   })
   const look = (yaw,seconds) => {
     local.yaw=yaw
-    for(let i=0;i<Math.round(fps*seconds);i++) dir.tick(1/fps)
+    for(let i=0;i<Math.round(fps*seconds);i++){
+      if(dir.activeKind==='foyerLeftPeek')elapsed+=1/fps
+      dir.tick(1/fps)
+    }
     return dir.activeKind
   }
   const clear = () => {
@@ -55,7 +63,7 @@ function fixture(fps, foyer=false) {
     assert.deepEqual(scene.children,[banishLight])
   }
   if (!foyer) look(Math.PI,16.3)
-  return {look,clear,dir,scene,flags,local,door,match,sounds}
+  return {look,clear,dir,scene,flags,local,door,match,sounds,taps}
 }
 
 for (const fps of [20,60,144]) {
@@ -148,11 +156,21 @@ for (const fps of [20,60,144]) {
   for(const shape of mouth) assert.equal(shape[0],1)
   f.look(Math.PI/2,.75)
   assert.ok(mouth[0][0]>0 && mouth[0][0]<1)
+  for(const [open,arc] of mouth)assert.equal(arc,4*open*(1-open))
   assert.equal(mouth[0][0],mouth[1][0])
   f.look(Math.PI/2,1.5)
   for (const p of panels)assert.ok(p.quaternion.equals(new THREE.Quaternion()),'inertia cleared')
   for(const shape of mouth) assert.equal(shape[0],0)
   f.clear()
-  assert.deepEqual(f.sounds,['nailScrape','deathBreath','ghostGrowl','ghostScream','scareHit','doorCreak'])
+  assert.equal(f.dir.focusAtDoor(),null)
+  assert.equal(f.taps.length,8)
+  for(const [i,frame] of [10,12,14,17,76,78,81,84].entries()){
+    const {time,opts}=f.taps[i]
+    assert.ok(time+1e-6>=(frame-1)/24 && time<(frame-1)/24+1/fps+1e-6)
+    assert.ok(opts.useStart && opts.fadeIn<=.002)
+    if(i>=4)assert.ok(opts.vol<f.taps[i-4].opts.vol)
+  }
+  const taps=Array(4).fill('talonTick')
+  assert.deepEqual(f.sounds,['nailScrape',...taps,'deathBreath','ghostGrowl',...taps,'ghostScream','scareHit','doorCreak'])
   console.log(fps+' Hz: foyer, second look, cancellation, sound, cooldown and cleanup passed')
 }

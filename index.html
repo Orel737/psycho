@@ -800,7 +800,7 @@
 <link rel="stylesheet" href="assets_data/investigation/expedition/impala-1967/seat.css?v=drive3">
 <script src="assets_data/investigation/expedition/impala-1967/seat.js?v=night15"></script>
 <script src="assets_data/investigation/expedition.js?v=storm1"></script>
-<script src="assets_data/investigation/assets_2212.js?v=ashen1"></script>
+<script src="assets_data/investigation/assets_2212.js?v=ashen5"></script>
 <script src="assets_data/investigation/field.js?v=storm1"></script>
 <script src="assets_data/investigation/hud.js"></script>
 <script src="assets_data/investigation/anatomy.js?v=night11"></script>
@@ -816,11 +816,11 @@
 <script src="assets_data/investigation/wardrobes.js?v=estate1"></script>
 <script src="assets_data/investigation/mansion-surfaces.js?v=night7"></script>
 <script src="assets_data/investigation/room.js?v=night14"></script>
-<script src="assets_data/investigation/motion.js?v=ashen4"></script>
+<script src="assets_data/investigation/motion.js?v=ashen5"></script>
 <script src="assets_data/investigation/rehearsal.js"></script>
 <script src="assets_data/investigation/attention.js?v=1"></script>
-<script src="assets_data/investigation/haunt.js?v=ashen3"></script>
-<script src="assets_data/investigation/horror_director.js?v=ashen4"></script>
+<script src="assets_data/investigation/haunt.js?v=ashen5"></script>
+<script src="assets_data/investigation/horror_director.js?v=ashen5"></script>
 <script src="assets_data/investigation/preloader.js?v=ashen1"></script>
 <script>
 (() => {
@@ -1238,6 +1238,7 @@
     woodStep: './assets_data/sfx/walking_wood.ogg',
     gravelStep: './assets_data/sfx/walk_gravel.ogg',
     nailScrape: './assets_data/sfx/nail_scrape.ogg',
+    talonTick: './assets_data/sfx/talon_tick.ogg',
     ghostScream: './assets_data/sfx/ghost_scream.ogg',
     ghostGrowl: './assets_data/sfx/ghost_growl.ogg',
     ghostWrite: './assets_data/sfx/ghost_write.ogg',
@@ -1430,7 +1431,7 @@
 
     preloadAllSamples() {
       this.loadingStarted = true;
-      const prio = ['scareHit', 'ghostScream', 'ghostGrowl', 'doorKnock', 'phoneRing', 'impactCrash', 'glassShatter', 'deathBreath', 'nailScrape', 'womanCry', 'womanMoan', 'childLaugh', 'breakerBoom', 'doorOpen', 'doorCreak', 'doorSlam', 'doorKnob', 'lightSwitch', 'flashClick', 'uiClick', 'woodStep', 'gravelStep', 'ghostSteps', 'frostIce', 'ambientHum'];
+      const prio = ['scareHit', 'ghostScream', 'ghostGrowl', 'doorKnock', 'phoneRing', 'impactCrash', 'glassShatter', 'deathBreath', 'nailScrape', 'talonTick', 'womanCry', 'womanMoan', 'childLaugh', 'breakerBoom', 'doorOpen', 'doorCreak', 'doorSlam', 'doorKnob', 'lightSwitch', 'flashClick', 'uiClick', 'woodStep', 'gravelStep', 'ghostSteps', 'frostIce', 'ambientHum'];
       prio.forEach(k => this.loadSample(k, SOUND_MANIFEST[k]));
       Object.keys(SOUND_MANIFEST).forEach(k => {
         if (!prio.includes(k)) setTimeout(() => this.loadSample(k, SOUND_MANIFEST[k]), 250);
@@ -14114,6 +14115,8 @@
           uPrevViewProj: { value: new THREE.Matrix4() },
           uTexel: { value: new THREE.Vector2() },
           uFocusDepth: { value: 3.5 },
+          uDoorLens: { value: new THREE.Vector4() },
+          uDoorReveal: { value: 0.0 },
           uAperture: { value: 0.65 },
           uEnableSSR: { value: 1.0 },
           uEnableDoF: { value: 1.0 },
@@ -14143,6 +14146,8 @@
           uniform mat4 uPrevViewProj;
           uniform vec2 uTexel;
           uniform float uFocusDepth;
+          uniform vec4 uDoorLens;
+          uniform float uDoorReveal;
           uniform float uAperture;
           uniform float uEnableSSR;
           uniform float uEnableDoF;
@@ -14224,6 +14229,12 @@
               vec4 prevClip = uPrevViewProj * vec4(wPos, 1.0);
               vec2 prevUv = (prevClip.xy / max(prevClip.w, 0.0001)) * 0.5 + 0.5;
               vel = clamp((uv - prevUv) * 0.55, -0.028, 0.028);
+              if (uDoorReveal > .001) {
+                vec2 offset = (uv-uDoorLens.xy)*vec2(uTexel.y/uTexel.x,1.);
+                float movingHead = (1.-smoothstep(.08,.31,length(offset)*uFocusDepth))
+                                 * (1.-smoothstep(.10,.39,abs(linD-uFocusDepth)));
+                vel += uDoorLens.zw*movingHead*uDoorReveal;
+              }
             }
 
             vec3 col = composePixel(uv);
@@ -14280,6 +14291,11 @@
 
             // 4. HDR Bloom + Lens Dirt / Micro-scratches / Blood-Sweat Condensation
             vec3 bloom = sampleHDR(tBloom, uv);
+            if (uDoorReveal > .001) {
+              // Depth separates the dim passage from the hand and jaw.
+              float veil = smoothstep(.24,3.2,linD-uFocusDepth)*uDoorReveal;
+              col = mix(col,vec3(.015,.036,.041),veil*.17);
+            }
             // 4b. Atmospheric Fog Scattering (adapted from Three.js webgpu_custom_fog_scattering)
             if (linD > 6.5) {
               float fogDen = 1.0 - exp(-pow((linD - 6.5) * 0.021, 1.5));
@@ -14412,8 +14428,12 @@
       // Compute adaptive DoF focus distance & Hunt danger intensity
       let targetFocus = 4.5;
       const sl = getActiveSlot();
+      const reveal = activeCam===camera && !impala.travelling && this.quality!=='medium'
+        ? window.__HORROR_DIR?.focusAtDoor?.() : null;
       if (activeCam !== camera) {
         targetFocus = 4.0;
+      } else if (reveal) {
+        targetFocus = reveal.depth;
       } else if (local.crucifixGlowTimer > 0.1 || (sl && ['book', 'thermometer', 'emf', 'spiritBox'].includes(sl.toolId) && local.crouch)) {
         targetFocus = 0.65;
       } else if (match.started && this.quality === 'ultra' && !impala.travelling) {
@@ -14432,7 +14452,7 @@
         }
         targetFocus = this.sceneFocus;
       }
-      this.focusDepth += (targetFocus - this.focusDepth) * Math.min(1, dt * 6.0);
+      this.focusDepth += (targetFocus - this.focusDepth) * Math.min(1, dt * (reveal?22:6));
 
       let targetDanger = match.huntActive ? 0.65 : 0.0;
       if (match.started && match.ghostVisible && activeCam === camera) {
@@ -14556,11 +14576,13 @@
       comp.uniforms.uPrevViewProj.value.copy(this.prevViewProj);
       comp.uniforms.uTexel.value.copy(fullTexel);
       comp.uniforms.uFocusDepth.value = this.focusDepth;
-      comp.uniforms.uAperture.value = useSSR ? (field.active ? .17 : 0.68) : 0.0;
+      comp.uniforms.uDoorReveal.value = reveal?.amount || 0;
+      if(reveal)comp.uniforms.uDoorLens.value.set(reveal.x,reveal.y,reveal.vx,reveal.vy);
+      comp.uniforms.uAperture.value = reveal ? .56*reveal.amount : useSSR ? (field.active ? .17 : 0.68) : 0.0;
       comp.uniforms.uEnableSSR.value = useSSR ? 1.0 : 0.0;
       // Reprojection treats the dashboard as stationary scenery. Keep both
       // cabin and road in focus during the drive without losing SSR or bloom.
-      comp.uniforms.uEnableDoF.value = useSSR && !impala.travelling ? 1.0 : 0.0;
+      comp.uniforms.uEnableDoF.value = (useSSR || reveal) && !impala.travelling ? 1.0 : 0.0;
       comp.uniforms.uDanger.value = Math.max(this.dangerLevel, local.screamerPulse || 0);
       comp.uniforms.uTime.value = timeSec;
       const useSMAA = this.usePP && this.ppComposer && (this.quality === 'ultra' || this.quality === 'high');
