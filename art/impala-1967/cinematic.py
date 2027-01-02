@@ -461,7 +461,7 @@ s.cycles.samples=48;s.cycles.max_bounces=7;s.cycles.transparent_max_bounces=16
 s.render.image_settings.file_format='PNG'
 s.view_settings.exposure=.51
 import runpy
-for repair in ('repair_wheels.py', 'repair_panels.py', 'repair_vents.py'):
+for repair in ('repair_wheels.py', 'repair_panels.py', 'quarter_finish.py', 'repair_vents.py'):
     runpy.run_path(str(root/repair))
 bpy.ops.object.select_all(action='DESELECT')
 doors['FL'].select_set(True);bpy.context.view_layer.objects.active=doors['FL']
