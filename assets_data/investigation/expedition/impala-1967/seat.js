@@ -183,7 +183,7 @@ function createImpala(api) {
     }
     try{
       const [file,logic,sound,glass,look]=await Promise.all([
-        new THREE.GLTFLoader().loadAsync(url+'Cinematic.glb?v=67j'),
+        new THREE.GLTFLoader().loadAsync(url+'Cinematic.glb?v=67k'),
         import('./rig.js?v=night13'),import('./audio/controller.js?v=67h'),import('./mirrors.js?v=67h'),import('./finish.js?v=night13')
       ]);
       if(token!==pending)return;
